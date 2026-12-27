@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -103,7 +104,39 @@ func TestQBittorrentHealthMockServerBoundaries(t *testing.T) {
 		}
 	}
 
-	// 2. transfer/info failure while torrents/info succeeds -> Connected=true, ConnectionStatus=unknown, speeds summed
+	// 2. Extended torrent state stats matrix + DISK_MIN_FREE_GB=0 disables warnings
+	t.Run("stats_matrix_and_disabled_disk", func(t *testing.T) {
+		t.Setenv("DISK_MIN_FREE_GB", "0")
+		fd := &fakeHealthDownloader{
+			category: "ani-go",
+			snap: core.QBTransferSnapshot{
+				ConnectionStatus: "connected",
+				DHTNodes:         DefaultMinDHTNodes,
+			},
+			tasks: []core.DownloadTask{
+				{Hash: strings.Repeat("1", 40), Status: "allocating"},
+				{Hash: strings.Repeat("2", 40), Status: "queuedDL"},
+				{Hash: strings.Repeat("3", 40), Status: "checkingDL"},
+				{Hash: strings.Repeat("4", 40), Status: "moving"},
+				{Hash: strings.Repeat("5", 40), Status: "stalledUP"},
+				{Hash: strings.Repeat("6", 40), Status: "forcedUP"},
+				{Hash: strings.Repeat("7", 40), Status: "pausedDL"},
+				{Hash: strings.Repeat("8", 40), Status: "stoppedUP"},
+				{Hash: strings.Repeat("9", 40), Status: "customActive", SpeedDown: 128},
+				{Hash: strings.Repeat("a", 40), Status: "customIdle"},
+			},
+		}
+		rep := InspectQBHealth(context.Background(), fd, t.TempDir())
+		if rep.Disk.Warning || rep.Disk.Level != "ok" {
+			t.Fatalf("DISK_MIN_FREE_GB=0 expected ok/no warning, got %+v", rep.Disk)
+		}
+		if rep.Stats.Total != 10 || rep.Stats.Downloading != 2 || rep.Stats.Checking != 2 ||
+			rep.Stats.Seeding != 2 || rep.Stats.StalledUpload != 1 || rep.Stats.Paused != 2 || rep.Stats.Active != 2 {
+			t.Fatalf("unexpected stats matrix: %+v", rep.Stats)
+		}
+	})
+
+	// 3. transfer/info failure while torrents/info succeeds -> Connected=true, ConnectionStatus=unknown, speeds summed
 	degradedQB := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v2/auth/login":
@@ -129,7 +162,7 @@ func TestQBittorrentHealthMockServerBoundaries(t *testing.T) {
 		t.Fatalf("unexpected degraded report: %+v", degReport)
 	}
 
-	// 3. Disk warning thresholds via qbittorrent free_space_on_disk
+	// 4. Disk warning thresholds via qbittorrent free_space_on_disk + negative free bytes ignored
 	for _, tc := range []struct {
 		name      string
 		minGB     string
@@ -137,10 +170,12 @@ func TestQBittorrentHealthMockServerBoundaries(t *testing.T) {
 		wantLevel string
 		wantWarn  bool
 	}{
-		{"critical", "5", 4 * 1024 * 1024 * 1024, "critical", true},
-		{"warning", "5", 8 * 1024 * 1024 * 1024, "warning", true},
-		{"ok", "5", 12 * 1024 * 1024 * 1024, "ok", false},
-		{"disabled", "0", 1 * 1024 * 1024 * 1024, "ok", false},
+		{"critical", "5", 4 * bytesPerGB, "critical", true},
+		{"warning_exact_low", "5", 5 * bytesPerGB, "warning", true},
+		{"warning_mid", "5", 8 * bytesPerGB, "warning", true},
+		{"ok_exact_double", "5", 10 * bytesPerGB, "ok", false},
+		{"ok", "5", 12 * bytesPerGB, "ok", false},
+		{"disabled", "0", 1 * bytesPerGB, "ok", false},
 	} {
 		t.Run("disk_"+tc.name, func(t *testing.T) {
 			t.Setenv("DISK_MIN_FREE_GB", tc.minGB)
@@ -151,11 +186,17 @@ func TestQBittorrentHealthMockServerBoundaries(t *testing.T) {
 			}
 		})
 	}
+	neg := int64(-42)
+	if st := evaluateDiskHealth("", nil, &neg); st.Source != "none" || st.Level != "unknown" {
+		t.Fatalf("negative qbFreeBytes expected none/unknown, got %+v", st)
+	}
 
-	// 4. Non-QBHealthInspector downloader -> ConnectionStatus=unsupported
-	ni := &nonInspectorDownloader{tasks: []core.DownloadTask{{Hash: strings.Repeat("f", 40), Status: "downloading", SpeedDown: 10}}}
+	// 5. Non-QBHealthInspector downloader -> ConnectionStatus=unsupported and sums both speeds
+	ni := &nonInspectorDownloader{
+		tasks: []core.DownloadTask{{Hash: strings.Repeat("f", 40), Status: "downloading", SpeedDown: 500, SpeedUp: 300}},
+	}
 	niReport := InspectQBHealth(context.Background(), ni, "")
-	if !niReport.Connected || niReport.ConnectionStatus != "unsupported" || niReport.DownloadSpeed != 10 {
+	if !niReport.Connected || niReport.ConnectionStatus != "unsupported" || niReport.DownloadSpeed != 500 || niReport.UploadSpeed != 300 {
 		t.Fatalf("unexpected non-inspector report: %+v", niReport)
 	}
 }
@@ -165,8 +206,17 @@ func TestOrphanScanAndCleanupBoundaries(t *testing.T) {
 	oldTime := time.Now().Add(-3 * time.Hour).UTC()
 	recentTime := time.Now().Add(-5 * time.Minute).UTC()
 
-	// SHA-256 64-char hash + url: prefixed DB records ignored
+	// 1. Nil downloader / nil db guards
+	if _, err := ScanOrphanTorrents(context.Background(), nil, db, core.OrphanScanOptions{}); !errors.Is(err, ErrDownloaderUnavailable) {
+		t.Fatalf("expected ErrDownloaderUnavailable, got %v", err)
+	}
+	if _, err := ScanOrphanTorrents(context.Background(), &nonInspectorDownloader{}, nil, core.OrphanScanOptions{}); !errors.Is(err, ErrDatabaseUnavailable) {
+		t.Fatalf("expected ErrDatabaseUnavailable, got %v", err)
+	}
+
+	// SHA-256 64-char hash + url: prefixed DB records ignored + manual_status protection
 	sha256Hash := strings.Repeat("a1", 32)
+	hManual := strings.Repeat("1", 40)
 	hExactProtect := strings.Repeat("b", 40)
 	hBelowProtect := strings.Repeat("c", 40)
 	hTagManaged := strings.Repeat("d", 40)
@@ -175,6 +225,15 @@ func TestOrphanScanAndCleanupBoundaries(t *testing.T) {
 	if err := db.Create(&database.Episode{
 		SubscriptionID: 1,
 		Number:         1,
+		Status:         "downloading",
+		ManualStatus:   "locked",
+		TorrentHash:    hManual,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&database.Episode{
+		SubscriptionID: 1,
+		Number:         2,
 		Status:         "downloading",
 		TorrentHash:    "url:https://example.com/file.mp4",
 	}).Error; err != nil {
@@ -192,6 +251,7 @@ func TestOrphanScanAndCleanupBoundaries(t *testing.T) {
 		snap:     core.QBTransferSnapshot{ConnectionStatus: "connected", DHTNodes: 80},
 		tasks: []core.DownloadTask{
 			{Hash: strings.ToUpper(sha256Hash), Name: "sha256-recent", Status: "stoppedDL", Category: "ani-go", Progress: 0.1, AddedAt: &recentTime},
+			{Hash: hManual, Name: "manual-miss", Status: "missingFiles", Category: "ani-go", AddedAt: &oldTime},
 			{Hash: hExactProtect, Name: "exact-threshold", Status: "stoppedDL", Category: "ani-go", Progress: 0.85, AddedAt: &oldTime},
 			{Hash: hBelowProtect, Name: "below-threshold", Status: "stoppedDL", Category: "ani-go", Progress: 0.84, AddedAt: &oldTime},
 			{Hash: hTagManaged, Name: "tag-managed", Status: "stoppedDL", Category: "other", Tags: []string{"anigo-id-42"}, Progress: 0.2, AddedAt: &oldTime},
@@ -199,31 +259,61 @@ func TestOrphanScanAndCleanupBoundaries(t *testing.T) {
 		},
 	}
 
-	// 1. Negative GraceMinutes must fail-safe to DefaultOrphanGraceMinutes (NOT disable protection)
-	negGrace := -10
-	dryRunFalse := false
-	scanNeg, err := ScanOrphanTorrents(context.Background(), fd, db, core.OrphanScanOptions{GraceMinutes: negGrace, ProtectProgress: 0.85})
-	if err != nil {
-		t.Fatal(err)
-	}
-	byHash := make(map[string]core.OrphanTorrent, len(scanNeg.Orphans))
-	for _, o := range scanNeg.Orphans {
-		byHash[o.Hash] = o
-	}
-	if !byHash[sha256Hash].Protected || !strings.Contains(strings.Join(byHash[sha256Hash].ProtectedReasons, ","), "recently_added") {
-		t.Fatalf("negative grace minutes must fail-safe and protect recent torrent: %+v", byHash[sha256Hash])
-	}
-	if !byHash[hExactProtect].Protected || !strings.Contains(strings.Join(byHash[hExactProtect].ProtectedReasons, ","), "high_progress") {
-		t.Fatalf("progress == protect_progress must be protected: %+v", byHash[hExactProtect])
-	}
-	if byHash[hBelowProtect].Protected {
-		t.Fatalf("progress < protect_progress old managed orphan should be removable: %+v", byHash[hBelowProtect])
-	}
-	if !byHash[hTagManaged].Managed || byHash[hTagManaged].Protected {
-		t.Fatalf("tag anigo-id-* should mark torrent managed & removable when old/low progress: %+v", byHash[hTagManaged])
+	// 2. Fail-safe GraceMinutes <= 0: 0 and negative values fall back to DefaultOrphanGraceMinutes (20m)
+	for _, gm := range []int{0, -10} {
+		scan, err := ScanOrphanTorrents(context.Background(), fd, db, core.OrphanScanOptions{GraceMinutes: gm, ProtectProgress: 0.85})
+		if err != nil {
+			t.Fatal(err)
+		}
+		byHash := make(map[string]core.OrphanTorrent, len(scan.Orphans))
+		for _, o := range scan.Orphans {
+			byHash[o.Hash] = o
+		}
+		if !byHash[sha256Hash].Protected || !strings.Contains(strings.Join(byHash[sha256Hash].ProtectedReasons, ","), "recently_added") {
+			t.Fatalf("GraceMinutes=%d must fail-safe and protect recent torrent: %+v", gm, byHash[sha256Hash])
+		}
+		if !byHash[hManual].Protected || !strings.Contains(strings.Join(byHash[hManual].ProtectedReasons, ","), "manual_episode_status") {
+			t.Fatalf("expected manual_episode_status protection even for missingFiles: %+v", byHash[hManual])
+		}
+		if !byHash[hExactProtect].Protected || !strings.Contains(strings.Join(byHash[hExactProtect].ProtectedReasons, ","), "high_progress") {
+			t.Fatalf("progress == protect_progress must be protected: %+v", byHash[hExactProtect])
+		}
+		if byHash[hBelowProtect].Protected {
+			t.Fatalf("progress < protect_progress old managed orphan should be removable: %+v", byHash[hBelowProtect])
+		}
+		if !byHash[hTagManaged].Managed || byHash[hTagManaged].Protected {
+			t.Fatalf("tag anigo-id-* should mark torrent managed & removable when old/low progress: %+v", byHash[hTagManaged])
+		}
 	}
 
-	// 2. Duplicate hashes (case-insensitive) collapse cleanly; batch > MaxOrphanDeleteBatch rejected
+	// CleanupOrphanTorrents: GraceMinutes=0 falls back to default 20m; negative or invalid ProtectProgress rejected
+	zero := 0
+	neg := -1
+	badZero := 0.0
+	badOver := 1.2
+	badNaN := math.NaN()
+	badInf := math.Inf(1)
+	dryRes, err := CleanupOrphanTorrents(context.Background(), fd, db, core.OrphanCleanupRequest{
+		GraceMinutes: &zero,
+		Hashes:       []string{sha256Hash},
+	})
+	if err != nil || len(dryRes.Skipped) != 1 || dryRes.Skipped[0].Reason != "recently_added" {
+		t.Fatalf("GraceMinutes=0 should fall back to default grace period and skip recent torrent, got err=%v res=%+v", err, dryRes)
+	}
+	for _, req := range []core.OrphanCleanupRequest{
+		{GraceMinutes: &neg},
+		{ProtectProgress: &badZero},
+		{ProtectProgress: &badOver},
+		{ProtectProgress: &badNaN},
+		{ProtectProgress: &badInf},
+	} {
+		if _, err := CleanupOrphanTorrents(context.Background(), fd, db, req); !errors.Is(err, ErrInvalidCleanupRequest) {
+			t.Fatalf("req=%+v expected ErrInvalidCleanupRequest, got %v", req, err)
+		}
+	}
+
+	// 3. Duplicate hashes (case-insensitive) collapse cleanly; batch > MaxOrphanDeleteBatch rejected
+	dryRunFalse := false
 	tooMany := make([]string, MaxOrphanDeleteBatch+1)
 	for i := range tooMany {
 		tooMany[i] = fmt.Sprintf("%040x", i+1)
@@ -235,8 +325,8 @@ func TestOrphanScanAndCleanupBoundaries(t *testing.T) {
 		t.Fatalf("expected ErrInvalidCleanupRequest for >%d hashes, got %v", MaxOrphanDeleteBatch, err)
 	}
 
-	// 3. allow_seeding=true still blocks high_progress unless missing; missingFiles overrides high_progress/seeding/recent
-	fd.tasks[4].Progress = 0.5
+	// 4. allow_seeding=true deletes deduplicated low-progress seeding orphan
+	fd.tasks[5].Progress = 0.5
 	res, err := CleanupOrphanTorrents(context.Background(), fd, db, core.OrphanCleanupRequest{
 		DryRun:       &dryRunFalse,
 		Hashes:       []string{strings.ToUpper(hSeeding), hSeeding},
@@ -249,7 +339,7 @@ func TestOrphanScanAndCleanupBoundaries(t *testing.T) {
 		t.Fatalf("expected single deduplicated seeding delete, res=%+v deleted=%+v", res, fd.deleted)
 	}
 
-	// 4. Delete error with embedded credentials is sanitized in Failed item
+	// 5. Delete error with embedded credentials is sanitized in Failed item
 	fd.delErr = errors.New("POST http://admin:supersecret@qb.local:8080/api/v2/torrents/delete?sid=leak123 failed")
 	failRes, err := CleanupOrphanTorrents(context.Background(), fd, db, core.OrphanCleanupRequest{
 		DryRun: &dryRunFalse,
@@ -265,11 +355,35 @@ func TestOrphanScanAndCleanupBoundaries(t *testing.T) {
 		t.Fatalf("failed error leaked credentials: %q", failRes.Failed[0].Error)
 	}
 
-	// 5. Nil downloader / nil db guards
-	if _, err := ScanOrphanTorrents(context.Background(), nil, db, core.OrphanScanOptions{}); !errors.Is(err, ErrDownloaderUnavailable) {
-		t.Fatalf("expected ErrDownloaderUnavailable, got %v", err)
+	// 6. Non-QBHealthInspector downloader still works for orphan scanning
+	ni := &nonInspectorDownloader{
+		tasks: []core.DownloadTask{{Hash: sha256Hash, Name: "sha256-recent", Status: "stoppedDL", Progress: 0.1, AddedAt: &recentTime}},
 	}
-	if _, err := ScanOrphanTorrents(context.Background(), fd, nil, core.OrphanScanOptions{}); !errors.Is(err, ErrDatabaseUnavailable) {
-		t.Fatalf("expected ErrDatabaseUnavailable, got %v", err)
+	niScan, err := ScanOrphanTorrents(context.Background(), ni, db, core.OrphanScanOptions{})
+	if err != nil || niScan.ConnectionStatus != "unsupported" {
+		t.Fatalf("non-inspector scan expected unsupported, got err=%v status=%s", err, niScan.ConnectionStatus)
+	}
+}
+
+func TestValidateTorrentHash_ExtendedBoundaries(t *testing.T) {
+	sha1 := strings.Repeat("aB", 20)
+	if got, err := ValidateTorrentHash("  " + sha1 + "\n"); err != nil || got != strings.ToLower(sha1) {
+		t.Fatalf("expected valid normalized SHA-1, got %q err=%v", got, err)
+	}
+	sha256 := strings.Repeat("Cd", 32)
+	if got, err := ValidateTorrentHash(sha256); err != nil || got != strings.ToLower(sha256) {
+		t.Fatalf("expected valid normalized SHA-256, got %q err=%v", got, err)
+	}
+	for _, bad := range []string{
+		"",
+		strings.Repeat("a", 39),
+		strings.Repeat("a", 41),
+		strings.Repeat("a", 63),
+		strings.Repeat("a", 65),
+		strings.Repeat("g", 40),
+	} {
+		if _, err := ValidateTorrentHash(bad); !errors.Is(err, ErrInvalidCleanupRequest) {
+			t.Fatalf("hash %q expected ErrInvalidCleanupRequest, got %v", bad, err)
+		}
 	}
 }
