@@ -26,11 +26,39 @@ interface TaskPage {
   page_count: number
   tasks: { info_hash: string; name: string; status: string; progress: number }[]
 }
+interface StrmConfig {
+  enabled: boolean
+  preset: 'local_mount' | 'openlist' | 'custom'
+  base_prefix: string
+  url_template: string
+  strip_prefix: string
+  output_dir: string
+  url_encode: boolean
+  overwrite: boolean
+}
+interface StrmItemResult {
+  source_name: string
+  cloud_path: string
+  strm_path?: string
+  target_url?: string
+  status: string
+  error?: string
+}
+interface StrmExportResult {
+  dry_run: boolean
+  task_name?: string
+  total: number
+  generated: number
+  skipped: number
+  failed: number
+  items: StrmItemResult[]
+}
 
 const props = defineProps<{ plugin: PanelPlugin }>()
 const { t, te } = useI18n()
 const endpoint = computed(() => '/plugins/' + encodeURIComponent(props.plugin.id) + '/panel')
 const official = computed(() => props.plugin.is_builtin === true && props.plugin.origin === 'official')
+const isCloud115 = computed(() => official.value && props.plugin.id === 'cloud-115')
 const config = ref<Credential | null>(null)
 const available = computed(() => !props.plugin.panel.credential?.required || config.value?.configured)
 const tokenInput = ref('')
@@ -41,6 +69,24 @@ const busy = ref(false)
 const notice = ref('')
 const noticeFromAction = ref(false)
 const error = ref('')
+
+// 115 .strm 输出配置与导出状态（仅在展开或导出时按需请求，不干扰通用面板挂载行为）
+const strmOpen = ref(false)
+const strmLoaded = ref(false)
+const strmBusy = ref(false)
+const strmNotice = ref('')
+const strmError = ref('')
+const strmConfig = ref<StrmConfig>({
+  enabled: false,
+  preset: 'openlist',
+  base_prefix: '',
+  url_template: '',
+  strip_prefix: '',
+  output_dir: '',
+  url_encode: true,
+  overwrite: true,
+})
+const strmExportResult = ref<StrmExportResult | null>(null)
 
 function label(value: string) {
   return official.value && te(value) ? t(value) : value
@@ -88,6 +134,7 @@ async function updateToken(action: 'save' | 'clear') {
     tokenInput.value = ''
     inputs.value = Object.create(null)
     pages.value = Object.create(null)
+    strmExportResult.value = null
     config.value = { configured: data.configured, source: data.source }
     notice.value = action === 'save' ? 'tokenSaved' : 'tokenCleared'
   } catch {
@@ -141,11 +188,94 @@ async function execute(action: PanelAction, page = 1) {
   }
 }
 
+async function toggleStrmPanel() {
+  if (!isCloud115.value) return
+  strmOpen.value = !strmOpen.value
+  if (strmOpen.value && !strmLoaded.value) {
+    await loadStrmConfig()
+  }
+}
+
+async function loadStrmConfig() {
+  if (!isCloud115.value || strmBusy.value) return
+  strmBusy.value = true
+  strmNotice.value = ''
+  strmError.value = ''
+  try {
+    const { data } = await request.get<Partial<StrmConfig>>('/plugins/cloud-115/strm/config')
+    strmConfig.value = {
+      enabled: Boolean(data.enabled),
+      preset: (data.preset === 'local_mount' || data.preset === 'custom' ? data.preset : 'openlist'),
+      base_prefix: data.base_prefix ?? '',
+      url_template: data.url_template ?? '',
+      strip_prefix: data.strip_prefix ?? '',
+      output_dir: data.output_dir ?? '',
+      url_encode: data.url_encode !== undefined ? Boolean(data.url_encode) : true,
+      overwrite: data.overwrite !== undefined ? Boolean(data.overwrite) : true,
+    }
+    strmLoaded.value = true
+  } catch {
+    strmError.value = t('settings.cloud115.strmLoadFailed')
+  } finally {
+    strmBusy.value = false
+  }
+}
+
+async function saveStrmConfig() {
+  if (!isCloud115.value || strmBusy.value) return
+  strmBusy.value = true
+  strmNotice.value = ''
+  strmError.value = ''
+  try {
+    const { data } = await request.put<StrmConfig>('/plugins/cloud-115/strm/config', strmConfig.value)
+    strmConfig.value = { ...strmConfig.value, ...data }
+    strmLoaded.value = true
+    strmNotice.value = t('settings.cloud115.strmSaved')
+  } catch (cause) {
+    const msg = isAxiosError(cause) ? (cause.response?.data as { error?: string } | undefined)?.error : undefined
+    strmError.value = msg || t('settings.cloud115.strmSaveFailed')
+  } finally {
+    strmBusy.value = false
+  }
+}
+
+async function exportTaskStrm(task: { info_hash: string; name: string }, dryRun: boolean) {
+  if (!isCloud115.value || strmBusy.value || busy.value) return
+  strmBusy.value = true
+  strmNotice.value = ''
+  strmError.value = ''
+  strmExportResult.value = null
+  try {
+    const { data } = await request.post<StrmExportResult>('/plugins/cloud-115/strm/export', {
+      info_hash: task.info_hash,
+      task_name: task.name,
+      dry_run: dryRun,
+    })
+    strmExportResult.value = data
+    if (data.total === 0) {
+      strmNotice.value = t('settings.cloud115.strmEmptyVideos')
+    } else if (dryRun) {
+      strmNotice.value = t('settings.cloud115.strmPreviewDone', { count: data.generated })
+    } else {
+      strmNotice.value = t('settings.cloud115.strmExportDone', {
+        generated: data.generated,
+        skipped: data.skipped,
+        failed: data.failed,
+      })
+    }
+  } catch (cause) {
+    const msg = isAxiosError(cause) ? (cause.response?.data as { error?: string } | undefined)?.error : undefined
+    strmError.value = msg || t('settings.cloud115.strmExportFailed')
+  } finally {
+    strmBusy.value = false
+  }
+}
+
 onMounted(loadConfig)
 </script>
 
 <template>
-  <section class="space-y-3 border-t border-[var(--v2-border)] pt-3 text-xs" :aria-busy="busy">
+  <section class="space-y-3 border-t border-[var(--v2-border)] pt-3 text-xs" :aria-busy="busy || strmBusy">
     <template v-if="plugin.panel.credential">
       <p v-if="plugin.url" class="break-all text-[var(--v2-ink-muted)] font-mono">
         {{ t('settings.pluginPanel.credentialTarget', { url: plugin.url }) }}
@@ -173,6 +303,69 @@ onMounted(loadConfig)
     </template>
 
     <template v-if="available">
+      <div v-if="isCloud115" class="space-y-2 border-t border-[var(--v2-border)] pt-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="font-semibold">{{ t('settings.cloud115.strmTitle') }}</h4>
+          <button type="button" class="btn btn-outline btn-xs" :disabled="strmBusy" @click="toggleStrmPanel">
+            {{ t('settings.cloud115.strmToggle') }}
+          </button>
+        </div>
+        <form v-if="strmOpen" class="space-y-2 rounded-lg border border-[var(--v2-border)] p-3" @submit.prevent="saveStrmConfig">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input v-model="strmConfig.enabled" type="checkbox" class="checkbox checkbox-xs" :disabled="strmBusy" />
+            <span class="font-semibold">{{ t('settings.cloud115.strmEnable') }}</span>
+          </label>
+          <label class="block">
+            <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmPreset') }}</span>
+            <select v-model="strmConfig.preset" class="select select-bordered select-sm w-full" :disabled="strmBusy">
+              <option value="local_mount">{{ t('settings.cloud115.strmPresetLocal') }}</option>
+              <option value="openlist">{{ t('settings.cloud115.strmPresetOpenList') }}</option>
+              <option value="custom">{{ t('settings.cloud115.strmPresetCustom') }}</option>
+            </select>
+          </label>
+          <label v-if="strmConfig.preset !== 'custom'" class="block">
+            <span class="mb-1 block font-semibold">
+              {{ strmConfig.preset === 'local_mount' ? t('settings.cloud115.strmBasePrefixLocal') : t('settings.cloud115.strmBasePrefixOpenList') }}
+            </span>
+            <input v-model="strmConfig.base_prefix" type="text"
+              :placeholder="strmConfig.preset === 'local_mount' ? '/mnt/115' : 'http://127.0.0.1:5244/d/115'"
+              :spellcheck="false" autocomplete="off" :disabled="strmBusy" class="input input-bordered input-sm w-full" />
+          </label>
+          <label v-else class="block">
+            <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmTemplateLabel') }}</span>
+            <input v-model="strmConfig.url_template" type="text"
+              placeholder="http://127.0.0.1:8095/redirect?pick_code={pick_code}"
+              :spellcheck="false" autocomplete="off" :disabled="strmBusy" class="input input-bordered input-sm w-full" />
+            <span class="mt-1 block text-[11px] text-[var(--v2-ink-muted)]">{{ t('settings.cloud115.strmTemplateHint') }}</span>
+          </label>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <label class="block">
+              <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmStripPrefix') }}</span>
+              <input v-model="strmConfig.strip_prefix" type="text" placeholder="/云下载"
+                :spellcheck="false" autocomplete="off" :disabled="strmBusy" class="input input-bordered input-sm w-full" />
+            </label>
+            <label class="block">
+              <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmOutputDir') }}</span>
+              <input v-model="strmConfig.output_dir" type="text" placeholder=""
+                :spellcheck="false" autocomplete="off" :disabled="strmBusy" class="input input-bordered input-sm w-full" />
+            </label>
+          </div>
+          <div class="flex flex-wrap gap-4">
+            <label v-if="strmConfig.preset === 'openlist'" class="flex items-center gap-1.5 cursor-pointer">
+              <input v-model="strmConfig.url_encode" type="checkbox" class="checkbox checkbox-xs" :disabled="strmBusy" />
+              <span>{{ t('settings.cloud115.strmUrlEncode') }}</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input v-model="strmConfig.overwrite" type="checkbox" class="checkbox checkbox-xs" :disabled="strmBusy" />
+              <span>{{ t('settings.cloud115.strmOverwrite') }}</span>
+            </label>
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary btn-xs" :disabled="strmBusy">{{ t('settings.cloud115.strmSave') }}</button>
+          </div>
+        </form>
+      </div>
+
       <div v-for="{ action, result } in actions" :key="action.id" class="space-y-2 border-t border-[var(--v2-border)] pt-2">
         <form class="space-y-2" @submit.prevent="execute(action, action.input ? 1 : result?.page ?? 1)">
           <label v-if="action.input" class="block">
@@ -191,9 +384,19 @@ onMounted(loadConfig)
         </form>
         <template v-if="result">
           <ul v-if="result.tasks.length" class="divide-y divide-base-content/10">
-            <li v-for="task in result.tasks" :key="task.info_hash" class="flex flex-wrap justify-between gap-x-2 py-1">
-              <span class="min-w-0 break-all">{{ task.name || task.info_hash }}</span>
-              <span class="whitespace-nowrap">{{ copy('status.' + task.status) }} · {{ task.progress }}%</span>
+            <li v-for="task in result.tasks" :key="task.info_hash" class="flex flex-wrap items-center justify-between gap-2 py-1.5">
+              <span class="min-w-0 flex-1 break-all">{{ task.name || task.info_hash }}</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="whitespace-nowrap">{{ copy('status.' + task.status) }} · {{ task.progress }}%</span>
+                <template v-if="isCloud115 && task.status === 'completed'">
+                  <button type="button" class="btn btn-ghost btn-xs" :disabled="strmBusy || busy" @click="exportTaskStrm(task, true)">
+                    {{ t('settings.cloud115.strmPreviewBtn') }}
+                  </button>
+                  <button type="button" class="btn btn-outline btn-xs" :disabled="strmBusy || busy" @click="exportTaskStrm(task, false)">
+                    {{ t('settings.cloud115.strmExportBtn') }}
+                  </button>
+                </template>
+              </div>
             </li>
           </ul>
           <p v-else>{{ copy('empty') }}</p>
@@ -203,6 +406,18 @@ onMounted(loadConfig)
             <button class="btn btn-ghost btn-xs" :disabled="busy || result.page >= result.page_count" @click="execute(action, result.page + 1)">{{ copy('next') }}</button>
           </div>
         </template>
+      </div>
+
+      <div v-if="isCloud115 && (strmNotice || strmError || strmExportResult)" class="space-y-1.5 border-t border-[var(--v2-border)] pt-2">
+        <p v-if="strmNotice" role="status" class="text-success">{{ strmNotice }}</p>
+        <p v-if="strmError" role="alert" class="text-error">{{ strmError }}</p>
+        <ul v-if="strmExportResult && strmExportResult.items.length" class="space-y-1 rounded bg-base-200/60 p-2 font-mono text-[11px]">
+          <li v-for="item in strmExportResult.items.slice(0, 10)" :key="item.cloud_path" class="break-all">
+            <span class="font-semibold">[{{ item.status }}]</span> {{ item.strm_path || item.source_name }}
+            <span v-if="item.target_url" class="block text-[var(--v2-ink-muted)]">→ {{ item.target_url }}</span>
+            <span v-if="item.error" class="block text-error">{{ item.error }}</span>
+          </li>
+        </ul>
       </div>
     </template>
     <p v-if="notice" role="status" class="text-success">{{ noticeFromAction ? label(notice) : copy(notice) }}</p>

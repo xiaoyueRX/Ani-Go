@@ -422,6 +422,10 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	for _, method := range []string{"GET", "POST"} {
 		mux.HandleFunc(method+" /api/plugins/cloud-115/tasks", s.withCloud115(s.handleCloud115Tasks))
 	}
+	for _, method := range []string{"GET", "PUT"} {
+		mux.HandleFunc(method+" /api/plugins/cloud-115/strm/config", s.withCloud115(s.handleCloud115StrmConfig))
+	}
+	mux.HandleFunc("POST /api/plugins/cloud-115/strm/export", s.withCloud115(s.handleCloud115StrmExport))
 
 	mux.HandleFunc("POST /api/plugins/{id}/panel/actions/{action}", s.handlePanelAction)
 

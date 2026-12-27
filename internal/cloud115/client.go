@@ -1,4 +1,4 @@
-// Package cloud115 向 115 开放平台提交磁力链接并查询云任务列表。
+// Package cloud115 向 115 开放平台提交磁力链接、查询云任务列表并读取云端文件以生成 .strm。
 package cloud115
 
 import (
@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -16,7 +18,10 @@ import (
 	magnetlink "github.com/xiaoyueRX/Ani-Go/internal/magnet"
 )
 
-const baseURL = "https://proapi.115.com/open/offline/"
+const (
+	openBaseURL = "https://proapi.115.com/open/"
+	baseURL     = openBaseURL + "offline/"
+)
 
 var (
 	ErrInvalidMagnet = magnetlink.ErrInvalid
@@ -46,10 +51,24 @@ type TaskPage struct {
 }
 
 type Task struct {
-	InfoHash string `json:"info_hash"`
-	Name     string `json:"name"`
-	Status   string `json:"status"`
-	Progress int    `json:"progress"`
+	InfoHash  string `json:"info_hash"`
+	Name      string `json:"name"`
+	Status    string `json:"status"`
+	Progress  int    `json:"progress"`
+	FileID    string `json:"file_id,omitempty"`
+	SaveDirID string `json:"wp_path_id,omitempty"`
+}
+
+// CloudFile 表示 115 云盘中的文件或目录条目。
+type CloudFile struct {
+	FileID    string `json:"file_id"`
+	ParentID  string `json:"parent_id,omitempty"`
+	Name      string `json:"name"`
+	PickCode  string `json:"pick_code,omitempty"`
+	SHA1      string `json:"sha1,omitempty"`
+	Size      int64  `json:"size,omitempty"`
+	IsDir     bool   `json:"is_dir"`
+	CloudPath string `json:"cloud_path"`
 }
 
 // ValidateMagnet 校验磁力链接的 xt 参数，支持 BitTorrent v1 的十六进制或 Base32 哈希以及 v2 的 SHA-256 哈希。
@@ -129,15 +148,22 @@ func (c *Client) List(ctx context.Context, accessToken string, page int) (TaskPa
 	p := TaskPage{Page: data.Page, PageCount: *data.PageCount, Tasks: make([]Task, 0, len(data.Tasks))}
 	for _, row := range data.Tasks {
 		var item struct {
-			InfoHash string          `json:"info_hash"`
-			Name     json.RawMessage `json:"name"`
-			Status   json.RawMessage `json:"status"`
-			Percent  json.RawMessage `json:"percentDone"`
+			InfoHash  string          `json:"info_hash"`
+			Name      json.RawMessage `json:"name"`
+			Status    json.RawMessage `json:"status"`
+			Percent   json.RawMessage `json:"percentDone"`
+			FileID    json.RawMessage `json:"file_id"`
+			SaveDirID json.RawMessage `json:"wp_path_id"`
 		}
 		if err := json.Unmarshal(row, &item); err != nil || item.InfoHash == "" {
 			continue
 		}
-		task := Task{InfoHash: item.InfoHash, Status: "unknown"}
+		task := Task{
+			InfoHash:  item.InfoHash,
+			Status:    "unknown",
+			FileID:    taskString(item.FileID),
+			SaveDirID: taskString(item.SaveDirID),
+		}
 		_ = json.Unmarshal(item.Name, &task.Name)
 		if strings.Contains(task.InfoHash, accessToken) || strings.Contains(task.Name, accessToken) {
 			return TaskPage{}, errInvalidReply
@@ -165,6 +191,229 @@ func (c *Client) List(ctx context.Context, accessToken string, page int) (TaskPa
 	return p, nil
 }
 
+// GetFileInfo 获取 115 云盘文件或文件夹详情（含完整父目录路径树）。
+func (c *Client) GetFileInfo(ctx context.Context, accessToken, fileID string) (CloudFile, error) {
+	fileID = strings.TrimSpace(fileID)
+	if fileID == "" {
+		return CloudFile{}, errors.New("缺少 115 文件 ID")
+	}
+	q := url.Values{"file_id": {fileID}}.Encode()
+	raw, err := c.requestOpen(ctx, accessToken, http.MethodGet, "folder/get_info?"+q, nil)
+	if err != nil {
+		return CloudFile{}, err
+	}
+	var info struct {
+		FileID       json.RawMessage `json:"file_id"`
+		FileName     string          `json:"file_name"`
+		PickCode     string          `json:"pick_code"`
+		SHA1         string          `json:"sha1"`
+		SizeByte     json.RawMessage `json:"size_byte"`
+		FileCategory json.RawMessage `json:"file_category"`
+		Paths        []struct {
+			FileID   json.RawMessage `json:"file_id"`
+			FileName string          `json:"file_name"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(raw, &info); err != nil {
+		return CloudFile{}, errInvalidReply
+	}
+	fid := taskString(info.FileID)
+	if fid == "" {
+		fid = fileID
+	}
+	name := strings.TrimSpace(info.FileName)
+	if name == "" {
+		return CloudFile{}, errInvalidReply
+	}
+	parts := make([]string, 0, len(info.Paths)+1)
+	parentID := ""
+	for _, seg := range info.Paths {
+		segID := taskString(seg.FileID)
+		segName := strings.TrimSpace(seg.FileName)
+		if segID == "0" || segName == "" || segName == "根目录" {
+			continue
+		}
+		parts = append(parts, segName)
+		parentID = segID
+	}
+	parts = append(parts, name)
+	cloudPath := "/" + path.Clean(strings.Join(parts, "/"))
+	cat := taskString(info.FileCategory)
+	sizeVal, _ := taskNumber(info.SizeByte)
+	return CloudFile{
+		FileID:    fid,
+		ParentID:  parentID,
+		Name:      name,
+		PickCode:  strings.TrimSpace(info.PickCode),
+		SHA1:      strings.TrimSpace(info.SHA1),
+		Size:      int64(sizeVal),
+		IsDir:     cat == "0",
+		CloudPath: cloudPath,
+	}, nil
+}
+
+// ListFolderFiles 列出 115 指定目录下的文件与子目录。
+func (c *Client) ListFolderFiles(ctx context.Context, accessToken, cid string, offset, limit int) ([]CloudFile, int, error) {
+	cid = strings.TrimSpace(cid)
+	if cid == "" {
+		cid = "0"
+	}
+	if limit <= 0 || limit > 1150 {
+		limit = 200
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	q := url.Values{
+		"cid":      {cid},
+		"offset":   {strconv.Itoa(offset)},
+		"limit":    {strconv.Itoa(limit)},
+		"show_dir": {"1"},
+		"cur":      {"1"},
+	}.Encode()
+	raw, err := c.requestOpenEnvelope(ctx, accessToken, http.MethodGet, "ufile/files?"+q, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	var resp struct {
+		Count json.RawMessage `json:"count"`
+		Path  []struct {
+			CID  json.RawMessage `json:"cid"`
+			Name string          `json:"name"`
+		} `json:"path"`
+		Data []struct {
+			FID  json.RawMessage `json:"fid"`
+			PID  json.RawMessage `json:"pid"`
+			FC   json.RawMessage `json:"fc"`
+			FN   string          `json:"fn"`
+			PC   string          `json:"pc"`
+			SHA1 string          `json:"sha1"`
+			FS   json.RawMessage `json:"fs"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return nil, 0, errInvalidReply
+	}
+	dirParts := make([]string, 0, len(resp.Path))
+	for _, seg := range resp.Path {
+		segCID := taskString(seg.CID)
+		segName := strings.TrimSpace(seg.Name)
+		if segCID == "0" || segName == "" || segName == "根目录" {
+			continue
+		}
+		dirParts = append(dirParts, segName)
+	}
+	dirPrefix := "/"
+	if len(dirParts) > 0 {
+		dirPrefix = "/" + strings.Join(dirParts, "/")
+	}
+	items := make([]CloudFile, 0, len(resp.Data))
+	for _, row := range resp.Data {
+		name := strings.TrimSpace(row.FN)
+		if name == "" {
+			continue
+		}
+		sizeVal, _ := taskNumber(row.FS)
+		full := path.Join(dirPrefix, name)
+		if !strings.HasPrefix(full, "/") {
+			full = "/" + full
+		}
+		items = append(items, CloudFile{
+			FileID:    taskString(row.FID),
+			ParentID:  taskString(row.PID),
+			Name:      name,
+			PickCode:  strings.TrimSpace(row.PC),
+			SHA1:      strings.TrimSpace(row.SHA1),
+			Size:      int64(sizeVal),
+			IsDir:     taskString(row.FC) == "0",
+			CloudPath: full,
+		})
+	}
+	totalVal, _ := taskNumber(resp.Count)
+	return items, int(totalVal), nil
+}
+
+var videoExtensions = map[string]struct{}{
+	".mkv": {}, ".mp4": {}, ".avi": {}, ".mov": {}, ".wmv": {},
+	".flv": {}, ".m2ts": {}, ".ts": {}, ".webm": {}, ".rmvb": {},
+	".mpg": {}, ".mpeg": {}, ".m4v": {},
+}
+
+// IsVideoFileName 判断文件名是否为常见视频格式。
+func IsVideoFileName(name string) bool {
+	ext := strings.ToLower(filepath.Ext(strings.TrimSpace(name)))
+	_, ok := videoExtensions[ext]
+	return ok
+}
+
+// CollectTaskVideos 递归收集 115 离线任务对应文件或目录下的所有视频文件（限制最大深度 6 与最多 500 条）。
+func (c *Client) CollectTaskVideos(ctx context.Context, accessToken, fileID string) ([]CloudFile, error) {
+	root, err := c.GetFileInfo(ctx, accessToken, fileID)
+	if err != nil {
+		return nil, err
+	}
+	if !root.IsDir {
+		if IsVideoFileName(root.Name) {
+			return []CloudFile{root}, nil
+		}
+		return []CloudFile{}, nil
+	}
+	type dirNode struct {
+		cid   string
+		path  string
+		depth int
+	}
+	const (
+		maxDepth = 6
+		maxFiles = 500
+	)
+	queue := []dirNode{{cid: root.FileID, path: root.CloudPath, depth: 0}}
+	visited := map[string]struct{}{root.FileID: {}}
+	videos := make([]CloudFile, 0)
+
+	for len(queue) > 0 && len(videos) < maxFiles {
+		cur := queue[0]
+		queue = queue[1:]
+		offset := 0
+		for {
+			entries, total, err := c.ListFolderFiles(ctx, accessToken, cur.cid, offset, 200)
+			if err != nil {
+				return nil, err
+			}
+			for _, entry := range entries {
+				entryPath := entry.CloudPath
+				if cur.path != "" && (entryPath == "" || entryPath == "/"+entry.Name) {
+					entryPath = path.Join(cur.path, entry.Name)
+					if !strings.HasPrefix(entryPath, "/") {
+						entryPath = "/" + entryPath
+					}
+					entry.CloudPath = entryPath
+				}
+				if entry.IsDir {
+					if cur.depth < maxDepth && entry.FileID != "" {
+						if _, seen := visited[entry.FileID]; !seen {
+							visited[entry.FileID] = struct{}{}
+							queue = append(queue, dirNode{cid: entry.FileID, path: entry.CloudPath, depth: cur.depth + 1})
+						}
+					}
+					continue
+				}
+				if IsVideoFileName(entry.Name) {
+					videos = append(videos, entry)
+					if len(videos) >= maxFiles {
+						break
+					}
+				}
+			}
+			offset += len(entries)
+			if len(entries) == 0 || (total > 0 && offset >= total) || len(videos) >= maxFiles {
+				break
+			}
+		}
+	}
+	return videos, nil
+}
+
 func taskNumber(raw json.RawMessage) (float64, bool) {
 	var n json.Number
 	if err := json.Unmarshal(raw, &n); err != nil {
@@ -172,6 +421,22 @@ func taskNumber(raw json.RawMessage) (float64, bool) {
 	}
 	value, err := n.Float64()
 	return value, err == nil
+}
+
+func taskString(raw json.RawMessage) string {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return ""
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		return strings.TrimSpace(s)
+	}
+	var n json.Number
+	if err := json.Unmarshal(raw, &n); err == nil {
+		return strings.TrimSpace(n.String())
+	}
+	return ""
 }
 
 type result struct {
@@ -208,11 +473,29 @@ func businessError(code int) error {
 }
 
 func (c *Client) request(ctx context.Context, token, method, endpoint string, body io.Reader) (json.RawMessage, error) {
+	return c.requestOpen(ctx, token, method, "offline/"+endpoint, body)
+}
+
+func (c *Client) requestOpen(ctx context.Context, token, method, endpoint string, body io.Reader) (json.RawMessage, error) {
+	raw, err := c.requestOpenEnvelope(ctx, token, method, endpoint, body)
+	if err != nil {
+		return nil, err
+	}
+	var envelope struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return nil, errInvalidReply
+	}
+	return envelope.Data, nil
+}
+
+func (c *Client) requestOpenEnvelope(ctx context.Context, token, method, endpoint string, body io.Reader) (json.RawMessage, error) {
 	token = strings.TrimSpace(token)
 	if token == "" || strings.IndexFunc(token, func(r rune) bool { return r < 33 || r > 126 }) >= 0 {
 		return nil, ErrUnauthorized
 	}
-	req, err := http.NewRequestWithContext(ctx, method, baseURL+endpoint, body)
+	req, err := http.NewRequestWithContext(ctx, method, openBaseURL+endpoint, body)
 	if err != nil {
 		return nil, errors.New("无法创建 115 请求")
 	}
@@ -243,15 +526,12 @@ func (c *Client) request(ctx context.Context, token, method, endpoint string, bo
 	if err != nil || len(raw) > maxResponseSize {
 		return nil, errInvalidReply
 	}
-	var envelope struct {
-		result
-		Data json.RawMessage `json:"data"`
-	}
+	var envelope result
 	if err := json.Unmarshal(raw, &envelope); err != nil {
 		return nil, errInvalidReply
 	}
 	if err := envelope.check(); err != nil {
 		return nil, err
 	}
-	return envelope.Data, nil
+	return raw, nil
 }

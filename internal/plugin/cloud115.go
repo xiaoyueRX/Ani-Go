@@ -65,7 +65,12 @@ func (p cloud115Panel) Run(ctx context.Context, action PanelAction, token, input
 		}
 		items := make([]PanelTask, len(tasks.Tasks))
 		for i, task := range tasks.Tasks {
-			items[i] = PanelTask(task)
+			items[i] = PanelTask{
+				InfoHash: task.InfoHash,
+				Name:     task.Name,
+				Status:   task.Status,
+				Progress: task.Progress,
+			}
 			if strings.TrimSpace(items[i].Name) == "" {
 				items[i].Name = task.InfoHash
 			}

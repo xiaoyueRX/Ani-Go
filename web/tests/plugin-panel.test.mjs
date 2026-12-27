@@ -27,7 +27,11 @@ const official = {
 
 async function mount(request, plugin = official) {
   const i18n = createI18n({ legacy: false, locale: 'zh', messages: { zh, en } })
-  const { mounted, component } = view(panel, request, { props: { plugin }, translate: i18n.global.t, translationExists: i18n.global.te })
+  const { mounted, component } = view(panel, request, {
+    props: { plugin },
+    translate: (key, params) => (params ? i18n.global.t(key, { ...params }) : i18n.global.t(key)),
+    translationExists: i18n.global.te,
+  })
   for (const init of mounted) await init()
   const template = parse(readFileSync(new URL('../src/' + panel + '.vue', import.meta.url), 'utf8')).descriptor.template
   component.markup = async (locale = 'zh') => {
@@ -410,4 +414,62 @@ test('社区插件保存凭据携带当前目标 URL，服务端拒绝旧目标�
   assert.equal(c.config.value?.source, 'stored')
   assert.equal(c.error.value, '')
   assert.equal(c.tokenInput.value, '')
+})
+
+test('115 .strm 配置按需加载并支持已完成任务的预演与导出', async () => {
+  const calls = []
+  const c = await mount({
+    get: async path => {
+      calls.push(['GET', path])
+      if (path === '/plugins/cloud-115/strm/config') {
+        return { data: { enabled: true, preset: 'local_mount', base_prefix: '/mnt/115', strip_prefix: '/云下载', overwrite: true } }
+      }
+      return { data: { configured: true, source: 'stored' } }
+    },
+    put: async (path, body) => {
+      calls.push(['PUT', path, { ...body }])
+      return { data: body }
+    },
+    post: async (path, body) => {
+      calls.push(['POST', path, { ...body }])
+      if (path === '/plugins/cloud-115/strm/export') {
+        return {
+          data: {
+            dry_run: body.dry_run,
+            total: 1,
+            generated: 1,
+            skipped: 0,
+            failed: 0,
+            items: [{
+              source_name: 'EP01.mkv',
+              cloud_path: '/云下载/EP01.mkv',
+              strm_path: '/data/media/TV/Show/Season 1/Show S01E01.strm',
+              target_url: '/mnt/115/EP01.mkv',
+              status: body.dry_run ? 'preview' : 'generated',
+            }],
+          },
+        }
+      }
+      return {
+        data: {
+          page: 1,
+          page_count: 1,
+          tasks: [{ info_hash: 'h1', name: 'Frieren EP01', status: 'completed', progress: 100 }],
+        },
+      }
+    },
+  })
+  // 挂载时不额外拉取 strm/config
+  assert.deepEqual(calls, [['GET', endpoint + '/credential']])
+  await c.toggleStrmPanel()
+  assert.equal(c.strmOpen.value, true)
+  assert.equal(c.strmConfig.value.preset, 'local_mount')
+  await c.saveStrmConfig()
+  assert.match(await c.markup(), /\.strm 输出配置已热生效/)
+  await c.execute(list)
+  assert.match(await c.markup(), /预览 \.strm/)
+  await c.exportTaskStrm({ info_hash: 'h1', name: 'Frieren EP01' }, true)
+  assert.match(await c.markup(), /Show S01E01\.strm/)
+  await c.exportTaskStrm({ info_hash: 'h1', name: 'Frieren EP01' }, false)
+  assert.match(await c.markup(), /已生成 1 个 \.strm/)
 })
