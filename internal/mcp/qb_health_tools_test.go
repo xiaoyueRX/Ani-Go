@@ -17,10 +17,10 @@ type mcpQBStub struct {
 	deleted int
 }
 
-func (m *mcpQBStub) Name() string                                          { return "qBittorrent" }
-func (m *mcpQBStub) Category() string                                      { return "ani-go" }
-func (m *mcpQBStub) Add(context.Context, core.TorrentItem, string) error   { return nil }
-func (m *mcpQBStub) List(context.Context) ([]core.DownloadTask, error)     { return m.tasks, nil }
+func (m *mcpQBStub) Name() string                                        { return "qBittorrent" }
+func (m *mcpQBStub) Category() string                                    { return "ani-go" }
+func (m *mcpQBStub) Add(context.Context, core.TorrentItem, string) error { return nil }
+func (m *mcpQBStub) List(context.Context) ([]core.DownloadTask, error)   { return m.tasks, nil }
 func (m *mcpQBStub) GetStatus(context.Context, string) (core.DownloadTask, error) {
 	return core.DownloadTask{}, nil
 }

@@ -50,3 +50,20 @@ test('同一下载命令与确认弹窗重复提交时只写一次', async () =>
   assert.equal(calls.filter(p => p==='/downloads').length,1)
   pending.shift()({ data: {} }); await Promise.all([add,another])
 })
+
+test('从健康巡检定位异常任务时重置筛选并按哈希前缀过滤队列', async () => {
+  const hashA = 'a'.repeat(40)
+  const hashB = '12345678' + 'b'.repeat(32)
+  const { component: c } = view('views/Downloads', { get: async () => ({ data: [
+    { hash: hashA, name: '正常做种', status: 'uploading', display_status: 'seeding', complete: true, progress: 1 },
+    { hash: hashB, name: '文件缺失任务', status: 'missingFiles', display_status: 'error', complete: false, progress: 0.4 },
+  ] }) })
+  await c.fetchDownloads()
+  c.currentFilter.value = 'seeding'
+  assert.deepEqual(Array.from(c.filteredTasks.value, t => t.hash), [hashA])
+
+  c.locateTaskByHash(hashB)
+  assert.equal(c.currentFilter.value, 'all')
+  assert.equal(c.searchQuery.value, '12345678')
+  assert.deepEqual(Array.from(c.filteredTasks.value, t => t.hash), [hashB])
+})
