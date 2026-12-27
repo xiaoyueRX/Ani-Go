@@ -720,7 +720,7 @@ function sourceBadgeClass(source: string): string {
 <template>
   <div class="space-y-5 pb-16">
     <!-- 顶部页头：第一个子元素必须为原生 <header>，仅使用 ChevronLeft/Plus/Search 图标（契约测试要求） -->
-    <header class="app-page-header">
+    <header class="app-page-header v2-panel p-4 sm:p-5">
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2.5 flex-wrap">
           <h1 class="app-page-title">{{ $t('search.title') }}</h1>

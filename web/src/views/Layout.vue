@@ -6,7 +6,7 @@ import request from '../utils/request'
 import {
   Menu, LogOut, Antenna, Languages, ExternalLink,
   Calendar, LayoutGrid, Search, Download, Settings,
-  Sparkles, X, TriangleAlert, Sun, Moon, Command, Palette, Bell
+  Sparkles, X, TriangleAlert, Sun, Moon, Palette, Bell
 } from 'lucide-vue-next'
 import { loadCurrentVersion, useVersion } from '../composables/useVersion'
 import { setAppLocale } from '../i18n'
@@ -284,7 +284,7 @@ function closeDrawer() {
             :title="locale === 'zh' ? '打开快捷命令面板 (Ctrl+K)' : 'Command Palette (Ctrl+K)'"
             @click="openCommandPalette"
           >
-            <Command :size="13" />
+            <Search :size="13" />
             <span class="hidden xl:inline">{{ locale === 'zh' ? '快捷跳转' : 'Jump' }}</span>
             <kbd class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--v2-surface)] border border-[var(--v2-border)] text-[var(--v2-ink-subtle)]">⌘K</kbd>
           </button>

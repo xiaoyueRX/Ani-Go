@@ -469,6 +469,17 @@ async function verifyFiles(mode: 'organized' | 'selected') {
   verifyingFiles.value = true
   fileReport.value = null
   const rows: FileReportRow[] = []
+  const statusRank: Record<string, number> = {
+    size_matches: 7,
+    size_mismatch: 6,
+    missing: 5,
+    empty: 4,
+    present: 3,
+    unverified: 2,
+    not_applicable: 1,
+    request_failed: 0,
+  }
+  const seenPathIdx = new Map<string, number>()
   let volumeGuarded: boolean | null = null
   try {
     for (let start = 0; start < items.length; start += 100) {
@@ -485,7 +496,20 @@ async function verifyFiles(mode: 'organized' | 'selected') {
       for (const [index, ep] of batch.entries()) {
         const name = (ep.final_path || ep.source_file || ep.original_name || ep.title || '').split(/[\\/]/).pop() || episodeLabel(ep)
         const result = results[index]
-        rows.push(result?.id === ep.id ? { ...result, name } : { id: ep.id, name, status: 'request_failed' })
+        const row: FileReportRow = result?.id === ep.id ? { ...result, name } : { id: ep.id, name, status: 'request_failed' }
+        const normPath = mode === 'organized' ? (ep.final_path || '').trim().toLowerCase() : ''
+        if (normPath) {
+          const prevIdx = seenPathIdx.get(normPath)
+          if (prevIdx !== undefined) {
+            const prev = rows[prevIdx]
+            if (prev && (statusRank[row.status] ?? 0) > (statusRank[prev.status] ?? 0)) {
+              rows[prevIdx] = row
+            }
+            continue
+          }
+          seenPathIdx.set(normPath, rows.length)
+        }
+        rows.push(row)
       }
     }
     if (!controller.signal.aborted && fileScope.value === verifiedScope) {

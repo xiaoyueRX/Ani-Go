@@ -772,11 +772,11 @@ onUnmounted(() => {
   <div class="space-y-5 pb-16">
     <!-- 顶部工作室时间表栏 -->
     <section class="v2-panel p-4 sm:p-5 space-y-4">
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div class="flex items-center gap-3 min-w-0">
-          <div>
+      <div class="space-y-3.5">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
             <div class="flex items-center gap-2.5 flex-wrap">
-              <h1 class="text-lg sm:text-xl font-bold tracking-tight text-[var(--v2-ink)]">{{ $t('schedule.title') }}</h1>
+              <h1 class="text-lg sm:text-xl font-bold tracking-tight text-[var(--v2-ink)] whitespace-nowrap">{{ $t('schedule.title') }}</h1>
               <span v-if="isOfflineMode" class="v2-pill text-amber-400 border-amber-500/30 bg-amber-500/10">
                 <WifiOff :size="11" />
                 <span>{{ $t('schedule.offlineMode') }}</span>
@@ -786,7 +786,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2">
           <!-- 数据源切换 -->
           <div class="inline-flex items-center p-0.5 rounded-lg bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-xs">
             <button

@@ -317,6 +317,24 @@ func (b *Bus) persistAlert(ctx context.Context, db *gorm.DB, ev Event) (uint, er
 	}
 
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 静默故障告警（fault.*）若已存在同类型未读记录，则原地刷新时间与正文，避免定时巡检重复刷屏。
+		if strings.HasPrefix(alert.EventType, "fault.") {
+			var existing database.NotificationAlert
+			q := tx.Where("event_type = ? AND is_read = ?", alert.EventType, false)
+			if alert.DedupeKey != "" {
+				q = q.Where("dedupe_key = ?", alert.DedupeKey)
+			}
+			if err := q.Order("id DESC").First(&existing).Error; err == nil && existing.ID > 0 {
+				alert.ID = existing.ID
+				return tx.Model(&existing).Updates(map[string]any{
+					"severity":      alert.Severity,
+					"title":         alert.Title,
+					"message":       alert.Message,
+					"metadata_json": alert.MetadataJSON,
+					"created_at":    alert.CreatedAt,
+				}).Error
+			}
+		}
 		if err := tx.Select("*").Create(&alert).Error; err != nil {
 			return err
 		}
