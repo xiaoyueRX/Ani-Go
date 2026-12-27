@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import {
   ChevronLeft, RefreshCw, AlertTriangle,
-  Image, Edit3, Pause, Play,
+  Edit3, Pause, Play,
   History, Download, Check,
   MoreVertical, FileText, X,
   Trash2,
@@ -15,6 +15,9 @@ import {
 import SubscriptionEditModal from '../components/subscription/SubscriptionEditModal.vue'
 import SubscriptionDeleteModal from '../components/subscription/SubscriptionDeleteModal.vue'
 import StalledCleanupModal from '../components/subscription/StalledCleanupModal.vue'
+import SubscriptionDetailCover from '../components/subscription/SubscriptionDetailCover.vue'
+import SubscriptionDetailStalledBanner from '../components/subscription/SubscriptionDetailStalledBanner.vue'
+import SubscriptionDetailFilters from '../components/subscription/SubscriptionDetailFilters.vue'
 import { summarizeRules } from '../utils/subscriptionRules'
 import {
   useSubscriptionDetailActions,
@@ -400,20 +403,12 @@ onUnmounted(() => {
         </div>
 
         <div class="p-5 sm:p-7 relative z-10 flex flex-col lg:flex-row gap-6 lg:gap-8">
-          <!-- 左侧 2:3 海报 -->
-          <div class="w-full lg:w-52 xl:w-60 shrink-0 flex justify-center lg:justify-start">
-            <div class="w-full max-w-[210px] lg:max-w-none aspect-[2/3] rounded-xl bg-[var(--v2-surface-2)] overflow-hidden shadow-lg border border-[var(--v2-border-strong)] relative">
-              <img v-if="sub.cover_url" :src="proxyImage(sub.cover_url)" class="w-full h-full object-cover" />
-              <div v-else class="w-full h-full flex items-center justify-center text-[var(--v2-ink-subtle)]">
-                <Image :size="44" />
-              </div>
-              <div class="absolute top-2.5 left-2.5">
-                <span class="bg-black/75 backdrop-blur-sm text-white text-[11px] font-mono font-semibold px-2 py-0.5 rounded-md border border-white/15">
-                  #{{ sub.id }}
-                </span>
-              </div>
-            </div>
-          </div>
+          <!-- 左侧 2:3 海报（含加载失败占位降级） -->
+          <SubscriptionDetailCover
+            :id="sub.id"
+            :src="sub.cover_url ? proxyImage(sub.cover_url) : ''"
+            :alt="sub.title_cn"
+          />
 
           <!-- 右侧元信息与控制 -->
           <div class="flex-1 min-w-0 space-y-5">
@@ -536,30 +531,11 @@ onUnmounted(() => {
       </section>
 
       <!-- 停滞告警条 -->
-      <Transition name="fade">
-        <div v-if="sub.stalled_episodes > 0" class="v2-panel border-amber-500/35 bg-amber-500/10 text-amber-400 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4">
-          <div class="flex items-start gap-3.5 flex-1 min-w-0">
-            <div class="w-10 h-10 rounded-xl bg-amber-500/15 flex items-center justify-center shrink-0">
-              <AlertTriangle :size="20" />
-            </div>
-            <div class="flex-1 min-w-0">
-              <h3 class="text-sm font-bold">{{ t('detail.warning.title') }}</h3>
-              <p class="text-xs opacity-90 mt-1 leading-relaxed">
-                {{ t('detail.warning.desc', { count: sub.stalled_episodes }) }}
-                <span v-if="sub.stall_timeout_hours > 0" class="font-mono opacity-75 ml-1">({{ sub.stall_timeout_hours }}h)</span>
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            class="v2-btn v2-btn-sm border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 shrink-0 self-start sm:self-center"
-            @click="openCleanupStalledModal"
-          >
-            <Trash2 :size="13" />
-            <span>{{ t('detail.stalledCleanup.btn') }}</span>
-          </button>
-        </div>
-      </Transition>
+      <SubscriptionDetailStalledBanner
+        :stalled-episodes="sub.stalled_episodes"
+        :stall-timeout-hours="sub.stall_timeout_hours"
+        @cleanup="openCleanupStalledModal"
+      />
 
       <!-- 剧集与核验区域 -->
       <div class="space-y-4">
@@ -676,33 +652,14 @@ onUnmounted(() => {
         </details>
 
         <!-- 剧集状态筛选与关键词过滤 -->
-        <div v-if="episodes.length > 0" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-1">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button
-              v-for="tab in ([
-                { key: 'all', label: t('detail.filter.all') },
-                { key: 'needs_review', label: t('detail.filter.needsReview') },
-                { key: 'downloading', label: t('detail.filter.downloading') },
-                { key: 'organized', label: t('detail.filter.organized') },
-                { key: 'failed', label: t('detail.filter.failed') },
-              ] as const)"
-              :key="tab.key"
-              type="button"
-              class="v2-pill text-[11px] cursor-pointer transition-colors"
-              :class="epStatusFilter === tab.key ? 'bg-[var(--v2-accent)] text-white border-[var(--v2-accent)] font-semibold' : 'hover:text-[var(--v2-ink)]'"
-              @click="epStatusFilter = tab.key"
-            >
-              <span>{{ tab.label }}</span>
-              <span class="font-mono opacity-80 ml-1">{{ epFilterCounts[tab.key] }}</span>
-            </button>
-          </div>
-          <input
-            v-model="epSearchQuery"
-            type="search"
-            class="v2-input h-8 sm:w-56 text-xs"
-            :placeholder="t('detail.filter.searchPlaceholder')"
-          />
-        </div>
+        <SubscriptionDetailFilters
+          v-if="episodes.length > 0"
+          :status-filter="epStatusFilter"
+          :search-query="epSearchQuery"
+          :counts="epFilterCounts"
+          @update:status-filter="epStatusFilter = $event"
+          @update:search-query="epSearchQuery = $event"
+        />
 
         <!-- 无剧集空状态 -->
         <div v-if="episodes.length === 0" class="v2-panel py-16 flex flex-col items-center justify-center gap-3 text-center">
