@@ -71,6 +71,7 @@ func Init(dbPath string) error {
 			&User{},
 			&NotificationLog{},
 			&ParserCache{},
+			&MediaSyncHistory{},
 		); err != nil {
 			return err
 		}

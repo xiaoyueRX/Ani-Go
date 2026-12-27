@@ -3,9 +3,12 @@
 package metadata
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -17,6 +20,32 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
 	"github.com/xiaoyueRX/Ani-Go/internal/httpx"
 )
+
+var (
+	// ErrBGMUnauthorized 表示 Bangumi API 返回 401/403，令牌已失效或无权访问
+	ErrBGMUnauthorized = errors.New("BGM UserToken 无效 (401)")
+	// ErrBGMTokenUnconfigured 表示尚未配置 Bangumi Access Token
+	ErrBGMTokenUnconfigured = errors.New("未配置 BGM UserToken")
+)
+
+// BGMUserProfile 表示 /v0/me 返回的认证用户信息
+type BGMUserProfile struct {
+	ID       int    `json:"id"`
+	Username string `json:"username"`
+	Nickname string `json:"nickname"`
+}
+
+// BGMUserEpisode 表示用户在某条目下的单集进度信息
+type BGMUserEpisode struct {
+	EpisodeID  int     `json:"episode_id"`
+	SubjectID  int     `json:"subject_id"`
+	Type       int     `json:"type"` // 0=本篇, 1=SP, 2=OP, 3=ED
+	Ep         float64 `json:"ep"`   // 本篇集号
+	Sort       float64 `json:"sort"` // 排序集号
+	Name       string  `json:"name"`
+	NameCN     string  `json:"name_cn"`
+	UserStatus int     `json:"user_status"` // 0=未看, 1=想看, 2=看过, 3=抛弃
+}
 
 // BGMTVProvider 实现 core.MetadataProvider 接口
 // 使用 BGM.tv API 获取番剧元数据
@@ -68,6 +97,32 @@ func (p *BGMTVProvider) Name() string { return "BGM.tv" }
 func (p *BGMTVProvider) SetUserToken(token string) {
 	p.mu.Lock()
 	p.userToken = strings.TrimSpace(token)
+	p.mu.Unlock()
+}
+
+// HasUserToken 返回当前是否配置了非空认证令牌
+func (p *BGMTVProvider) HasUserToken() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return strings.TrimSpace(p.userToken) != ""
+}
+
+// MirrorDomains 返回当前配置的镜像域名副本
+func (p *BGMTVProvider) MirrorDomains() []string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return append([]string(nil), p.mirrorDomains...)
+}
+
+// SetMirrorDomains 热更新 BGM 镜像域名列表
+func (p *BGMTVProvider) SetMirrorDomains(domains []string) {
+	cleaned := cleanDomains(domains)
+	if len(cleaned) == 0 {
+		cleaned = []string{"api.bgm.tv", "api.bangumi.tv", "api.chii.in"}
+	}
+	p.mu.Lock()
+	p.mirrorDomains = cleaned
+	p.activeDomain = cleaned[0]
 	p.mu.Unlock()
 }
 
@@ -134,8 +189,8 @@ type bgmCalendarItem struct {
 		ID int `json:"id"`
 	} `json:"weekday"`
 	Items []struct {
-		ID int `json:"id"`
-		Name string `json:"name"`
+		ID     int    `json:"id"`
+		Name   string `json:"name"`
 		NameCN string `json:"name_cn"`
 		Images struct {
 			Large string `json:"large"`
@@ -148,7 +203,7 @@ type bgmCalendarItem struct {
 // ============================================================
 
 type bgmSearchResponse struct {
-	Results int            `json:"results"`
+	Results int             `json:"results"`
 	List    []bgmSearchItem `json:"list"`
 }
 
@@ -164,11 +219,11 @@ type bgmSearchItem struct {
 }
 
 type bgmSubject struct {
-	ID             int    `json:"id"`
-	Name           string `json:"name"`
-	NameCN         string `json:"name_cn"`
-	Summary        string `json:"summary"`
-	Images         struct {
+	ID      int    `json:"id"`
+	Name    string `json:"name"`
+	NameCN  string `json:"name_cn"`
+	Summary string `json:"summary"`
+	Images  struct {
 		Large string `json:"large"`
 	} `json:"images"`
 	TotalEpisodes int    `json:"total_episodes"`
@@ -185,7 +240,7 @@ type bgmSubjectRelation struct {
 }
 
 type bgmEpisodeResponse struct {
-	Total int         `json:"total"`
+	Total int          `json:"total"`
 	Data  []bgmEpisode `json:"data"`
 }
 
@@ -504,11 +559,11 @@ func (p *BGMTVProvider) GetCollections(ctx context.Context, username string) ([]
 				Data   []struct {
 					SubjectID int `json:"subject_id"`
 					Subject   struct {
-						ID            int    `json:"id"`
-						Name          string `json:"name"`
-						NameCN        string `json:"name_cn"`
-						Summary       string `json:"summary"`
-						Images        struct {
+						ID      int    `json:"id"`
+						Name    string `json:"name"`
+						NameCN  string `json:"name_cn"`
+						Summary string `json:"summary"`
+						Images  struct {
 							Large string `json:"large"`
 						} `json:"images"`
 						Date          string `json:"date"`
@@ -561,8 +616,225 @@ func (p *BGMTVProvider) GetCollections(ctx context.Context, username string) ([]
 	return allAnime, nil
 }
 
+// ValidateToken 校验当前配置的 Bangumi Access Token 有效性，返回用户信息与 HTTP 状态码
+func (p *BGMTVProvider) ValidateToken(ctx context.Context) (BGMUserProfile, int, error) {
+	if !p.HasUserToken() {
+		return BGMUserProfile{}, 0, ErrBGMTokenUnconfigured
+	}
+	resp, err := p.tryMirrorsRequest(ctx, http.MethodGet, "/v0/me", nil)
+	if err != nil {
+		if errors.Is(err, ErrBGMUnauthorized) {
+			return BGMUserProfile{}, http.StatusUnauthorized, err
+		}
+		return BGMUserProfile{}, 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return BGMUserProfile{}, resp.StatusCode, fmt.Errorf("%w: HTTP %d", ErrBGMUnauthorized, resp.StatusCode)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return BGMUserProfile{}, resp.StatusCode, fmt.Errorf("BGM 令牌校验失败: HTTP %d", resp.StatusCode)
+	}
+	var profile BGMUserProfile
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&profile); err != nil {
+		return BGMUserProfile{}, resp.StatusCode, fmt.Errorf("解析 BGM 用户信息失败: %w", err)
+	}
+	if strings.TrimSpace(profile.Username) == "" && profile.ID <= 0 {
+		return BGMUserProfile{}, resp.StatusCode, fmt.Errorf("BGM 返回空用户资料")
+	}
+	if strings.TrimSpace(profile.Username) == "" {
+		profile.Username = strconv.Itoa(profile.ID)
+	}
+	return profile, resp.StatusCode, nil
+}
+
+// GetUserSubjectEpisodes 获取指定条目下当前用户的剧集进度列表；若用户尚未收藏该条目则回退读取公开剧集清单
+func (p *BGMTVProvider) GetUserSubjectEpisodes(ctx context.Context, subjectID string) ([]BGMUserEpisode, error) {
+	cleanID := strings.TrimSpace(subjectID)
+	if cleanID == "" {
+		return nil, fmt.Errorf("BGM: 番剧 ID 不能为空")
+	}
+	if !p.HasUserToken() {
+		return nil, ErrBGMTokenUnconfigured
+	}
+
+	escapedID := url.PathEscape(cleanID)
+	var all []BGMUserEpisode
+	offset := 0
+	limit := 100
+
+	for {
+		path := fmt.Sprintf("/v0/users/-/collections/%s/episodes?episode_type=0&limit=%d&offset=%d",
+			escapedID, limit, offset)
+		resp, err := p.tryMirrorsRequest(ctx, http.MethodGet, path, nil)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			resp.Body.Close()
+			return p.getSubjectEpisodesAsUnwatched(ctx, cleanID)
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return nil, fmt.Errorf("获取用户剧集进度失败: HTTP %d", resp.StatusCode)
+		}
+		var page struct {
+			Total int `json:"total"`
+			Data  []struct {
+				Episode struct {
+					ID        int     `json:"id"`
+					SubjectID int     `json:"subject_id"`
+					Type      int     `json:"type"`
+					Ep        float64 `json:"ep"`
+					Sort      float64 `json:"sort"`
+					Name      string  `json:"name"`
+					NameCN    string  `json:"name_cn"`
+				} `json:"episode"`
+				Type int `json:"type"`
+			} `json:"data"`
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&page); err != nil {
+			resp.Body.Close()
+			return nil, fmt.Errorf("解析用户剧集进度失败: %w", err)
+		}
+		resp.Body.Close()
+
+		for _, item := range page.Data {
+			all = append(all, BGMUserEpisode{
+				EpisodeID:  item.Episode.ID,
+				SubjectID:  item.Episode.SubjectID,
+				Type:       item.Episode.Type,
+				Ep:         item.Episode.Ep,
+				Sort:       item.Episode.Sort,
+				Name:       item.Episode.Name,
+				NameCN:     item.Episode.NameCN,
+				UserStatus: item.Type,
+			})
+		}
+		if offset+limit >= page.Total || len(page.Data) == 0 {
+			break
+		}
+		offset += limit
+	}
+	return all, nil
+}
+
+func (p *BGMTVProvider) getSubjectEpisodesAsUnwatched(ctx context.Context, subjectID string) ([]BGMUserEpisode, error) {
+	var all []BGMUserEpisode
+	offset := 0
+	limit := 100
+	subInt, _ := strconv.Atoi(subjectID)
+	for {
+		path := fmt.Sprintf("/v0/episodes?subject_id=%s&type=0&limit=%d&offset=%d",
+			url.QueryEscape(subjectID), limit, offset)
+		resp, err := p.tryMirrorsRequest(ctx, http.MethodGet, path, nil)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode == http.StatusNotFound {
+			resp.Body.Close()
+			return nil, fmt.Errorf("BGM: 剧集条目未找到 (ID: %s)", subjectID)
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return nil, fmt.Errorf("BGM 获取剧集失败: HTTP %d", resp.StatusCode)
+		}
+		var epResp struct {
+			Total int `json:"total"`
+			Data  []struct {
+				ID     int     `json:"id"`
+				Type   int     `json:"type"`
+				Ep     float64 `json:"ep"`
+				Sort   float64 `json:"sort"`
+				Name   string  `json:"name"`
+				NameCN string  `json:"name_cn"`
+			} `json:"data"`
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&epResp); err != nil {
+			resp.Body.Close()
+			return nil, fmt.Errorf("解析 BGM 剧集失败: %w", err)
+		}
+		resp.Body.Close()
+
+		for _, ep := range epResp.Data {
+			all = append(all, BGMUserEpisode{
+				EpisodeID:  ep.ID,
+				SubjectID:  subInt,
+				Type:       ep.Type,
+				Ep:         ep.Ep,
+				Sort:       ep.Sort,
+				Name:       ep.Name,
+				NameCN:     ep.NameCN,
+				UserStatus: 0,
+			})
+		}
+		if offset+limit >= epResp.Total || len(epResp.Data) == 0 {
+			break
+		}
+		offset += limit
+	}
+	return all, nil
+}
+
+// EnsureSubjectCollection 确保条目处于用户收藏中（如 type=3 在看），避免点格子返回 400/404
+func (p *BGMTVProvider) EnsureSubjectCollection(ctx context.Context, subjectID string, collectionType int) error {
+	cleanID := strings.TrimSpace(subjectID)
+	if cleanID == "" {
+		return fmt.Errorf("BGM: 番剧 ID 不能为空")
+	}
+	if !p.HasUserToken() {
+		return ErrBGMTokenUnconfigured
+	}
+	if collectionType <= 0 {
+		collectionType = 3
+	}
+	payload, err := json.Marshal(map[string]int{"type": collectionType})
+	if err != nil {
+		return err
+	}
+	path := fmt.Sprintf("/v0/users/-/collections/%s", url.PathEscape(cleanID))
+	resp, err := p.tryMirrorsRequest(ctx, http.MethodPost, path, payload)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	return fmt.Errorf("更新 Bangumi 条目收藏失败: HTTP %d", resp.StatusCode)
+}
+
+// UpdateEpisodeCollection 更新单集观看状态（点格子：type=2 表示看过）
+func (p *BGMTVProvider) UpdateEpisodeCollection(ctx context.Context, episodeID int, statusType int) error {
+	if episodeID <= 0 {
+		return fmt.Errorf("BGM: 剧集 ID 必须大于 0")
+	}
+	if !p.HasUserToken() {
+		return ErrBGMTokenUnconfigured
+	}
+	payload, err := json.Marshal(map[string]int{"type": statusType})
+	if err != nil {
+		return err
+	}
+	path := fmt.Sprintf("/v0/users/-/collections/-/episodes/%d", episodeID)
+	resp, err := p.tryMirrorsRequest(ctx, http.MethodPut, path, payload)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusAccepted {
+		return nil
+	}
+	return fmt.Errorf("更新 Bangumi 单集进度失败 (ep=%d): HTTP %d", episodeID, resp.StatusCode)
+}
+
 // tryMirrors 依次尝试镜像域名发起 GET 请求，返回首个成功或 404 的响应
 func (p *BGMTVProvider) tryMirrors(ctx context.Context, path string) (*http.Response, error) {
+	return p.tryMirrorsRequest(ctx, http.MethodGet, path, nil)
+}
+
+// tryMirrorsRequest 依次尝试镜像域名发起指定方法的 HTTP 请求，自动注入鉴权与 401 识别
+func (p *BGMTVProvider) tryMirrorsRequest(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -589,12 +861,19 @@ func (p *BGMTVProvider) tryMirrors(ctx context.Context, path string) (*http.Resp
 	var lastErr error
 	for _, domain := range domains {
 		fullURL := buildMirrorURL(domain, path)
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
+		var reader io.Reader
+		if len(body) > 0 {
+			reader = bytes.NewReader(body)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, fullURL, reader)
 		if err != nil {
 			lastErr = err
 			continue
 		}
 		req.Header.Set("User-Agent", "Ani-Go/1.0")
+		if len(body) > 0 {
+			req.Header.Set("Content-Type", "application/json")
+		}
 		if userToken != "" {
 			req.Header.Set("Authorization", "Bearer "+userToken)
 		}
@@ -605,17 +884,17 @@ func (p *BGMTVProvider) tryMirrors(ctx context.Context, path string) (*http.Resp
 			lastErr = err
 			continue
 		}
-		if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNotFound {
-			if resp.StatusCode == http.StatusOK && domain != active {
+		if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusNotFound {
+			if (resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusAccepted) && domain != active {
 				p.mu.Lock()
 				p.activeDomain = domain
 				p.mu.Unlock()
 			}
 			return resp, nil
 		}
-		if resp.StatusCode == http.StatusUnauthorized {
+		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			resp.Body.Close()
-			return nil, fmt.Errorf("BGM UserToken 无效 (401)")
+			return nil, fmt.Errorf("%w", ErrBGMUnauthorized)
 		}
 		resp.Body.Close()
 		lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)

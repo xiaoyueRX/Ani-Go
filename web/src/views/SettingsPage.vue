@@ -7,6 +7,7 @@ import { downloaderForms, downloaderProbe, type DownloaderType } from '../utils/
 import PluginPanel from '../components/PluginPanel.vue'
 import UserAvatar from '../components/v2/UserAvatar.vue'
 import ThemeAppearancePanel from '../components/v2/ThemeAppearancePanel.vue'
+import MediaSyncCleanupPanel from '../components/MediaSyncCleanupPanel.vue'
 import {
   Check, Antenna, Download,
   Folder, Bell, Cpu,
@@ -46,6 +47,7 @@ watch(() => route.query.tab, (nextTab) => {
 const mirrorTesting = ref(false)
 const mirrorResults = ref<{ domain: string; latency_ms: number; ok: boolean }[]>([])
 const selectedMirror = ref('')
+const bgmGuardRefreshTick = ref(0)
 
 // 管理员头像上传与校验
 const avatarUploading = ref(false)
@@ -900,6 +902,9 @@ async function saveAll() {
       await request.put('/settings', { settings: changed })
       Object.assign(savedSettings, changed)
       rememberSavedRegex(regexUpdates)
+      if ('BGMTV_USER_TOKEN' in changed || 'BGMTV_MIRROR_DOMAINS' in changed || 'BGMTV_DOMAIN' in changed) {
+        bgmGuardRefreshTick.value++
+      }
     }
     saved.value = true
     window.showToast?.(t('settings.updateSuccess'), 'success')
@@ -1771,6 +1776,9 @@ onUnmounted(() => {
             <p>{{ $t('settings.bangumi.tip2OAuth') }} <a href="https://bgm.tv/dev/app" target="_blank" class="text-[var(--v2-accent)] hover:underline font-semibold">{{ $t('settings.bangumi.tip2Link') }}</a> {{ $t('settings.bangumi.tip2Suffix') }}</p>
           </div>
         </div>
+
+        <!-- Bangumi 同步与清旧种（热切换卡片） -->
+        <MediaSyncCleanupPanel v-if="activeTab === 'bangumi'" :bgm-refresh-tick="bgmGuardRefreshTick" />
 
         <!-- AI 预算警示横幅 -->
         <div v-if="activeTab === 'ai'" class="v2-panel border-amber-500/35 bg-amber-500/8 p-5 space-y-2.5">

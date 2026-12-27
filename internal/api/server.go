@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/ai"
@@ -56,6 +57,7 @@ type Server struct {
 	mcpServer         *mcp.Server            // MCP 服务端
 	organizer         *organizer.TVOrganizer // 文件整理器（用于 Dry-Run 预览）
 	pluginReloadMu    sync.Mutex             // 保护插件并发重载与状态切换
+	mediaSyncRunning  atomic.Bool            // 保护手动媒体双向同步并发执行
 }
 
 func (s *Server) jobContext() context.Context {
@@ -380,6 +382,21 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/bangumi/subject/", s.handleGetBangumiSubject)
 	mux.HandleFunc("GET /api/bangumi/auth/link", s.handleBangumiAuthLink)
 	mux.HandleFunc("GET /api/bangumi/auth/callback", s.handleBangumiAuthCallback)
+
+	// Bangumi Token 守护与媒体服务器双向同步
+	mux.HandleFunc("GET /api/bgm/token/status", s.handleGetBGMTokenStatus)
+	mux.HandleFunc("POST /api/bgm/token/check", s.handleCheckBGMToken)
+	mux.HandleFunc("GET /api/mediasync/config", s.handleGetMediaSyncConfig)
+	mux.HandleFunc("PUT /api/mediasync/config", s.handleUpdateMediaSyncConfig)
+	mux.HandleFunc("POST /api/mediasync/test", s.handleTestMediaSyncConnection)
+	mux.HandleFunc("POST /api/mediasync/run", s.handleRunMediaSync)
+	mux.HandleFunc("GET /api/mediasync/history", s.handleListMediaSyncHistory)
+
+	// 看完/入库超期自动清旧种
+	mux.HandleFunc("GET /api/seedcleanup/config", s.handleGetSeedCleanupConfig)
+	mux.HandleFunc("PUT /api/seedcleanup/config", s.handleUpdateSeedCleanupConfig)
+	mux.HandleFunc("POST /api/seedcleanup/preview", s.handlePreviewSeedCleanup)
+	mux.HandleFunc("POST /api/seedcleanup/run", s.handleRunSeedCleanup)
 
 	// Mikan 镜像测速
 	mux.HandleFunc("POST /api/mikan/test-mirrors", s.handleTestMirrors)

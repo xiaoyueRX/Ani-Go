@@ -33,7 +33,9 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/downloader"
 	"github.com/xiaoyueRX/Ani-Go/internal/httpx"
 	"github.com/xiaoyueRX/Ani-Go/internal/magnet"
+	"github.com/xiaoyueRX/Ani-Go/internal/mediasync"
 	"github.com/xiaoyueRX/Ani-Go/internal/parser"
+	"github.com/xiaoyueRX/Ani-Go/internal/seedcleanup"
 	"github.com/xiaoyueRX/Ani-Go/internal/source"
 )
 
@@ -53,12 +55,15 @@ type Scheduler struct {
 	aiClient         ai.Classifier         // AI 分类器（可选）
 	backupManager    *backup.BackupManager // 备份管理器
 
-	pollRSSRunning         atomic.Bool
-	pollOrganizerRunning   atomic.Bool
-	pollDownloadsRunning   atomic.Bool
-	pollSupplementRunning  atomic.Bool
-	pollSyncBangumiRunning atomic.Bool
-	pollSeedCleanupRunning atomic.Bool
+	pollRSSRunning             atomic.Bool
+	pollOrganizerRunning       atomic.Bool
+	pollDownloadsRunning       atomic.Bool
+	pollSupplementRunning      atomic.Bool
+	pollSyncBangumiRunning     atomic.Bool
+	pollSeedCleanupRunning     atomic.Bool
+	pollBGMGuardRunning        atomic.Bool
+	pollMediaSyncRunning       atomic.Bool
+	pollAutoSeedCleanupRunning atomic.Bool
 }
 
 // New 创建调度器实例
@@ -205,6 +210,16 @@ func (s *Scheduler) runTimers(ctx context.Context, settingsChanged <-chan struct
 	// 种子自动清理定时器（常驻检查，动态响应设置变化）
 	seedCleanupTicker := s.scheduleTicker("SEED_CLEANUP_INTERVAL", schedule.SeedCleanupInterval)
 	defer seedCleanupTicker.Stop()
+
+	// Bangumi Token 守护、媒体服务器双向同步与看完/超期清旧种定时器（全热切换响应）
+	bgmGuardTicker := s.scheduleTicker(mediasync.SettingBGMTokenCheckInterval, mediasync.DefaultBGMTokenCheckInterval)
+	defer bgmGuardTicker.Stop()
+
+	mediaSyncTicker := s.scheduleTicker(mediasync.SettingSyncInterval, mediasync.DefaultSyncInterval)
+	defer mediaSyncTicker.Stop()
+
+	autoSeedTicker := s.scheduleTicker(seedcleanup.SettingInterval, seedcleanup.DefaultInterval)
+	defer autoSeedTicker.Stop()
 	if s.isSeedCleanupEnabled() {
 		log.Printf("🧹 种子自动清理已启用：间隔=%v, 最小做种时间=%v, 最小比率=%.1f",
 			seedCleanupTicker.interval, schedule.SeedCleanupMinSeedTime, schedule.SeedCleanupMinRatio)
@@ -238,7 +253,7 @@ func (s *Scheduler) runTimers(ctx context.Context, settingsChanged <-chan struct
 			log.Println("⏰ 调度器已停止")
 			return
 		case <-settingsChanged:
-			for _, ticker := range []*scheduleTicker{rssTicker, orgTicker, bgmTicker, suppTicker, seedCleanupTicker} {
+			for _, ticker := range []*scheduleTicker{rssTicker, orgTicker, bgmTicker, suppTicker, seedCleanupTicker, bgmGuardTicker, mediaSyncTicker, autoSeedTicker} {
 				ticker.refresh(s, false)
 			}
 		case <-rssTicker.C:
@@ -262,6 +277,15 @@ func (s *Scheduler) runTimers(ctx context.Context, settingsChanged <-chan struct
 			if s.isSeedCleanupEnabled() {
 				s.launch(ctx, s.pollSeedCleanup)
 			}
+		case <-bgmGuardTicker.C:
+			bgmGuardTicker.refresh(s, true)
+			s.launch(ctx, s.pollBGMTokenGuard)
+		case <-mediaSyncTicker.C:
+			mediaSyncTicker.refresh(s, true)
+			s.launch(ctx, s.pollMediaSync)
+		case <-autoSeedTicker.C:
+			autoSeedTicker.refresh(s, true)
+			s.launch(ctx, s.pollAutoSeedCleanup)
 		}
 	}
 }

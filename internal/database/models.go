@@ -80,6 +80,8 @@ type Episode struct {
 	DownloadStartedAt  *time.Time
 	DownloadFinishedAt *time.Time
 	OrganizedAt        *time.Time
+	Watched            bool       `gorm:"default:false" json:"watched,omitempty"`
+	WatchedAt          *time.Time `json:"watched_at,omitempty"`
 }
 
 type DownloadRecord struct {
@@ -127,4 +129,22 @@ type ParserCache struct {
 	Resolution string  `gorm:"size:32"`
 	Confidence float32 `gorm:"default:1.0"`
 	ResolvedBy string  `gorm:"size:32"` // regex, airdate, ai
+}
+
+// MediaSyncHistory 记录 Bangumi 与外部媒体服务器之间的双向同步历史，保障点格子幂等与可追溯
+type MediaSyncHistory struct {
+	gorm.Model
+	SyncKey        string     `gorm:"uniqueIndex;size:255;not null" json:"sync_key"`
+	Direction      string     `gorm:"index;size:32;not null" json:"direction"` // media_to_bgm | bgm_to_media
+	Adapter        string     `gorm:"index;size:32;not null" json:"adapter"`   // fnmedia | emby | jellyfin
+	SubscriptionID uint       `gorm:"index" json:"subscription_id"`
+	BGMSubjectID   string     `gorm:"index;size:64" json:"bgm_subject_id"`
+	BGMEpisodeID   int        `gorm:"index" json:"bgm_episode_id"`
+	SeriesTitle    string     `gorm:"size:255" json:"series_title"`
+	Season         int        `gorm:"default:1" json:"season"`
+	Episode        int        `gorm:"not null" json:"episode"`
+	Status         string     `gorm:"index;size:32;not null" json:"status"` // synced | skipped | failed
+	Message        string     `gorm:"type:text" json:"message,omitempty"`
+	WatchedAt      *time.Time `json:"watched_at,omitempty"`
+	SyncedAt       time.Time  `gorm:"index" json:"synced_at"`
 }
