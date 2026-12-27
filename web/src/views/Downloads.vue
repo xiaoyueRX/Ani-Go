@@ -10,6 +10,7 @@ import {
   Play, Trash2, ArrowUp, ArrowDown, Clock, Plus, Settings
 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
+import QBHealthPanel from '../components/QBHealthPanel.vue'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -39,6 +40,7 @@ const error = ref('')
 const searchQuery = ref('')
 const currentFilter = ref<'all' | 'downloading' | 'seeding' | 'completed' | 'paused'>('all')
 const autoRefresh = ref(true)
+const healthPanel = ref<InstanceType<typeof QBHealthPanel> | null>(null)
 let timer: any = null
 
 const showDeleteModal = ref(false)
@@ -276,6 +278,16 @@ async function resumeAllTasks() {
   }
 }
 
+function refreshAll() {
+  void fetchDownloads()
+  void healthPanel.value?.fetchHealth()
+}
+
+function locateTaskByHash(hash: string) {
+  currentFilter.value = 'all'
+  searchQuery.value = hash.slice(0, 8)
+}
+
 function pollDownloads() {
   if (autoRefresh.value && !activeReads.value && !document.hidden) void fetchDownloads()
 }
@@ -342,7 +354,7 @@ onUnmounted(() => {
           <span>4s</span>
         </label>
 
-        <button type="button" class="v2-btn v2-btn-sm" @click="fetchDownloads" :disabled="activeReads > 0">
+        <button type="button" class="v2-btn v2-btn-sm" @click="refreshAll" :disabled="activeReads > 0">
           <RefreshCw :size="13" :class="{ 'animate-spin': activeReads > 0 }" />
           <span>{{ $t('downloads.refresh') }}</span>
         </button>
@@ -393,6 +405,15 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- qB 队列健康巡检与孤儿清理面板 -->
+    <QBHealthPanel
+      v-if="!(error && isDownloaderUnconfigured)"
+      ref="healthPanel"
+      :tasks="tasks"
+      @refresh-queue="fetchDownloads"
+      @locate-task="locateTaskByHash"
+    />
 
     <!-- 分段筛选与搜索 -->
     <div class="v2-panel p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
