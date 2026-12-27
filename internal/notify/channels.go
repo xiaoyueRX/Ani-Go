@@ -417,6 +417,16 @@ func doJSONPost(ctx context.Context, client *http.Client, targetURL string, body
 	defer resp.Body.Close()
 
 	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseBodyBytes))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		redacted := string(respBody)
+		for _, sec := range secrets {
+			sec = strings.TrimSpace(sec)
+			if sec != "" {
+				redacted = strings.ReplaceAll(redacted, sec, "[REDACTED]")
+			}
+		}
+		respBody = []byte(redacted)
+	}
 	return resp.StatusCode, respBody, nil
 }
 

@@ -657,16 +657,16 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <button v-if="!batchMode" type="button" class="v2-btn v2-btn-sm" @click="openDefaultSubgroupEditor" :title="$t('schedule.defaultBtnTooltip')">
-            <SlidersHorizontal :size="13" />
-            <span>{{ defaultSubgroups.length > 0 ? $t('schedule.defaultBtnSet', { groups: defaultSubgroups.slice(0, 2).join(', ') + (defaultSubgroups.length > 2 ? '…' : '') }) : $t('schedule.defaultBtnEmpty') }}</span>
+          <button v-if="!batchMode" type="button" class="v2-btn v2-btn-sm max-w-full" @click="openDefaultSubgroupEditor" :title="$t('schedule.defaultBtnTooltip')">
+            <SlidersHorizontal :size="13" class="shrink-0" />
+            <span class="truncate">{{ defaultSubgroups.length > 0 ? $t('schedule.defaultBtnSet', { groups: defaultSubgroups.slice(0, 2).join(', ') + (defaultSubgroups.length > 2 ? '…' : '') }) : $t('schedule.defaultBtnEmpty') }}</span>
           </button>
 
-          <button v-if="!batchMode" type="button" class="v2-btn v2-btn-sm" @click="enterBatchMode">
-            <ListChecks :size="14" /><span>{{ $t('schedule.batchSubscribe') }}</span>
+          <button v-if="!batchMode" type="button" class="v2-btn v2-btn-sm shrink-0" @click="enterBatchMode">
+            <ListChecks :size="14" class="shrink-0" /><span>{{ $t('schedule.batchSubscribe') }}</span>
           </button>
 
-          <button type="button" class="v2-btn v2-btn-sm w-8 px-0" @click="fetchSchedule(false)" :disabled="loading" :aria-label="$t('common.refresh')">
+          <button type="button" class="v2-btn v2-btn-sm w-8 px-0 shrink-0" @click="fetchSchedule(false, true)" :disabled="loading" :aria-label="$t('common.refresh')">
             <RefreshCw :size="14" :class="{ 'animate-spin': loading }" />
           </button>
         </div>
@@ -700,12 +700,12 @@ onUnmounted(() => {
       <button type="button" class="p-1 rounded hover:bg-sky-500/20" @click="seasonNotice = ''"><X :size="14" /></button>
     </div>
 
-    <div v-if="error && !loading" class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 p-4 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5 text-xs font-medium">
-        <AlertTriangle :size="18" class="shrink-0" />
-        <div><h3 class="font-semibold">{{ $t('schedule.error.sync') }}</h3><p class="opacity-85 mt-0.5">{{ error }}</p></div>
+    <div v-if="error && !loading" class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-start sm:items-center gap-2.5 text-xs font-medium min-w-0">
+        <AlertTriangle :size="18" class="shrink-0 mt-0.5 sm:mt-0" />
+        <div class="min-w-0"><h3 class="font-semibold">{{ $t('schedule.error.sync') }}</h3><p class="opacity-85 mt-0.5 break-words">{{ error }}</p></div>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
         <button type="button" class="v2-btn v2-btn-sm" @click="setScheduleSource('bangumi')">{{ $t('schedule.useBangumiSource') }}</button>
         <button type="button" class="p-1 rounded hover:bg-red-500/20" @click="error = ''"><X :size="14" /></button>
       </div>
@@ -715,7 +715,13 @@ onUnmounted(() => {
       <div v-for="i in 2" :key="i" class="space-y-3">
         <div class="h-5 w-28 bg-[var(--v2-surface-2)] rounded animate-pulse"></div>
         <div class="grid gap-4 grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
-          <div v-for="j in 7" :key="j" class="aspect-[2/3] bg-[var(--v2-surface-2)] rounded-xl animate-pulse"></div>
+          <div v-for="j in 6" :key="j" class="space-y-2">
+            <div class="aspect-[2/3] bg-[var(--v2-surface-2)] rounded-xl animate-pulse"></div>
+            <div class="space-y-1.5 px-0.5">
+              <div class="h-3 w-full bg-[var(--v2-surface-2)] rounded animate-pulse"></div>
+              <div class="h-3 w-2/3 bg-[var(--v2-surface-2)] rounded animate-pulse"></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -761,13 +767,13 @@ onUnmounted(() => {
       </p>
     </div>
 
-    <div v-if="batchMode" class="fixed bottom-16 lg:bottom-5 left-0 right-0 z-50 px-4 pointer-events-none">
-      <div class="max-w-3xl mx-auto v2-panel border border-[var(--v2-border-strong)] shadow-2xl px-5 py-3 flex items-center justify-between gap-4 pointer-events-auto">
-        <div class="flex items-center gap-3 text-xs font-semibold">
-          <span>{{ $t('schedule.batch.selected', { count: selectedCount }) }}</span>
-          <span v-if="defaultSubgroups.length > 0" class="text-[var(--v2-ink-muted)]">{{ defaultSubgroups.join(', ') }}</span>
+    <div v-if="batchMode" class="fixed bottom-16 lg:bottom-5 left-0 right-0 z-50 px-3 sm:px-4 pointer-events-none">
+      <div class="max-w-3xl mx-auto v2-panel border border-[var(--v2-border-strong)] shadow-2xl px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 pointer-events-auto">
+        <div class="flex items-center gap-2.5 text-xs font-semibold min-w-0">
+          <span class="shrink-0">{{ $t('schedule.batch.selected', { count: selectedCount }) }}</span>
+          <span v-if="defaultSubgroups.length > 0" class="text-[var(--v2-ink-muted)] truncate">{{ defaultSubgroups.join(', ') }}</span>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center justify-end gap-2 shrink-0">
           <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="exitBatchMode">{{ $t('common.cancel') }}</button>
           <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" :disabled="selectedCount === 0 || selectedCount > 20 || batchSubmitting" @click="confirmBatchSubscribe">
             {{ $t('schedule.batch.confirm') }} ({{ selectedCount }})
