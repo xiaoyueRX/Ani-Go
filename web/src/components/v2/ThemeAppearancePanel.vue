@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Palette, Check, Download, Trash2, Upload,
@@ -12,7 +12,7 @@ import {
   type ThemePack,
 } from '../../composables/useTheme'
 
-const { locale } = useI18n()
+const { t } = useI18n()
 const {
   allThemes,
   activePack,
@@ -30,6 +30,21 @@ const jsonInput = ref('')
 const importError = ref('')
 const importSuccess = ref('')
 const fileInputRef = ref<HTMLInputElement | null>(null)
+const pendingRemovePack = ref<ThemePack | null>(null)
+
+function handleThemePanelKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && pendingRemovePack.value) {
+    pendingRemovePack.value = null
+  }
+}
+
+onMounted(() => {
+  window.addEventListener?.('keydown', handleThemePanelKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener?.('keydown', handleThemePanelKeydown)
+})
 
 async function persistThemesToServer() {
   if (!localStorage.getItem('token')) return
@@ -44,9 +59,7 @@ function pickThemeStyle(packId: string, styleId: string) {
   selectTheme(packId, styleId)
   void persistThemesToServer()
   window.showToast?.(
-    locale.value === 'zh'
-      ? `已切换：${activePack.value.name} · ${activeStyle.value.name}`
-      : `Applied: ${activePack.value.name} · ${activeStyle.value.name}`,
+    t('themePanel.appliedToast', { pack: activePack.value.name, style: activeStyle.value.name }),
     'success',
   )
 }
@@ -67,7 +80,7 @@ function handleImportJson(autoApply = true) {
   importSuccess.value = ''
   const trimmed = jsonInput.value.trim()
   if (!trimmed) {
-    importError.value = '请先粘贴主题 JSON，或点击「填入多色彩示例模板」体验。'
+    importError.value = t('themePanel.emptyJsonError')
     return
   }
   const result = importCustomTheme(trimmed)
@@ -79,7 +92,7 @@ function handleImportJson(autoApply = true) {
     selectTheme(result.pack.id, result.pack.styles[0].id)
   }
   void persistThemesToServer()
-  importSuccess.value = `成功导入第三方主题「${result.pack.name}」（含 ${result.pack.styles.length} 套色彩风格）并已保存。`
+  importSuccess.value = t('themePanel.importSuccess', { name: result.pack.name, count: result.pack.styles.length })
   window.showToast?.(importSuccess.value, 'success')
 }
 
@@ -98,7 +111,7 @@ function onFileSelected(e: Event) {
     handleImportJson(true)
   }
   reader.onerror = () => {
-    importError.value = '读取主题文件失败，请确认文件为 UTF-8 编码的 JSON。'
+    importError.value = t('themePanel.readFileError')
   }
   reader.readAsText(file, 'utf-8')
 }
@@ -113,14 +126,24 @@ function handleExport(pack: ThemePack) {
   a.download = `anigo-theme-${pack.id}.json`
   a.click()
   URL.revokeObjectURL(url)
-  window.showToast?.(`已导出主题包：anigo-theme-${pack.id}.json`, 'success')
+  window.showToast?.(t('themePanel.exportSuccess', { file: `anigo-theme-${pack.id}.json` }), 'success')
 }
 
 function handleRemove(pack: ThemePack) {
-  if (!confirm(`确定要移除第三方主题「${pack.name}」吗？`)) return
+  pendingRemovePack.value = pack
+}
+
+function confirmRemove() {
+  const pack = pendingRemovePack.value
+  if (!pack) return
   removeCustomTheme(pack.id)
   void persistThemesToServer()
-  window.showToast?.(`已移除第三方主题「${pack.name}」`, 'info')
+  window.showToast?.(t('themePanel.removedToast', { name: pack.name }), 'info')
+  pendingRemovePack.value = null
+}
+
+function cancelRemove() {
+  pendingRemovePack.value = null
 }
 </script>
 
@@ -132,17 +155,15 @@ function handleRemove(pack: ThemePack) {
         <div>
           <h3 class="text-sm font-bold flex items-center gap-2 text-[var(--v2-ink)]">
             <Palette :size="16" class="text-[var(--v2-accent)]" />
-            <span>{{ locale === 'zh' ? '主题包与多色彩风格' : 'Theme Packs & Color Styles' }}</span>
+            <span>{{ t('themePanel.title') }}</span>
           </h3>
           <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">
-            {{ locale === 'zh'
-              ? '每套主题拥有独立的圆角、玻璃质感与背景纹理，并内置多种深/浅色彩风格可即时切换。'
-              : 'Each theme defines surface geometry and backdrop texture with multiple dark and light palettes.' }}
+            {{ t('themePanel.subtitle') }}
           </p>
         </div>
 
         <div class="v2-pill text-xs font-medium">
-          <span>{{ locale === 'zh' ? '当前：' : 'Active: ' }}</span>
+          <span>{{ t('themePanel.activeLabel') }}</span>
           <strong class="text-[var(--v2-accent)]">{{ activePack.name }}</strong>
           <span>/</span>
           <span>{{ activeStyle.name }}</span>
@@ -164,7 +185,7 @@ function handleRemove(pack: ThemePack) {
                   class="text-[10px] font-semibold px-2 py-0.5 rounded-full"
                   :class="pack.builtin ? 'bg-[var(--v2-accent)]/15 text-[var(--v2-accent)]' : 'bg-emerald-500/15 text-emerald-400'"
                 >
-                  {{ pack.builtin ? '官方预设' : '第三方主题' }}
+                  {{ pack.builtin ? t('themePanel.officialBadge') : t('themePanel.thirdPartyBadge') }}
                 </span>
                 <span class="v2-pill font-mono text-[10px]">v{{ pack.version }}</span>
                 <span class="text-[11px] text-[var(--v2-ink-subtle)]">by {{ pack.author }}</span>
@@ -175,7 +196,7 @@ function handleRemove(pack: ThemePack) {
             <div class="flex items-center gap-1.5 shrink-0">
               <button type="button" class="v2-btn v2-btn-sm" @click="handleExport(pack)">
                 <Download :size="13" />
-                <span>导出 JSON</span>
+                <span>{{ t('themePanel.exportJson') }}</span>
               </button>
               <button
                 v-if="!pack.builtin"
@@ -184,7 +205,7 @@ function handleRemove(pack: ThemePack) {
                 @click="handleRemove(pack)"
               >
                 <Trash2 :size="13" />
-                <span>删除</span>
+                <span>{{ t('themePanel.deleteBtn') }}</span>
               </button>
             </div>
           </div>
@@ -261,7 +282,7 @@ function handleRemove(pack: ThemePack) {
                     <div class="text-[10px] text-[var(--v2-ink-subtle)] flex items-center gap-1">
                       <Sun v-if="st.mode === 'anigo-light'" :size="10" />
                       <Moon v-else :size="10" />
-                      <span>{{ st.mode === 'anigo-light' ? '亮色' : '暗色' }}</span>
+                      <span>{{ st.mode === 'anigo-light' ? t('themePanel.lightMode') : t('themePanel.darkMode') }}</span>
                     </div>
                   </div>
                 </div>
@@ -283,10 +304,10 @@ function handleRemove(pack: ThemePack) {
         <div>
           <h3 class="text-sm font-bold flex items-center gap-2 text-[var(--v2-ink)]">
             <Sparkles :size="16" class="text-[var(--v2-accent)]" />
-            <span>{{ locale === 'zh' ? '第三方主题导入工坊' : '3rd-Party Theme Importer' }}</span>
+            <span>{{ t('themePanel.importerTitle') }}</span>
           </h3>
           <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">
-            支持导入遵循 <code class="font-mono text-[var(--v2-accent)]">anigo-theme-v1</code> 规范的 JSON 主题包，单个主题可包含最多 12 套自定义色彩风格。
+            {{ t('themePanel.importerDesc') }}
           </p>
         </div>
 
@@ -294,11 +315,11 @@ function handleRemove(pack: ThemePack) {
           <input ref="fileInputRef" type="file" accept=".json,application/json" class="hidden" @change="onFileSelected" />
           <button type="button" class="v2-btn v2-btn-sm" @click="triggerFileImport">
             <Upload :size="13" />
-            <span>上传 .json 文件</span>
+            <span>{{ t('themePanel.uploadJson') }}</span>
           </button>
           <button type="button" class="v2-btn v2-btn-sm" @click="fillTemplateJson">
             <FileCode2 :size="13" />
-            <span>填入多色彩示例模板</span>
+            <span>{{ t('themePanel.fillTemplate') }}</span>
           </button>
         </div>
       </div>
@@ -307,7 +328,7 @@ function handleRemove(pack: ThemePack) {
         v-model="jsonInput"
         rows="9"
         spellcheck="false"
-        placeholder='粘贴 schema: "anigo-theme-v1" 的主题 JSON，或点击上方「填入多色彩示例模板」查看结构…'
+        :placeholder="t('themePanel.placeholder')"
         class="w-full rounded-xl p-3.5 font-mono text-xs bg-[var(--v2-surface-2)] border border-[var(--v2-border-strong)] text-[var(--v2-ink)] focus:outline-none focus:border-[var(--v2-accent)] leading-relaxed"
       ></textarea>
 
@@ -323,12 +344,38 @@ function handleRemove(pack: ThemePack) {
 
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
         <p class="text-[11px] text-[var(--v2-ink-subtle)]">
-          安全说明：系统仅解析颜色值与尺寸变量，自动补齐次级界面色，拒绝任意 CSS 注入。
+          {{ t('themePanel.securityNote') }}
         </p>
         <button type="button" class="v2-btn v2-btn-primary shrink-0" @click="handleImportJson(true)">
           <Sparkles :size="14" />
-          <span>导入并立即启用</span>
+          <span>{{ t('themePanel.importAndApply') }}</span>
         </button>
+      </div>
+    </div>
+
+    <!-- 应用内移除确认弹窗 -->
+    <div v-if="pendingRemovePack" class="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" @click.self="cancelRemove">
+      <div class="v2-panel w-full max-w-md p-6 space-y-4 shadow-2xl border border-[var(--v2-border-strong)]">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-red-500/15 text-red-400 flex items-center justify-center shrink-0">
+            <AlertTriangle :size="18" />
+          </div>
+          <div class="space-y-1">
+            <h4 class="text-sm font-bold text-[var(--v2-ink)]">{{ t('themePanel.removeConfirmTitle') }}</h4>
+            <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">
+              {{ t('themePanel.removeConfirmDesc', { name: pendingRemovePack.name }) }}
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="cancelRemove">
+            {{ t('themePanel.removeCancelBtn') }}
+          </button>
+          <button type="button" class="v2-btn v2-btn-sm bg-red-500/15 text-red-400 border-red-500/35 hover:bg-red-500/25" @click="confirmRemove">
+            <Trash2 :size="13" />
+            <span>{{ t('themePanel.removeConfirmBtn') }}</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>

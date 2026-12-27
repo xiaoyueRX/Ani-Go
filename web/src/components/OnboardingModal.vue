@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue"
+import { computed, onMounted, onUnmounted, ref, watch } from "vue"
+import { useI18n } from "vue-i18n"
 import { activeDownloader, downloaderForms, downloaderProbe, downloaderSettings, type DownloaderType } from "../utils/setupDownloader"
 import request from "../utils/request"
 import {
@@ -16,6 +17,7 @@ import {
   HardDrive
 } from "lucide-vue-next"
 
+const { t } = useI18n()
 const show = ref(false)
 const currentStep = ref(0)
 const saving = ref(false)
@@ -78,7 +80,18 @@ const mikanRssUrl = ref("")
 const bgmUserToken = ref("")
 const STORAGE_KEY = "ani-go-setup-wizard-dismissed"
 
+function handleWizardKeydown(e: KeyboardEvent) {
+  if (e.key === "Escape" && show.value && !saving.value) {
+    skipWizard()
+  }
+}
+
+onUnmounted(() => {
+  window.removeEventListener?.("keydown", handleWizardKeydown)
+})
+
 onMounted(async () => {
+  window.addEventListener?.("keydown", handleWizardKeydown)
   const dismissed = localStorage.getItem(STORAGE_KEY)
   if (dismissed === "true") return
   try {
@@ -111,11 +124,11 @@ function nextStep() {
   if (currentStep.value === 0 && isDefaultPassword.value && !keepDefaultPassword.value) {
     if (newPassword.value || confirmPassword.value) {
       if (newPassword.value.length < 6) {
-        errorMsg.value = "新密码不能少于 6 位"
+        errorMsg.value = t("wizardP5.passwordTooShort")
         return
       }
       if (newPassword.value !== confirmPassword.value) {
-        errorMsg.value = "两次输入的密码不一致"
+        errorMsg.value = t("wizardP5.passwordMismatch")
         return
       }
     }
@@ -151,7 +164,7 @@ async function finishSetup() {
         new_password: newPassword.value,
       })
     }
-    window.showToast?.("🎉 系统配置已成功初始化！", "success")
+    window.showToast?.(t("wizardP5.initSuccess"), "success")
     localStorage.setItem(STORAGE_KEY, "true")
     show.value = false
     if (changePassword) {
@@ -159,7 +172,7 @@ async function finishSetup() {
       setTimeout(() => window.location.assign("/login"), 1000)
     }
   } catch (e: any) {
-    errorMsg.value = e.response?.data?.error || e.message || "保存配置失败"
+    errorMsg.value = e.response?.data?.error || e.message || t("wizardP5.saveFailed")
   } finally {
     saving.value = false
   }
@@ -255,7 +268,7 @@ async function finishSetup() {
           </div>
           <div v-else class="p-4 rounded-2xl bg-success/10 text-success text-xs font-bold flex items-center gap-2">
             <Check :size="16" />
-            <span>管理员密码已设定为个性化密码，可直接进入下一步。</span>
+            <span>{{ $t("wizardP5.customPasswordReady") }}</span>
           </div>
         </div>
 
@@ -274,10 +287,10 @@ async function finishSetup() {
           <div class="space-y-2">
             <label class="text-xs font-black text-base-content/70 uppercase tracking-wider">{{ $t("wizard.storage.presetLabel") }}</label>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <button type="button" @click="applyPreset('fnos')" class="btn btn-outline btn-sm rounded-xl font-bold text-xs hover:btn-primary">fnOS 飞牛</button>
-              <button type="button" @click="applyPreset('synology')" class="btn btn-outline btn-sm rounded-xl font-bold text-xs hover:btn-primary">群晖 DSM</button>
-              <button type="button" @click="applyPreset('linux')" class="btn btn-outline btn-sm rounded-xl font-bold text-xs hover:btn-primary">通用 Linux</button>
-              <button type="button" @click="applyPreset('windows')" class="btn btn-outline btn-sm rounded-xl font-bold text-xs hover:btn-primary">Windows</button>
+              <button type="button" @click="applyPreset('fnos')" class="btn btn-outline btn-sm rounded-xl font-bold text-xs hover:btn-primary">{{ $t("wizardP5.presetFnos") }}</button>
+              <button type="button" @click="applyPreset('synology')" class="btn btn-outline btn-sm rounded-xl font-bold text-xs hover:btn-primary">{{ $t("wizardP5.presetSynology") }}</button>
+              <button type="button" @click="applyPreset('linux')" class="btn btn-outline btn-sm rounded-xl font-bold text-xs hover:btn-primary">{{ $t("wizardP5.presetLinux") }}</button>
+              <button type="button" @click="applyPreset('windows')" class="btn btn-outline btn-sm rounded-xl font-bold text-xs hover:btn-primary">{{ $t("wizardP5.presetWindows") }}</button>
             </div>
           </div>
 
@@ -297,17 +310,17 @@ async function finishSetup() {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="p-4 rounded-2xl border cursor-pointer transition-all flex flex-col gap-1" :class="useHardLink === 'true' ? 'border-primary bg-primary/5 shadow-sm' : 'border-base-200 bg-base-200/30'">
                 <div class="flex items-center justify-between">
-                  <span class="font-black text-xs text-base-content">规范硬链接 (Hardlink)</span>
+                  <span class="font-black text-xs text-base-content">{{ $t("wizardP5.hardlinkTitle") }}</span>
                   <input type="radio" value="true" v-model="useHardLink" class="radio radio-primary radio-sm" />
                 </div>
-                <span class="text-[10px] text-base-content/50 font-medium">适合做种挂机，不占额外硬盘空间</span>
+                <span class="text-[10px] text-base-content/50 font-medium">{{ $t("wizardP5.hardlinkDesc") }}</span>
               </label>
               <label class="p-4 rounded-2xl border cursor-pointer transition-all flex flex-col gap-1" :class="useHardLink === 'false' ? 'border-primary bg-primary/5 shadow-sm' : 'border-base-200 bg-base-200/30'">
                 <div class="flex items-center justify-between">
-                  <span class="font-black text-xs text-base-content">直接移动 (Move)</span>
+                  <span class="font-black text-xs text-base-content">{{ $t("wizardP5.moveTitle") }}</span>
                   <input type="radio" value="false" v-model="useHardLink" class="radio radio-primary radio-sm" />
                 </div>
-                <span class="text-[10px] text-base-content/50 font-medium">直接移动归档至媒体库，不做种</span>
+                <span class="text-[10px] text-base-content/50 font-medium">{{ $t("wizardP5.moveDesc") }}</span>
               </label>
             </div>
           </div>
@@ -383,7 +396,7 @@ async function finishSetup() {
             <div class="space-y-1.5">
               <div class="flex items-center justify-between">
                 <label class="text-xs font-black text-base-content/70 uppercase tracking-wider">{{ $t("wizard.source.mikanTokenLabel") }}</label>
-                <a href="https://mikanani.me" target="_blank" class="text-[10px] text-primary hover:underline font-bold">前往 Mikan 登录 ↗</a>
+                <a href="https://mikanani.me" target="_blank" class="text-[10px] text-primary hover:underline font-bold">{{ $t("wizardP5.mikanLoginLink") }}</a>
               </div>
               <input v-model="mikanRssUrl" type="text" :placeholder="$t('wizard.source.mikanPlaceholder')" class="input input-bordered w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50" />
               <p class="text-[10px] text-base-content/40 leading-relaxed">{{ $t("wizard.source.mikanTip") }}</p>
@@ -392,7 +405,7 @@ async function finishSetup() {
             <div class="space-y-1.5 pt-2 border-t border-base-200/60">
               <div class="flex items-center justify-between">
                 <label class="text-xs font-black text-base-content/70 uppercase tracking-wider">{{ $t("wizard.source.bgmTokenLabel") }}</label>
-                <a href="https://bgm.tv/dev/app" target="_blank" class="text-[10px] text-primary hover:underline font-bold">申请令牌 ↗</a>
+                <a href="https://bgm.tv/dev/app" target="_blank" class="text-[10px] text-primary hover:underline font-bold">{{ $t("wizardP5.bgmApplyLink") }}</a>
               </div>
               <input v-model="bgmUserToken" type="text" :placeholder="$t('wizard.source.bgmPlaceholder')" class="input input-bordered w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50" />
               <p class="text-[10px] text-base-content/40 leading-relaxed">{{ $t("wizard.source.bgmTip") }}</p>
@@ -413,19 +426,19 @@ async function finishSetup() {
           <div class="v2-panel-muted p-4 sm:p-5 space-y-2.5">
             <h4 class="text-xs font-semibold uppercase tracking-wider text-[var(--v2-ink-subtle)] mb-2">{{ $t("wizard.ready.summaryTitle") }}</h4>
             <div class="flex items-center justify-between text-xs font-semibold">
-              <span class="text-[var(--v2-ink-muted)]">动漫媒体目录</span>
+              <span class="text-[var(--v2-ink-muted)]">{{ $t("wizardP5.summaryMediaDir") }}</span>
               <span class="font-mono text-[var(--v2-accent)]">{{ tvBasePath }}</span>
             </div>
             <div class="flex items-center justify-between text-xs font-semibold">
-              <span class="text-[var(--v2-ink-muted)]">下载引擎</span>
+              <span class="text-[var(--v2-ink-muted)]">{{ $t("wizardP5.summaryDownloader") }}</span>
               <span class="v2-pill font-mono uppercase text-[10px]">{{ dlType }}</span>
             </div>
             <div class="flex items-center justify-between text-xs font-semibold">
-              <span class="text-[var(--v2-ink-muted)]">Mikan 订阅源</span>
+              <span class="text-[var(--v2-ink-muted)]">{{ $t("wizardP5.summaryMikan") }}</span>
               <span :class="mikanRssUrl ? 'text-emerald-400' : 'text-[var(--v2-ink-subtle)]'">{{ mikanRssUrl ? $t("wizard.ready.configured") : $t("wizard.ready.unconfigured") }}</span>
             </div>
             <div class="flex items-center justify-between text-xs font-semibold">
-              <span class="text-[var(--v2-ink-muted)]">Bangumi 令牌</span>
+              <span class="text-[var(--v2-ink-muted)]">{{ $t("wizardP5.summaryBgm") }}</span>
               <span :class="bgmUserToken ? 'text-emerald-400' : 'text-[var(--v2-ink-subtle)]'">{{ bgmUserToken ? $t("wizard.ready.configured") : $t("wizard.ready.unconfigured") }}</span>
             </div>
           </div>

@@ -250,6 +250,17 @@ async function loadSubscribedList() {
   } catch {}
 }
 
+function handleSearchModalKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return
+  if (searchSubgroupPromptMode.value) {
+    searchSubgroupPromptMode.value = null
+    return
+  }
+  if (showGroupModal.value && !groupSubmitting.value) {
+    closeGroups()
+  }
+}
+
 onMounted(async () => {
   loadSearchHistory()
   loadSubscribedList()
@@ -257,6 +268,7 @@ onMounted(async () => {
   void loadSourceSettings()
   void loadPluginTargets()
   window.addEventListener?.('focus', loadPluginTargets)
+  window.addEventListener?.('keydown', handleSearchModalKeydown)
 
   const q = route.query.q
   if (typeof q === 'string' && q.trim()) {
@@ -278,6 +290,7 @@ onUnmounted(() => {
   searchRequest?.abort()
   groupRequest?.abort()
   window.removeEventListener('focus', loadPluginTargets)
+  window.removeEventListener?.('keydown', handleSearchModalKeydown)
 })
 
 const reviewItems = ref<TorrentItem[]>([])

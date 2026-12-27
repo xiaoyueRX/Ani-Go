@@ -57,6 +57,9 @@ func TestAnimeToshoEOFCircuitBreakerCooldown(t *testing.T) {
 	if src.IsAvailable(context.Background()) {
 		t.Fatal("expected IsAvailable to return false during cooldown")
 	}
+	if src.CooldownSkippedCount() != 2 {
+		t.Fatalf("expected 2 cooldown skips recorded (FetchRSS + IsAvailable), got %d", src.CooldownSkippedCount())
+	}
 
 	// Advance past cooldown and return valid RSS -> resets state
 	now = now.Add(4 * time.Minute)

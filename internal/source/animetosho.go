@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
@@ -51,6 +53,8 @@ type AnimeToshoSource struct {
 	mu               sync.Mutex
 	consecutiveEOFs  int
 	cooldownUntil    time.Time
+	cooldownSkipped  atomic.Uint64
+	windowSkipped    uint64
 	eofThreshold     int
 	cooldownDuration time.Duration
 	now              func() time.Time
@@ -99,10 +103,26 @@ func (at *AnimeToshoSource) CooldownRemaining() time.Duration {
 	}
 	rem := at.cooldownUntil.Sub(at.nowFunc())
 	if rem <= 0 {
+		if at.windowSkipped > 0 {
+			log.Printf("ℹ️ [AnimeTosho] EOF 冷却熔断窗口结束，期间共跳过 %d 次请求", at.windowSkipped)
+			at.windowSkipped = 0
+		}
 		at.cooldownUntil = time.Time{}
 		return 0
 	}
 	return rem
+}
+
+// CooldownSkippedCount 返回累计因 EOF 冷却熔断被跳过的请求数
+func (at *AnimeToshoSource) CooldownSkippedCount() uint64 {
+	return at.cooldownSkipped.Load()
+}
+
+func (at *AnimeToshoSource) recordCooldownSkip() {
+	at.cooldownSkipped.Add(1)
+	at.mu.Lock()
+	at.windowSkipped++
+	at.mu.Unlock()
 }
 
 // IsInCooldown 判断当前是否处于连续 EOF 触发的冷却熔断窗口内
@@ -140,6 +160,7 @@ func (at *AnimeToshoSource) Name() string { return "AnimeTosho" }
 
 func (at *AnimeToshoSource) IsAvailable(ctx context.Context) bool {
 	if at.IsInCooldown() {
+		at.recordCooldownSkip()
 		return false
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, "https://"+at.domain, nil)
@@ -159,6 +180,7 @@ func (at *AnimeToshoSource) IsAvailable(ctx context.Context) bool {
 
 func (at *AnimeToshoSource) FetchRSS(ctx context.Context, rssURL string) ([]core.TorrentItem, error) {
 	if rem := at.CooldownRemaining(); rem > 0 {
+		at.recordCooldownSkip()
 		return nil, fmt.Errorf("AnimeTosho 处于 EOF 冷却熔断中（剩余 %s），跳过请求", rem.Round(time.Second))
 	}
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -104,6 +105,37 @@ func (ob *OneBotNotifier) callAPI(ctx context.Context, endpoint string, params m
 
 	if resp.StatusCode >= 400 {
 		return fmt.Errorf("返回状态码 %d", resp.StatusCode)
+	}
+
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return fmt.Errorf("读取响应失败: %w", err)
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) > 0 {
+		var obResp struct {
+			Status  string `json:"status"`
+			Retcode *int   `json:"retcode"`
+			Msg     string `json:"msg"`
+			Wording string `json:"wording"`
+		}
+		if err := json.Unmarshal(trimmed, &obResp); err == nil {
+			status := strings.TrimSpace(obResp.Status)
+			retcode := 0
+			if obResp.Retcode != nil {
+				retcode = *obResp.Retcode
+			}
+			if retcode != 0 || strings.EqualFold(status, "failed") {
+				detail := strings.TrimSpace(obResp.Wording)
+				if detail == "" {
+					detail = strings.TrimSpace(obResp.Msg)
+				}
+				if detail != "" {
+					return fmt.Errorf("OneBot API 调用失败 (status=%s, retcode=%d): %s", status, retcode, detail)
+				}
+				return fmt.Errorf("OneBot API 调用失败 (status=%s, retcode=%d)", status, retcode)
+			}
+		}
 	}
 	return nil
 }

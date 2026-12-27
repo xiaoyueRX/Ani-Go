@@ -179,10 +179,16 @@ func CheckBGMToken(ctx context.Context, db *gorm.DB, client BGMClient, trigger s
 		return MarkBGMTokenExpired(db, httpStatus, err, trigger)
 	}
 
-	// 网络抖动或上游 5xx：保留既有状态（从未验证过则标记为 expired 提示排查），记录错误信息
+	// 网络抖动、超时或上游 5xx：保留既有状态（首次校验未确认过则保持 unconfigured，避免误报 expired）
 	status := prev.Status
-	if status != BGMTokenStatusValid {
-		status = BGMTokenStatusExpired
+	if status != BGMTokenStatusValid && status != BGMTokenStatusExpired {
+		status = BGMTokenStatusUnconfigured
+	}
+	msg := "Bangumi Token 校验失败（网络或上游服务异常）"
+	if errors.Is(err, context.DeadlineExceeded) {
+		msg = "Bangumi Token 校验超时（网络抖动，未判定为失效）"
+	} else if httpStatus >= 500 {
+		msg = "Bangumi 上游服务异常 (5xx)，未判定为失效"
 	}
 	st := BGMTokenStatus{
 		Status:        status,
@@ -193,7 +199,7 @@ func CheckBGMToken(ctx context.Context, db *gorm.DB, client BGMClient, trigger s
 		HTTPStatus:    httpStatus,
 		LastCheckedAt: &now,
 		LastValidAt:   prev.LastValidAt,
-		Message:       "Bangumi Token 校验失败（网络或上游服务异常）",
+		Message:       msg,
 		Error:         sanitizeError(err),
 		Trigger:       trigger,
 	}

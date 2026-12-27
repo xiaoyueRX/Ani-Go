@@ -164,11 +164,23 @@ function handleDocClick(event: MouseEvent) {
   }
 }
 
+function handleLayoutKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Escape') return
+  if (isDrawerOpen.value) {
+    closeDrawer()
+    return
+  }
+  if (isUserMenuOpen.value) {
+    isUserMenuOpen.value = false
+  }
+}
+
 onUnmounted(() => {
   window.removeEventListener?.('avatar-updated', updateAvatar)
   window.removeEventListener?.('anigo-theme-changed', onThemeChanged)
   window.removeEventListener?.('anigo-alerts-unread-updated', onAlertsUnreadUpdated)
   window.removeEventListener?.('anigo-bgm-token-status-updated', onBgmTokenStatusUpdated)
+  window.removeEventListener?.('keydown', handleLayoutKeydown)
   if (typeof document !== 'undefined') {
     document.removeEventListener?.('click', handleDocClick)
   }
@@ -179,6 +191,7 @@ onMounted(async () => {
   window.addEventListener('anigo-theme-changed', onThemeChanged)
   window.addEventListener('anigo-alerts-unread-updated', onAlertsUnreadUpdated)
   window.addEventListener('anigo-bgm-token-status-updated', onBgmTokenStatusUpdated)
+  window.addEventListener?.('keydown', handleLayoutKeydown)
   if (typeof document !== 'undefined') {
     document.addEventListener?.('click', handleDocClick)
     const domTheme = document.documentElement?.getAttribute('data-theme')
