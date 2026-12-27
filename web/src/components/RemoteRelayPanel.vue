@@ -2,26 +2,20 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
+import RemoteRelayTransferForm from './RemoteRelayTransferForm.vue'
+import RemoteRelayTaskTable from './RemoteRelayTaskTable.vue'
 import {
   Activity,
   AlertTriangle,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   CloudDownload,
-  Eye,
-  EyeOff,
   Play,
-  RefreshCw,
-  RotateCcw,
   Search,
   Server,
-  ShieldCheck,
   Wifi,
   WifiOff,
   X,
-  XCircle,
 } from 'lucide-vue-next'
 
 const { t } = useI18n()
@@ -155,6 +149,7 @@ const ACTIVE_STATES = new Set([
 ])
 
 const loading = ref(true)
+const loaded = ref(false)
 const saving = ref(false)
 const testing = ref(false)
 const scanning = ref(false)
@@ -309,6 +304,7 @@ async function loadAll() {
     await Promise.all([fetchConfig(), fetchTasks()])
   } finally {
     loading.value = false
+    loaded.value = true
   }
 }
 
@@ -518,7 +514,7 @@ onMounted(() => loadAll())
           </div>
         </div>
 
-        <div class="flex items-center gap-2 flex-wrap shrink-0">
+        <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto shrink-0">
           <button type="button" class="v2-btn v2-btn-sm" :disabled="testing || loading" @click="testConnection">
             <Wifi :size="13" :class="{ 'animate-pulse': testing }" />
             <span>{{ testing ? $t('settings.relay.testing') : $t('settings.relay.testBtn') }}</span>
@@ -622,384 +618,59 @@ onMounted(() => loadAll())
       </div>
     </div>
 
-    <!-- 运行开关与触发阈值 -->
-    <div class="v2-panel p-5 sm:p-6 space-y-4">
-      <div>
-        <h4 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.relay.policyTitle') }}</h4>
-        <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.relay.policyDesc') }}</p>
+    <!-- 初始加载骨架屏 -->
+    <div v-if="loading && !loaded" data-testid="remote-relay-skeleton" class="space-y-4">
+      <div class="v2-panel p-5 sm:p-6 space-y-3 animate-pulse">
+        <div class="h-4 w-40 rounded bg-[var(--v2-surface-muted)]"></div>
+        <div class="grid md:grid-cols-3 gap-3">
+          <div class="h-14 rounded-lg bg-[var(--v2-surface-muted)]"></div>
+          <div class="h-14 rounded-lg bg-[var(--v2-surface-muted)]"></div>
+          <div class="h-14 rounded-lg bg-[var(--v2-surface-muted)]"></div>
+        </div>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="h-10 rounded-lg bg-[var(--v2-surface-muted)]"></div>
+          <div class="h-10 rounded-lg bg-[var(--v2-surface-muted)]"></div>
+          <div class="h-10 rounded-lg bg-[var(--v2-surface-muted)]"></div>
+          <div class="h-10 rounded-lg bg-[var(--v2-surface-muted)]"></div>
+        </div>
       </div>
-
-      <div class="grid md:grid-cols-3 gap-3">
-        <label class="v2-panel-muted p-3.5 flex items-center justify-between gap-3 cursor-pointer">
-          <div>
-            <div class="text-xs font-semibold text-[var(--v2-ink)]">{{ $t('settings.relay.enabled') }}</div>
-            <div class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.relay.enabledHint') }}</div>
-          </div>
-          <input v-model="form.enabled" type="checkbox" class="toggle toggle-primary toggle-sm" />
-        </label>
-
-        <label class="v2-panel-muted p-3.5 flex items-center justify-between gap-3 cursor-pointer">
-          <div>
-            <div class="text-xs font-semibold text-[var(--v2-ink)]">{{ $t('settings.relay.dryRun') }}</div>
-            <div class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.relay.dryRunHint') }}</div>
-          </div>
-          <input v-model="form.dry_run" type="checkbox" class="toggle toggle-warning toggle-sm" />
-        </label>
-
-        <label class="v2-panel-muted p-3.5 flex items-center justify-between gap-3 cursor-pointer">
-          <div>
-            <div class="text-xs font-semibold text-[var(--v2-ink)]">{{ $t('settings.relay.cleanupRemote') }}</div>
-            <div class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.relay.cleanupRemoteHint') }}</div>
-          </div>
-          <input v-model="form.cleanup_remote_after_verify" type="checkbox" class="toggle toggle-primary toggle-sm" />
-        </label>
-      </div>
-
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.minSpeedKbps') }}</label>
-          <input v-model.number="form.min_speed_kbps" type="number" min="0" class="v2-input font-mono text-xs" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.stallMinutes') }}</label>
-          <input v-model.number="form.stall_minutes" type="number" min="1" class="v2-input font-mono text-xs" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.maxConcurrent') }}</label>
-          <input v-model.number="form.max_concurrent" type="number" min="1" max="20" class="v2-input font-mono text-xs" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.bandwidthLimitKbps') }}</label>
-          <input v-model.number="form.bandwidth_limit_kbps" type="number" min="0" class="v2-input font-mono text-xs" />
-        </div>
+      <div class="v2-panel p-5 sm:p-6 space-y-3 animate-pulse">
+        <div class="h-4 w-32 rounded bg-[var(--v2-surface-muted)]"></div>
+        <div class="h-16 rounded-lg bg-[var(--v2-surface-muted)]"></div>
+        <div class="h-16 rounded-lg bg-[var(--v2-surface-muted)]"></div>
       </div>
     </div>
 
-    <!-- 远程 qBittorrent 节点配置 -->
-    <div class="v2-panel p-5 sm:p-6 space-y-4">
-      <div>
-        <h4 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.relay.remoteQbTitle') }}</h4>
-        <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.relay.remoteQbDesc') }}</p>
-      </div>
+    <template v-else>
+      <RemoteRelayTransferForm
+        :form="form"
+        :is-s-s-h-mode="isSSHMode"
+        :show-remote-q-b-pass="showRemoteQBPass"
+        :show-transfer-pass="showTransferPass"
+        @toggle-remote-qb-pass="showRemoteQBPass = !showRemoteQBPass"
+        @toggle-transfer-pass="showTransferPass = !showTransferPass"
+      />
 
-      <div class="grid sm:grid-cols-2 gap-3.5">
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.remoteQbUrl') }}</label>
-          <input
-            v-model="form.remote_qb_url"
-            type="text"
-            autocomplete="off"
-            placeholder="https://remote-qb.example.com:8080"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.remoteQbCategory') }}</label>
-          <input
-            v-model="form.remote_qb_category"
-            type="text"
-            autocomplete="off"
-            placeholder="ani-go-relay"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.remoteQbUser') }}</label>
-          <input
-            v-model="form.remote_qb_user"
-            type="text"
-            autocomplete="off"
-            placeholder="admin"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.relay.remoteQbPass') }}</label>
-            <span v-if="form.remote_qb_pass_configured" class="text-[10px] text-emerald-400 font-medium">
-              {{ $t('settings.relay.secretSavedHint') }}
-            </span>
-          </div>
-          <div class="relative">
-            <input
-              v-model="form.remote_qb_pass"
-              :type="showRemoteQBPass ? 'text' : 'password'"
-              autocomplete="new-password"
-              :placeholder="form.remote_qb_pass_configured ? $t('settings.relay.secretKeepPlaceholder') : '••••••••'"
-              class="v2-input font-mono text-xs pr-9"
-            />
-            <button
-              type="button"
-              @click="showRemoteQBPass = !showRemoteQBPass"
-              class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)] hover:text-[var(--v2-ink)]"
-            >
-              <EyeOff v-if="showRemoteQBPass" :size="14" />
-              <Eye v-else :size="14" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 可插拔回传方式配置 -->
-    <div class="v2-panel p-5 sm:p-6 space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h4 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.relay.transferTitle') }}</h4>
-          <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.relay.transferDesc') }}</p>
-        </div>
-        <div class="w-full sm:w-56">
-          <select v-model="form.transfer_mode" class="v2-input text-xs font-semibold">
-            <option value="http_pull">{{ $t('settings.relay.modes.http_pull') }}</option>
-            <option value="webdav">{{ $t('settings.relay.modes.webdav') }}</option>
-            <option value="sftp_rsync">{{ $t('settings.relay.modes.sftp_rsync') }}</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- HTTP Pull / WebDAV 字段 -->
-      <div v-if="!isSSHMode" class="grid sm:grid-cols-2 gap-3.5">
-        <div class="sm:col-span-2">
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.transferBaseUrl') }}</label>
-          <input
-            v-model="form.transfer_base_url"
-            type="text"
-            autocomplete="off"
-            :placeholder="form.transfer_mode === 'webdav' ? 'https://dav.example.com/downloads' : 'https://files.example.com/downloads'"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.transferUser') }}</label>
-          <input
-            v-model="form.transfer_user"
-            type="text"
-            autocomplete="off"
-            placeholder="relay-user"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.relay.transferPass') }}</label>
-            <span v-if="form.transfer_pass_configured" class="text-[10px] text-emerald-400 font-medium">
-              {{ $t('settings.relay.secretSavedHint') }}
-            </span>
-          </div>
-          <div class="relative">
-            <input
-              v-model="form.transfer_pass"
-              :type="showTransferPass ? 'text' : 'password'"
-              autocomplete="new-password"
-              :placeholder="form.transfer_pass_configured ? $t('settings.relay.secretKeepPlaceholder') : '••••••••'"
-              class="v2-input font-mono text-xs pr-9"
-            />
-            <button
-              type="button"
-              @click="showTransferPass = !showTransferPass"
-              class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)] hover:text-[var(--v2-ink)]"
-            >
-              <EyeOff v-if="showTransferPass" :size="14" />
-              <Eye v-else :size="14" />
-            </button>
-          </div>
-        </div>
-        <div class="sm:col-span-2">
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.remoteDir') }}</label>
-          <input
-            v-model="form.remote_dir"
-            type="text"
-            autocomplete="off"
-            placeholder="/downloads/relay"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-      </div>
-
-      <!-- SFTP / Rsync over SSH 字段 -->
-      <div v-else class="grid sm:grid-cols-2 gap-3.5">
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.sshHost') }}</label>
-          <input
-            v-model="form.ssh_host"
-            type="text"
-            autocomplete="off"
-            placeholder="relay.example.com"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.sshPort') }}</label>
-          <input v-model.number="form.ssh_port" type="number" min="1" max="65535" class="v2-input font-mono text-xs" />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.transferUser') }}</label>
-          <input
-            v-model="form.transfer_user"
-            type="text"
-            autocomplete="off"
-            placeholder="relay"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.sshKeyPath') }}</label>
-          <input
-            v-model="form.ssh_key_path"
-            type="text"
-            autocomplete="off"
-            placeholder="/root/.ssh/id_ed25519"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.relay.transferPass') }}</label>
-            <span v-if="form.transfer_pass_configured" class="text-[10px] text-emerald-400 font-medium">
-              {{ $t('settings.relay.secretSavedHint') }}
-            </span>
-          </div>
-          <div class="relative">
-            <input
-              v-model="form.transfer_pass"
-              :type="showTransferPass ? 'text' : 'password'"
-              autocomplete="new-password"
-              :placeholder="form.transfer_pass_configured ? $t('settings.relay.secretKeepPlaceholder') : '••••••••'"
-              class="v2-input font-mono text-xs pr-9"
-            />
-            <button
-              type="button"
-              @click="showTransferPass = !showTransferPass"
-              class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)] hover:text-[var(--v2-ink)]"
-            >
-              <EyeOff v-if="showTransferPass" :size="14" />
-              <Eye v-else :size="14" />
-            </button>
-          </div>
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.remoteDir') }}</label>
-          <input
-            v-model="form.remote_dir"
-            type="text"
-            autocomplete="off"
-            placeholder="/downloads/relay"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-      </div>
-    </div>
-
-    <!-- 中转队列与历史记录表 -->
-    <div class="v2-panel p-5 sm:p-6 space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h4 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.relay.tasksTitle') }}</h4>
-          <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.relay.tasksDesc') }}</p>
-        </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <div class="inline-flex rounded-lg border border-[var(--v2-border)] bg-[var(--v2-surface-muted)] p-0.5 text-xs">
-            <button
-              v-for="tab in (['all', 'active', 'history'] as const)"
-              :key="tab"
-              type="button"
-              @click="statusFilter = tab; fetchTasks()"
-              class="px-2.5 py-1 rounded-md font-medium transition-colors cursor-pointer"
-              :class="statusFilter === tab ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'"
-            >
-              {{ $t(`settings.relay.filters.${tab}`) }}
-            </button>
-          </div>
-          <button type="button" class="v2-btn v2-btn-sm" :disabled="tasksLoading" @click="fetchTasks">
-            <RefreshCw :size="13" :class="{ 'animate-spin': tasksLoading }" />
-            <span>{{ $t('settings.relay.refreshTasks') }}</span>
-          </button>
-        </div>
-      </div>
-
-      <div v-if="visibleTasks.length === 0" class="v2-panel-muted p-8 text-center text-xs text-[var(--v2-ink-muted)]">
-        {{ $t('settings.relay.emptyTasks') }}
-      </div>
-
-      <div v-else class="space-y-2.5">
-        <div
-          v-for="task in visibleTasks"
-          :key="task.id"
-          class="v2-panel-muted p-3.5 space-y-2.5"
-        >
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-            <div class="min-w-0 space-y-1">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="font-mono text-[11px] text-[var(--v2-ink-muted)]">#{{ task.id }}</span>
-                <span class="text-xs font-semibold text-[var(--v2-ink)] truncate max-w-md">{{ task.torrent_name || task.local_hash }}</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border" :class="stateBadgeClass(task.state)">
-                  {{ stateLabel(task.state) }}
-                </span>
-                <span class="v2-pill text-[10px] font-mono">{{ task.transfer_mode }}</span>
-                <span v-if="task.remote_cleaned" class="v2-pill text-[10px] text-emerald-400 border-emerald-500/30">
-                  <ShieldCheck :size="10" class="inline mr-0.5" />{{ $t('settings.relay.remoteCleanedBadge') }}
-                </span>
-              </div>
-              <div class="flex items-center gap-3 flex-wrap text-[11px] font-mono text-[var(--v2-ink-muted)]">
-                <span>Hash: {{ task.local_hash.slice(0, 12) }}</span>
-                <span>{{ $t('settings.relay.localSpeed') }}: {{ formatSpeed(task.local_speed_bps) }}</span>
-                <span>{{ $t('settings.relay.remoteSpeed') }}: {{ formatSpeed(task.remote_speed_bps) }}</span>
-                <span>{{ $t('settings.relay.transferSpeed') }}: {{ formatSpeed(task.transfer_speed_bps) }}</span>
-                <span>{{ formatBytes(task.transferred_bytes) }} / {{ formatBytes(task.total_bytes) }} ({{ transferPercent(task) }}%)</span>
-              </div>
-            </div>
-
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button
-                v-if="isActiveTask(task.state)"
-                type="button"
-                class="v2-btn v2-btn-sm text-red-400"
-                :disabled="actionTaskId === task.id"
-                @click="cancelTask(task)"
-              >
-                <XCircle :size="13" />
-                <span>{{ $t('settings.relay.cancelBtn') }}</span>
-              </button>
-              <button
-                v-if="canRetryTask(task.state)"
-                type="button"
-                class="v2-btn v2-btn-sm"
-                :disabled="actionTaskId === task.id"
-                @click="retryTask(task)"
-              >
-                <RotateCcw :size="13" />
-                <span>{{ $t('settings.relay.retryBtn') }}</span>
-              </button>
-              <button
-                type="button"
-                class="v2-btn v2-btn-sm"
-                @click="toggleExpandTask(task.id)"
-              >
-                <ChevronUp v-if="expandedTaskIds.has(task.id)" :size="13" />
-                <ChevronDown v-else :size="13" />
-                <span>{{ $t('settings.relay.timelineBtn') }}</span>
-              </button>
-            </div>
-          </div>
-
-          <p v-if="task.last_error" class="text-[11px] text-red-400 bg-red-500/8 border border-red-500/20 rounded-lg px-2.5 py-1.5 break-all">
-            {{ task.last_error }}
-          </p>
-
-          <div v-if="expandedTaskIds.has(task.id)" class="border-t border-[var(--v2-border)] pt-2.5 space-y-1.5">
-            <div
-              v-for="(entry, idx) in task.timeline"
-              :key="idx"
-              class="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-2.5 text-[11px]"
-            >
-              <span class="font-mono text-[var(--v2-ink-subtle)] shrink-0">{{ formatTime(entry.at) }}</span>
-              <span class="font-mono font-semibold text-[var(--v2-accent)] shrink-0">[{{ stateLabel(entry.state) }}]</span>
-              <span class="text-[var(--v2-ink)]">{{ entry.message }}</span>
-              <span v-if="entry.detail" class="text-[var(--v2-ink-muted)] break-all">— {{ entry.detail }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+      <RemoteRelayTaskTable
+        :visible-tasks="visibleTasks"
+        :status-filter="statusFilter"
+        :tasks-loading="tasksLoading"
+        :action-task-id="actionTaskId"
+        :expanded-task-ids="expandedTaskIds"
+        :is-active-task="isActiveTask"
+        :can-retry-task="canRetryTask"
+        :state-badge-class="stateBadgeClass"
+        :state-label="stateLabel"
+        :format-speed="formatSpeed"
+        :format-bytes="formatBytes"
+        :transfer-percent="transferPercent"
+        :format-time="formatTime"
+        @filter-change="tab => { statusFilter = tab; fetchTasks() }"
+        @refresh="fetchTasks"
+        @cancel="cancelTask"
+        @retry="retryTask"
+        @toggle-expand="toggleExpandTask"
+      />
+    </template>
   </div>
 </template>

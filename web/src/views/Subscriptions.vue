@@ -12,6 +12,9 @@ import {
 } from 'lucide-vue-next'
 import SubscriptionCard from '../components/SubscriptionCard.vue'
 import { useI18n } from 'vue-i18n'
+import SubscriptionsTrashView from '../components/subscription/SubscriptionsTrashView.vue'
+import SubscriptionsTaskCenter from '../components/subscription/SubscriptionsTaskCenter.vue'
+import SubscriptionsBatchDeleteModal from '../components/subscription/SubscriptionsBatchDeleteModal.vue'
 
 const { t } = useI18n()
 
@@ -924,53 +927,12 @@ onUnmounted(() => {
     </div>
 
     <!-- 回收站视图 -->
-    <div v-else-if="filterType === 'recycle'" class="space-y-4">
-      <div class="v2-panel p-4 flex items-center justify-between gap-4">
-        <div>
-          <h3 class="font-bold text-sm text-[var(--v2-ink)]">{{ $t('subs.recycle.title') }}</h3>
-          <p class="text-xs text-[var(--v2-ink-muted)]">{{ $t('subs.recycle.desc') }}</p>
-        </div>
-        <button
-          v-if="filteredSubs.length > 0"
-          type="button"
-          class="v2-btn v2-btn-primary v2-btn-sm"
-          @click="restoreSubscription(filteredSubs.map(s => s.id))"
-        >
-          <RotateCcw :size="13" />
-          <span>{{ $t('subs.recycle.batchRestore') }} ({{ filteredSubs.length }})</span>
-        </button>
-      </div>
-
-      <div class="grid gap-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-        <div
-          v-for="sub in filteredSubs"
-          :key="sub.id"
-          class="v2-panel p-4 flex items-center justify-between gap-4 hover:border-[var(--v2-accent)]/40 transition-colors"
-        >
-          <div class="flex items-center gap-3 min-w-0">
-            <img
-              v-if="sub.cover_url"
-              :src="proxyImage(sub.cover_url)"
-              class="w-12 h-16 object-cover rounded-lg shrink-0 bg-[var(--v2-surface-2)]"
-            />
-            <div v-else class="w-12 h-16 bg-[var(--v2-surface-2)] rounded-lg shrink-0 flex items-center justify-center font-mono font-bold text-xs text-[var(--v2-ink-subtle)]">
-              S{{ sub.season }}
-            </div>
-            <div class="min-w-0 space-y-1">
-              <h4 class="font-semibold text-sm truncate text-[var(--v2-ink)]" :title="sub.title_cn">{{ sub.title_cn }}</h4>
-              <p class="text-xs text-[var(--v2-ink-muted)] truncate">
-                {{ sub.subgroup_name || $t('subsP10.subgroupGeneral') }} · S{{ sub.season }} · {{ sub.total_episodes ? $t('subsP10.episodesCount', { count: sub.total_episodes }) : $t('subsP10.airingShort') }}
-              </p>
-            </div>
-          </div>
-          <button type="button" class="v2-btn v2-btn-sm shrink-0" @click="restoreSubscription([sub.id])">
-            <RotateCcw :size="13" />
-            <span>{{ $t('subs.recycle.restore') }}</span>
-          </button>
-        </div>
-      </div>
-    </div>
-
+    <SubscriptionsTrashView
+      v-else-if="filterType === 'recycle'"
+      :items="filteredSubs"
+      :proxy-image="proxyImage"
+      @restore="restoreSubscription"
+    />
     <!-- 工作室列表视图 -->
     <div v-else-if="viewMode === 'list'" class="v2-panel overflow-hidden divide-y divide-[var(--v2-border)]">
       <div
@@ -1104,42 +1066,20 @@ onUnmounted(() => {
     </dialog>
 
     <!-- 批量删除确认 Modal -->
-    <dialog v-if="batchDeleteModalOpen" role="dialog" aria-modal="true" class="modal modal-open" @click.self="batchDeleteModalOpen = false">
-      <div class="modal-box max-h-[90vh] overflow-y-auto">
-        <h3 class="text-base font-bold mb-2 min-w-0 truncate">{{ $t('subs.modal.batchDeleteTitle', { count: batchDeleteSelected.size }) }}</h3>
-        <p class="text-xs text-[var(--v2-ink-muted)] mb-4">{{ $t('subs.modal.deleteDesc') }}</p>
-        <label class="flex items-center gap-2.5 p-3 v2-panel-muted cursor-pointer mb-5">
-          <input type="checkbox" v-model="batchDeleteFilesChecked" class="checkbox checkbox-primary checkbox-sm" />
-          <span class="text-xs font-semibold">{{ $t('subs.modal.deleteFiles') }}</span>
-        </label>
-        <div class="flex flex-wrap gap-2 justify-end">
-          <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="batchDeleteModalOpen = false">{{ $t('common.cancel') }}</button>
-          <button type="button" class="v2-btn v2-btn-sm bg-red-500 border-red-500 text-white" @click="confirmBatchDeleteWithFiles">{{ $t('subs.modal.confirmDelete') }}</button>
-        </div>
-      </div>
-      <div class="modal-backdrop" @click="batchDeleteModalOpen = false"></div>
-    </dialog>
+    <SubscriptionsBatchDeleteModal
+      :open="batchDeleteModalOpen"
+      :count="batchDeleteSelected.size"
+      :delete-files="batchDeleteFilesChecked"
+      @close="batchDeleteModalOpen = false"
+      @update:delete-files="val => { batchDeleteFilesChecked = val }"
+      @confirm="confirmBatchDeleteWithFiles"
+    />
 
     <!-- 聚合任务中心 -->
-    <div v-if="taskCenter.active" class="fixed bottom-20 right-4 z-[100] w-80 max-w-[calc(100%-2rem)] lg:bottom-6 lg:right-6">
-      <div class="v2-panel border border-[var(--v2-border-strong)] shadow-2xl overflow-hidden" :class="{ 'h-12': taskCenter.minimized }">
-        <div class="flex items-center justify-between px-4 py-3 bg-[var(--v2-accent)]/12 cursor-pointer" @click="taskCenter.minimized = !taskCenter.minimized">
-          <div class="flex items-center gap-2.5">
-            <RefreshCw :size="14" class="text-[var(--v2-accent)]" :class="{ 'animate-spin': taskCenter.completed < taskCenter.total }" />
-            <span class="text-xs font-bold text-[var(--v2-accent)]">{{ $t('subsP10.supplementProgress', { completed: taskCenter.completed, total: taskCenter.total }) }}</span>
-          </div>
-          <button type="button" class="p-1 rounded hover:bg-black/10" @click.stop="taskCenter.active = false"><X :size="13" /></button>
-        </div>
-        <div class="h-1 w-full bg-[var(--v2-surface-3)]">
-          <div class="h-full bg-[var(--v2-accent)] transition-all" :style="{ width: (taskCenter.completed / Math.max(1, taskCenter.total)) * 100 + '%' }"></div>
-        </div>
-        <div v-if="!taskCenter.minimized" class="p-3 space-y-2 max-h-56 overflow-y-auto">
-          <div v-for="log in taskCenter.logs.slice(0, 10)" :key="log.id" class="text-xs space-y-0.5">
-            <div class="text-[10px] font-mono text-[var(--v2-ink-subtle)]">{{ log.title }}</div>
-            <div class="text-[var(--v2-ink)]">{{ log.message }}</div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <SubscriptionsTaskCenter
+      :task-center="taskCenter"
+      @toggle-minimize="taskCenter.minimized = !taskCenter.minimized"
+      @close="taskCenter.active = false"
+    />
   </div>
 </template>

@@ -932,14 +932,14 @@ onUnmounted(() => {
             </div>
 
             <!-- 操作按钮 -->
-            <div class="flex flex-wrap gap-2.5 pt-1">
-              <button type="button" class="v2-btn v2-btn-primary px-5" @click="openEditDialog">
+            <div class="flex flex-wrap gap-2 sm:gap-2.5 pt-1">
+              <button type="button" class="v2-btn v2-btn-primary flex-1 min-w-[44%] sm:flex-none justify-center px-3 sm:px-5 text-xs sm:text-sm whitespace-nowrap" @click="openEditDialog">
                 <Edit3 :size="15" />
                 <span>{{ t('detail.actions.modify') }}</span>
               </button>
               <button
                 type="button"
-                class="v2-btn px-4"
+                class="v2-btn flex-1 min-w-[44%] sm:flex-none justify-center px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap"
                 :disabled="supplementing"
                 @click="triggerSupplement"
               >
@@ -948,7 +948,7 @@ onUnmounted(() => {
               </button>
               <button
                 type="button"
-                class="v2-btn px-4"
+                class="v2-btn flex-1 min-w-[44%] sm:flex-none justify-center px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap"
                 :class="sub.enabled ? 'border-amber-500/35 text-amber-400 hover:bg-amber-500/10' : 'border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/10'"
                 @click="handleSaveEdit({ enabled: !sub.enabled })"
               >
@@ -957,7 +957,7 @@ onUnmounted(() => {
               </button>
               <button
                 type="button"
-                class="v2-btn px-4 border-red-500/35 text-red-400 hover:bg-red-500/10"
+                class="v2-btn flex-1 min-w-[44%] sm:flex-none justify-center px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap border-red-500/35 text-red-400 hover:bg-red-500/10"
                 @click="openDeleteModal"
               >
                 <Trash2 :size="15" />
@@ -1031,38 +1031,38 @@ onUnmounted(() => {
             <span class="text-xs font-bold text-[var(--v2-accent)] self-center px-2 whitespace-nowrap shrink-0">
               {{ t('detail.bulk.selected', { count: selectedEpisodes.size }) }}
             </span>
-            <div class="flex flex-wrap items-center justify-center gap-1.5">
-              <button type="button" class="v2-btn v2-btn-sm" :disabled="verifyingFiles" @click="verifyFiles('selected')">
+            <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center sm:justify-center gap-1.5">
+              <button type="button" class="v2-btn v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center" :disabled="verifyingFiles" @click="verifyFiles('selected')">
                 <FileCheck2 :size="14" /> {{ t('detail.files.selected') }}
               </button>
-              <button type="button" class="v2-btn v2-btn-sm text-amber-400 border-amber-500/35" @click="bulkRecheck">
+              <button type="button" class="v2-btn v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center text-amber-400 border-amber-500/35" @click="bulkRecheck">
                 <RefreshCw :size="14" /> {{ t('detail.bulk.recheck') }}
               </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="bulkUpdateStatus('pending')">
+              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center" @click="bulkUpdateStatus('pending')">
                 <History :size="14" /> {{ t('detail.logs.status.pending') }}
               </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="bulkUpdateStatus('downloading')">
+              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center" @click="bulkUpdateStatus('downloading')">
                 <Download :size="14" /> {{ t('detail.logs.status.active') }}
               </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="bulkUpdateStatus('completed')">
+              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center" @click="bulkUpdateStatus('completed')">
                 <Check :size="14" /> {{ t('detail.logs.status.finished') }}
               </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm text-amber-400" @click="bulkUpdateStatus('failed')">
+              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center text-amber-400" @click="bulkUpdateStatus('failed')">
                 <AlertTriangle :size="14" /> {{ t('detail.logs.status.failed') }}
               </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="bulkUpdateStatus('')">
+              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center" @click="bulkUpdateStatus('')">
                 <X :size="14" /> {{ t('detail.clearMarks') }}
               </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm text-red-400" @click="bulkDeleteEpisodes(false)">
+              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center text-red-400" @click="bulkDeleteEpisodes(false)">
                 <Trash2 :size="14" /> {{ t('detail.bulk.deleteRecords') }}
               </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm text-red-400" @click="bulkDeleteEpisodes(true)">
+              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center text-red-400" @click="bulkDeleteEpisodes(true)">
                 <Trash2 :size="14" /> {{ t('detail.bulk.deleteFiles') }}
               </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm text-amber-400" @click="addToBlacklist">
+              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center text-amber-400" @click="addToBlacklist">
                 <Shield :size="14" /> {{ t('detail.bulk.blacklist') }}
               </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="clearSelection">
+              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center" @click="clearSelection">
                 <X :size="14" /> {{ t('detail.bulk.cancel') }}
               </button>
             </div>
