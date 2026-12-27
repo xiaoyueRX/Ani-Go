@@ -23,6 +23,9 @@ const (
 	defaultAnimeToshoCooldownDuration = 3 * time.Minute
 )
 
+// ErrSourceInCooldown 表示资源站处于 EOF 冷却熔断窗口内，跳过本次请求
+var ErrSourceInCooldown = errors.New("source in cooldown")
+
 // AnimeToshoSource 实现 core.Source 接口，从 animetosho.org 获取资源
 
 type animetoshoRSS struct {
@@ -181,7 +184,7 @@ func (at *AnimeToshoSource) IsAvailable(ctx context.Context) bool {
 func (at *AnimeToshoSource) FetchRSS(ctx context.Context, rssURL string) ([]core.TorrentItem, error) {
 	if rem := at.CooldownRemaining(); rem > 0 {
 		at.recordCooldownSkip()
-		return nil, fmt.Errorf("AnimeTosho 处于 EOF 冷却熔断中（剩余 %s），跳过请求", rem.Round(time.Second))
+		return nil, fmt.Errorf("%w: AnimeTosho 处于 EOF 冷却熔断中（剩余 %s），跳过请求", ErrSourceInCooldown, rem.Round(time.Second))
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rssURL, nil)

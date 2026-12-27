@@ -12,7 +12,9 @@ import {
   Trash2,
   Shield, FileCheck2
 } from 'lucide-vue-next'
-import SubscriptionEditForm from '../components/SubscriptionEditForm.vue'
+import SubscriptionEditModal from '../components/subscription/SubscriptionEditModal.vue'
+import SubscriptionDeleteModal from '../components/subscription/SubscriptionDeleteModal.vue'
+import StalledCleanupModal from '../components/subscription/StalledCleanupModal.vue'
 import { summarizeRules } from '../utils/subscriptionRules'
 
 interface Subscription {
@@ -750,11 +752,29 @@ function refreshVisibleDetail() {
   }
 }
 
+function handleDetailModalKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return
+  if (cleanupStalledModalOpen.value && !cleanupStalledSubmitting.value) {
+    cleanupStalledModalOpen.value = false
+    return
+  }
+  if (showDeleteModal.value && !deletingSub.value) {
+    showDeleteModal.value = false
+    return
+  }
+  if (showEdit.value) {
+    closeEditDialog()
+  }
+}
+
 let refreshTimer: number
 onMounted(() => {
   void fetchDetail()
   refreshTimer = window.setInterval(refreshVisibleDetail, 30_000)
   window.addEventListener('focus', refreshVisibleDetail)
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('keydown', handleDetailModalKeydown)
+  }
   document.addEventListener('visibilitychange', refreshVisibleDetail)
 })
 onUnmounted(() => {
@@ -763,6 +783,9 @@ onUnmounted(() => {
   ++detailRead
   window.clearInterval(refreshTimer)
   window.removeEventListener('focus', refreshVisibleDetail)
+  if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+    window.removeEventListener('keydown', handleDetailModalKeydown)
+  }
   document.removeEventListener('visibilitychange', refreshVisibleDetail)
 })
 </script>
@@ -1329,122 +1352,37 @@ onUnmounted(() => {
       </div>
 
       <!-- 编辑订阅弹窗 -->
-      <dialog ref="editDialog" class="modal" @click.self="closeEditDialog" @close="showEdit = false">
-        <div class="modal-box max-w-2xl">
-          <div class="flex items-center justify-between mb-6 pb-3 border-b border-[var(--v2-border)]">
-            <div>
-              <h3 class="text-lg font-bold text-[var(--v2-ink)]">{{ t('detail.edit.title') }}</h3>
-              <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ t('detail.edit.subtitle') }}</p>
-            </div>
-            <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2" @click="closeEditDialog">
-              <X :size="16" />
-            </button>
-          </div>
-
-          <SubscriptionEditForm
-            v-if="showEdit"
-            :sub="sub"
-            @save="handleSaveEdit"
-            @cancel="closeEditDialog"
-          />
-        </div>
-      </dialog>
+      <SubscriptionEditModal
+        :show="showEdit"
+        :sub="sub"
+        @save="handleSaveEdit"
+        @close="closeEditDialog"
+      />
 
       <!-- 删除订阅确认弹窗 -->
-      <dialog :class="['modal', { 'modal-open': showDeleteModal }]">
-        <div class="modal-box max-w-md space-y-4">
-          <div class="flex items-center justify-between border-b border-[var(--v2-border)] pb-3">
-            <h3 class="text-base font-bold text-[var(--v2-ink)]">{{ t('detail.deleteModal.title') }}</h3>
-            <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2" @click="showDeleteModal = false">
-              <X :size="15" />
-            </button>
-          </div>
-          <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">
-            {{ t('detail.deleteModal.desc', { title: sub.title_cn }) }}
-          </p>
-          <label class="flex items-center gap-2.5 p-3 rounded-xl bg-[var(--v2-surface-2)] border border-[var(--v2-border)] cursor-pointer text-xs text-[var(--v2-ink)]">
-            <input v-model="deleteFiles" type="checkbox" class="checkbox checkbox-sm checkbox-error" />
-            <span>{{ t('detail.deleteModal.deleteFilesLabel') }}</span>
-          </label>
-          <div class="flex justify-end gap-2 pt-1">
-            <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" :disabled="deletingSub" @click="showDeleteModal = false">
-              {{ t('common.cancel') }}
-            </button>
-            <button type="button" class="v2-btn v2-btn-sm bg-red-500 text-white border-red-500 hover:bg-red-600" :disabled="deletingSub" @click="confirmDeleteSub">
-              <Trash2 :size="14" />
-              <span>{{ deletingSub ? t('detail.deleteModal.deleting') : t('detail.deleteModal.confirm') }}</span>
-            </button>
-          </div>
-        </div>
-        <div class="modal-backdrop" @click="showDeleteModal = false"></div>
-      </dialog>
+      <SubscriptionDeleteModal
+        :open="showDeleteModal"
+        :title="sub.title_cn"
+        :delete-files="deleteFiles"
+        :deleting="deletingSub"
+        @update:delete-files="deleteFiles = $event"
+        @close="showDeleteModal = false"
+        @confirm="confirmDeleteSub"
+      />
 
       <!-- 残留停滞剧集核销清理 Modal -->
-      <dialog v-if="cleanupStalledModalOpen" class="modal modal-open" @click.self="cleanupStalledModalOpen = false">
-        <div class="modal-box max-w-lg space-y-4">
-          <div class="space-y-1">
-            <h3 class="text-base font-bold text-[var(--v2-ink)]">{{ t('detail.stalledCleanup.title') }}</h3>
-            <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">{{ t('detail.stalledCleanup.desc') }}</p>
-          </div>
-
-          <div class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
-            {{ t('detail.stalledCleanup.safetyNote') }}
-          </div>
-
-          <div class="space-y-2">
-            <div class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('detail.stalledCleanup.modeLabel') }}</div>
-            <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-[var(--v2-surface-2)] border border-[var(--v2-border)] cursor-pointer text-xs">
-              <input v-model="cleanupStalledMode" type="radio" value="all_stalled" class="radio radio-xs radio-primary" @change="previewCleanupStalled" />
-              <span class="font-medium text-[var(--v2-ink)]">{{ t('detail.stalledCleanup.modeDelete') }}</span>
-            </label>
-            <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-[var(--v2-surface-2)] border border-[var(--v2-border)] cursor-pointer text-xs">
-              <input v-model="cleanupStalledMode" type="radio" value="mark_failed" class="radio radio-xs radio-primary" @change="previewCleanupStalled" />
-              <span class="font-medium text-[var(--v2-ink)]">{{ t('detail.stalledCleanup.modeMarkFailed') }}</span>
-            </label>
-          </div>
-
-          <div v-if="cleanupStalledError" class="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-400">
-            {{ cleanupStalledError }}
-          </div>
-
-          <div v-if="cleanupStalledLoading" class="flex items-center gap-2 py-4 justify-center text-xs text-[var(--v2-ink-muted)]">
-            <RefreshCw :size="14" class="animate-spin text-[var(--v2-accent)]" />
-            <span>{{ t('detail.stalledCleanup.loading') }}</span>
-          </div>
-          <div v-else-if="cleanupStalledItems.length === 0" class="py-4 text-center text-xs text-[var(--v2-ink-muted)]">
-            {{ t('detail.stalledCleanup.empty') }}
-          </div>
-          <div v-else class="max-h-52 overflow-y-auto rounded-xl border border-[var(--v2-border)] divide-y divide-[var(--v2-border)]">
-            <div v-for="item in cleanupStalledItems" :key="item.id" class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-              <div class="min-w-0 truncate">
-                <span class="font-mono text-[var(--v2-accent)] mr-1.5">S{{ item.season || 1 }}E{{ item.number }}</span>
-                <span class="text-[var(--v2-ink)]">{{ item.title || `#${item.id}` }}</span>
-              </div>
-              <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold" :class="item.reason === 'superseded' ? 'bg-sky-500/15 text-sky-400' : 'bg-amber-500/15 text-amber-400'">
-                {{ item.reason === 'superseded' ? t('detail.stalledCleanup.reasonSuperseded') : t('detail.stalledCleanup.reasonStalled') }}
-              </span>
-            </div>
-          </div>
-
-          <div class="flex gap-2 justify-end pt-1">
-            <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" :disabled="cleanupStalledSubmitting" @click="cleanupStalledModalOpen = false">
-              {{ t('common.cancel') }}
-            </button>
-            <button
-              type="button"
-              class="v2-btn v2-btn-sm"
-              :class="cleanupStalledMode === 'mark_failed' ? 'bg-amber-500 border-amber-500 text-zinc-950' : 'bg-red-500 border-red-500 text-white'"
-              :disabled="cleanupStalledSubmitting || cleanupStalledLoading || cleanupStalledItems.length === 0"
-              @click="confirmCleanupStalled"
-            >
-              <RefreshCw v-if="cleanupStalledSubmitting" :size="13" class="animate-spin" />
-              <Trash2 v-else :size="13" />
-              <span>{{ cleanupStalledMode === 'mark_failed' ? t('detail.stalledCleanup.confirmMarkFailed', { count: cleanupStalledItems.length }) : t('detail.stalledCleanup.confirmDelete', { count: cleanupStalledItems.length }) }}</span>
-            </button>
-          </div>
-        </div>
-        <div class="modal-backdrop" @click="cleanupStalledModalOpen = false"></div>
-      </dialog>
+      <StalledCleanupModal
+        :open="cleanupStalledModalOpen"
+        :mode="cleanupStalledMode"
+        :loading="cleanupStalledLoading"
+        :submitting="cleanupStalledSubmitting"
+        :items="cleanupStalledItems"
+        :error="cleanupStalledError"
+        @update:mode="cleanupStalledMode = $event"
+        @preview="previewCleanupStalled"
+        @close="cleanupStalledModalOpen = false"
+        @confirm="confirmCleanupStalled"
+      />
     </template>
   </div>
 </template>

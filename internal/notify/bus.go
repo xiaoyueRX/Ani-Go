@@ -324,7 +324,11 @@ func (b *Bus) persistAlert(ctx context.Context, db *gorm.DB, ev Event) (uint, er
 			if alert.DedupeKey != "" {
 				q = q.Where("dedupe_key = ?", alert.DedupeKey)
 			}
-			if err := q.Order("id DESC").First(&existing).Error; err == nil && existing.ID > 0 {
+			findRes := q.Order("id DESC").Limit(1).Find(&existing)
+			if findRes.Error != nil {
+				return findRes.Error
+			}
+			if findRes.RowsAffected > 0 && existing.ID > 0 {
 				alert.ID = existing.ID
 				return tx.Model(&existing).Updates(map[string]any{
 					"severity":      alert.Severity,

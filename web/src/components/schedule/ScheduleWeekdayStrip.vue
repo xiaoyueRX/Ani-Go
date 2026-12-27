@@ -1,0 +1,77 @@
+<script setup lang="ts">
+import { Search } from 'lucide-vue-next'
+
+defineProps<{
+  selectedDayFilter: number | 'all'
+  weekOrder: number[]
+  todayWeekday: number
+  dayNames: Record<number, string>
+  dayCounts: Record<number, number>
+  totalEntriesCount: number
+  scheduleSearch: string
+}>()
+
+const emit = defineEmits<{
+  (e: 'update:selectedDayFilter', value: number | 'all'): void
+  (e: 'update:scheduleSearch', value: string): void
+}>()
+</script>
+
+<template>
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-[var(--v2-border)] min-w-0">
+    <div class="flex items-center gap-1.5 overflow-x-auto flex-nowrap no-scrollbar pb-0.5 max-w-full min-w-0">
+      <button
+        type="button"
+        @click="emit('update:selectedDayFilter', 'all')"
+        class="h-8 px-3 rounded-full text-xs font-semibold border whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-all cursor-pointer"
+        :class="selectedDayFilter === 'all'
+          ? 'bg-[var(--v2-accent)] text-white border-[var(--v2-accent)]'
+          : 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)] hover:text-[var(--v2-ink)]'"
+      >
+        <span>{{ $t('schedule.allWeek') }}</span>
+        <span class="font-mono text-[10px] opacity-80">{{ totalEntriesCount }}</span>
+      </button>
+
+      <button
+        v-for="d in weekOrder"
+        :key="d"
+        type="button"
+        @click="emit('update:selectedDayFilter', d)"
+        class="h-8 px-3 rounded-full text-xs font-semibold border whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-all cursor-pointer"
+        :class="selectedDayFilter === d
+          ? 'bg-[var(--v2-accent)] text-white border-[var(--v2-accent)]'
+          : 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)] hover:text-[var(--v2-ink)]'"
+      >
+        <span
+          v-if="d === todayWeekday"
+          class="w-1.5 h-1.5 rounded-full shrink-0"
+          :class="selectedDayFilter === d ? 'bg-white' : 'bg-[var(--v2-accent)]'"
+          title="Today"
+        ></span>
+        <span>{{ dayNames[d] }}</span>
+        <span class="font-mono text-[10px] opacity-75">{{ dayCounts[d] || 0 }}</span>
+      </button>
+    </div>
+
+    <div class="relative w-full lg:w-64 shrink-0">
+      <Search :size="13" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)]" />
+      <input
+        :value="scheduleSearch"
+        type="text"
+        :placeholder="$t('schedule.filterPlaceholder')"
+        class="v2-input pl-8 h-8 text-xs w-full"
+        @input="emit('update:scheduleSearch', ($event.target as HTMLInputElement).value)"
+      />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+</style>

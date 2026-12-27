@@ -297,14 +297,31 @@ watch(autoRefresh, (val) => {
   else if (timer) { clearInterval(timer); timer = null }
 })
 
+function handleDownloadModalKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return
+  if (showAddModal.value && !adding.value) {
+    showAddModal.value = false
+    return
+  }
+  if (showDeleteModal.value && !deleting.value) {
+    showDeleteModal.value = false
+  }
+}
+
 onMounted(() => {
   document.addEventListener('visibilitychange', pollDownloads)
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('keydown', handleDownloadModalKeydown)
+  }
   fetchDownloads()
   if (autoRefresh.value) timer = setInterval(pollDownloads, 4000)
 })
 
 onUnmounted(() => {
   document.removeEventListener('visibilitychange', pollDownloads)
+  if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+    window.removeEventListener('keydown', handleDownloadModalKeydown)
+  }
   if (timer) clearInterval(timer)
 })
 </script>
@@ -604,7 +621,7 @@ onUnmounted(() => {
 
     <!-- 删除任务弹窗 -->
     <dialog ref="deleteDialog" class="modal" aria-labelledby="download-delete-title" @cancel="deleting && $event.preventDefault()" @close="showDeleteModal = false">
-      <div class="modal-box max-w-md">
+      <div class="modal-box max-w-md max-h-[90vh] overflow-y-auto">
         <div class="flex items-center justify-between mb-3">
           <h3 id="download-delete-title" class="text-base font-bold">{{ $t('downloads.action.deleteTitle') }}</h3>
           <button type="button" class="p-1 rounded hover:bg-[var(--v2-surface-2)]" :disabled="deleting" @click="showDeleteModal = false"><X :size="14" /></button>
@@ -628,7 +645,7 @@ onUnmounted(() => {
 
     <!-- 新建下载弹窗 -->
     <dialog ref="addDialog" class="modal" aria-labelledby="download-add-title" @cancel="adding && $event.preventDefault()" @close="showAddModal = false">
-      <div class="modal-box max-w-lg">
+      <div class="modal-box max-w-lg max-h-[90vh] overflow-y-auto">
         <form class="space-y-4" @submit.prevent="submitNewDownload">
           <div class="flex items-center justify-between">
             <div>

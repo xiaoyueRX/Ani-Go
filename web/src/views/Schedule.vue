@@ -6,11 +6,14 @@ import request from '../utils/request'
 import {
   Antenna, LayoutGrid, RefreshCw,
   AlertTriangle, X, Calendar,
-  Image, Check, Clock, Loader2, SlidersHorizontal,
-  Search, WifiOff, Info, History, Sparkles, ListChecks, CheckCircle, XCircle
+  Image, Check, SlidersHorizontal,
+  WifiOff, Info, History, Sparkles, ListChecks
 } from 'lucide-vue-next'
 import OnboardingModal from '../components/OnboardingModal.vue'
 import ChangelogModal from '../components/ChangelogModal.vue'
+import ScheduleWeekdayStrip from '../components/schedule/ScheduleWeekdayStrip.vue'
+import ScheduleSubgroupModals from '../components/schedule/ScheduleSubgroupModals.vue'
+import ScheduleDetailModal from '../components/schedule/ScheduleDetailModal.vue'
 import { useVersion } from '../composables/useVersion'
 import { useAuth } from '../composables/useAuth'
 import { useI18n } from 'vue-i18n'
@@ -779,7 +782,33 @@ async function confirmBatchSubscribe() {
 
 const selectedCount = computed(() => selectedItems.value.size)
 
+function handleScheduleModalKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return
+  if (subgroupPromptMode.value) {
+    subgroupPromptMode.value = null
+    return
+  }
+  if (defaultSubgroupPickerOpen.value) {
+    skipDefaultSubgroups()
+    return
+  }
+  if (subgroupPickerOpen.value) {
+    cancelSubgroupPicker()
+    return
+  }
+  if (batchResultModal.value) {
+    batchResultModal.value = false
+    return
+  }
+  if (selectedItem.value) {
+    selectedItem.value = null
+  }
+}
+
 onMounted(async () => {
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('keydown', handleScheduleModalKeydown)
+  }
   await checkYucPlugin()
   await initAuth()
   await Promise.all([fetchSchedule(true), loadSubscribedMap(), loadDefaultSubgroups()])
@@ -787,6 +816,9 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+    window.removeEventListener('keydown', handleScheduleModalKeydown)
+  }
   modalGroupsController?.abort()
 })
 </script>
@@ -893,46 +925,17 @@ onUnmounted(() => {
       </div>
 
       <!-- Horizontal 7-Day Weekday Strip + 筛选输入框 -->
-      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-[var(--v2-border)]">
-        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          <button
-            type="button"
-            @click="selectedDayFilter = 'all'"
-            class="h-8 px-3 rounded-full text-xs font-semibold border whitespace-nowrap flex items-center gap-1.5 transition-all cursor-pointer"
-            :class="selectedDayFilter === 'all'
-              ? 'bg-[var(--v2-accent)] text-white border-[var(--v2-accent)]'
-              : 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)] hover:text-[var(--v2-ink)]'"
-          >
-            <span>{{ locale === 'zh' ? '全周总览' : 'All Week' }}</span>
-            <span class="font-mono text-[10px] opacity-80">{{ totalEntriesCount }}</span>
-          </button>
-
-          <button
-            v-for="d in weekOrder"
-            :key="d"
-            type="button"
-            @click="selectedDayFilter = d"
-            class="h-8 px-3 rounded-full text-xs font-semibold border whitespace-nowrap flex items-center gap-1.5 transition-all cursor-pointer"
-            :class="selectedDayFilter === d
-              ? 'bg-[var(--v2-accent)] text-white border-[var(--v2-accent)]'
-              : 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)] hover:text-[var(--v2-ink)]'"
-          >
-            <span
-              v-if="d === todayWeekday"
-              class="w-1.5 h-1.5 rounded-full shrink-0"
-              :class="selectedDayFilter === d ? 'bg-white' : 'bg-[var(--v2-accent)]'"
-              title="Today"
-            ></span>
-            <span>{{ dayNames[d] }}</span>
-            <span class="font-mono text-[10px] opacity-75">{{ dayCounts[d] || 0 }}</span>
-          </button>
-        </div>
-
-        <div class="relative w-full lg:w-64 shrink-0">
-          <Search :size="13" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)]" />
-          <input v-model="scheduleSearch" type="text" :placeholder="$t('schedule.filterPlaceholder')" class="v2-input pl-8 h-8 text-xs" />
-        </div>
-      </div>
+      <ScheduleWeekdayStrip
+        :selected-day-filter="selectedDayFilter"
+        :week-order="weekOrder"
+        :today-weekday="todayWeekday"
+        :day-names="dayNames"
+        :day-counts="dayCounts"
+        :total-entries-count="totalEntriesCount"
+        :schedule-search="scheduleSearch"
+        @update:selected-day-filter="selectedDayFilter = $event"
+        @update:schedule-search="scheduleSearch = $event"
+      />
     </section>
 
     <!-- 温和的数据源自动回退提示（替代红色错误框） -->
@@ -1155,363 +1158,62 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 默认字幕组 / 单部字幕组 / 批量结果 Modal -->
-    <dialog :class="['modal z-[1050]', { 'modal-open': defaultSubgroupPickerOpen }]">
-      <div class="modal-box max-w-sm">
-        <h3 class="text-base font-bold mb-1">设置默认字幕组</h3>
-        <p class="text-xs text-[var(--v2-ink-muted)] mb-4">未手动勾选字幕组直接点击订阅时，将优先匹配这里的默认字幕组。</p>
-        <div class="space-y-1.5 max-h-48 overflow-y-auto mb-3">
-          <button v-for="name in COMMON_SUBGROUPS" :key="name" type="button" class="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold border transition-colors" :class="currentSubgroupSet.has(name) ? 'bg-[var(--v2-accent)] text-white border-[var(--v2-accent)]' : 'bg-[var(--v2-surface-2)] border-[var(--v2-border)]'" @click="toggleSubgroup(name)">
-            {{ name }}
-          </button>
-        </div>
-        <div class="flex gap-2 mb-4">
-          <input v-model="customSubgroupInput" type="text" placeholder="自定义字幕组" class="v2-input h-8 text-xs flex-1" @keyup.enter="addCustomSubgroup" />
-          <button type="button" class="v2-btn v2-btn-sm" @click="addCustomSubgroup">添加</button>
-        </div>
-        <div class="flex gap-2 justify-between items-center">
-          <button v-if="currentSubgroupSet.size > 0" type="button" class="text-xs text-[var(--v2-ink-muted)] hover:text-red-400 cursor-pointer" @click="currentSubgroupSet = new Set()">清空</button>
-          <span v-else></span>
-          <div class="flex gap-2">
-            <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="skipDefaultSubgroups">{{ batchMode ? '跳过' : '取消' }}</button>
-            <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" :disabled="batchMode && currentSubgroupSet.size === 0" @click="confirmDefaultSubgroups">确认</button>
-          </div>
-        </div>
-      </div>
-      <div class="modal-backdrop" @click="skipDefaultSubgroups"></div>
-    </dialog>
+    <!-- 默认字幕组 / 单部字幕组 / 批量结果 / 字幕组提示弹窗 -->
+    <ScheduleSubgroupModals
+      :common-subgroups="COMMON_SUBGROUPS"
+      :default-subgroup-picker-open="defaultSubgroupPickerOpen"
+      :subgroup-picker-open="subgroupPickerOpen"
+      :subgroup-picker-item-title="subgroupPickerItem?.title"
+      :current-subgroup-set="currentSubgroupSet"
+      :custom-subgroup-input="customSubgroupInput"
+      :batch-mode="batchMode"
+      :batch-result-modal="batchResultModal"
+      :batch-result="batchResult"
+      :subgroup-prompt-mode="subgroupPromptMode"
+      :default-subgroups="defaultSubgroups"
+      :modal-subscribing="modalSubscribing"
+      @toggle-subgroup="toggleSubgroup"
+      @update:custom-subgroup-input="customSubgroupInput = $event"
+      @add-custom-subgroup="addCustomSubgroup"
+      @clear-subgroups="currentSubgroupSet = new Set()"
+      @skip-default-subgroups="skipDefaultSubgroups"
+      @confirm-default-subgroups="confirmDefaultSubgroups"
+      @cancel-subgroup-picker="cancelSubgroupPicker"
+      @confirm-subgroup-picker="confirmSubgroupPicker"
+      @close-batch-result="batchResultModal = false"
+      @close-subgroup-prompt="subgroupPromptMode = null"
+      @focus-modal-subgroup-list="focusModalSubgroupList"
+      @open-default-subgroup-editor="openDefaultSubgroupEditor"
+      @subscribe-any-subgroup="subscribeFromModal({ allowUnrestricted: true })"
+    />
 
-    <dialog :class="['modal', { 'modal-open': subgroupPickerOpen }]">
-      <div class="modal-box max-w-sm">
-        <h3 class="text-base font-bold mb-1">选择字幕组</h3>
-        <p v-if="subgroupPickerItem" class="text-xs text-[var(--v2-ink-muted)] mb-4 truncate">{{ subgroupPickerItem.title }}</p>
-        <div class="space-y-1.5 max-h-48 overflow-y-auto mb-3">
-          <button v-for="name in COMMON_SUBGROUPS" :key="name" type="button" class="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold border transition-colors" :class="currentSubgroupSet.has(name) ? 'bg-[var(--v2-accent)] text-white border-[var(--v2-accent)]' : 'bg-[var(--v2-surface-2)] border-[var(--v2-border)]'" @click="toggleSubgroup(name)">
-            {{ name }}
-          </button>
-        </div>
-        <div class="flex gap-2 mb-4">
-          <input v-model="customSubgroupInput" type="text" placeholder="自定义字幕组" class="v2-input h-8 text-xs flex-1" @keyup.enter="addCustomSubgroup" />
-          <button type="button" class="v2-btn v2-btn-sm" @click="addCustomSubgroup">添加</button>
-        </div>
-        <div class="flex gap-2 justify-end">
-          <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="cancelSubgroupPicker">取消</button>
-          <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" @click="confirmSubgroupPicker">确认</button>
-        </div>
-      </div>
-      <div class="modal-backdrop" @click="cancelSubgroupPicker"></div>
-    </dialog>
-
-    <dialog :class="['modal', { 'modal-open': batchResultModal }]">
-      <div class="modal-box max-w-sm space-y-4">
-        <div class="flex items-center gap-3">
-          <CheckCircle v-if="batchResult.failed.length === 0" :size="22" class="text-emerald-400" />
-          <XCircle v-else :size="22" class="text-amber-400" />
-          <div>
-            <h3 class="text-base font-bold">批量订阅完成</h3>
-            <p class="text-xs text-[var(--v2-ink-muted)]">成功 {{ batchResult.success.length }} 部，失败 {{ batchResult.failed.length }} 部</p>
-          </div>
-        </div>
-        <button type="button" class="v2-btn v2-btn-primary v2-btn-sm w-full" @click="batchResultModal = false">知道了</button>
-      </div>
-      <div class="modal-backdrop" @click="batchResultModal = false"></div>
-    </dialog>
-
-    <!-- 番剧快速详情弹窗（桌面左右双栏 / 手机紧凑自适应） -->
-    <dialog :class="['modal', { 'modal-open': selectedItem }]">
-      <div
-        v-if="selectedItem"
-        class="modal-box w-full max-w-md md:max-w-3xl p-0 overflow-hidden max-h-[88dvh] md:max-h-[600px] flex flex-col md:flex-row"
-      >
-        <!-- 桌面端左侧竖版海报栏 -->
-        <div class="hidden md:block md:w-[270px] lg:w-[290px] shrink-0 relative bg-[var(--v2-surface-2)] border-r border-[var(--v2-border)] min-h-[420px]">
-          <img
-            v-if="getItemCover(selectedItem)"
-            :src="getItemCover(selectedItem)"
-            :alt="selectedMetadata?.anime?.title_cn || selectedItem.title"
-            class="w-full h-full object-cover"
-            decoding="async"
-            referrerpolicy="no-referrer"
-          />
-          <div v-else class="w-full h-full flex items-center justify-center text-[var(--v2-ink-subtle)]/40">
-            <Image :size="36" />
-          </div>
-          <div class="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 via-black/25 to-transparent pointer-events-none"></div>
-          <div class="absolute top-3 left-3 flex items-center gap-1.5">
-            <span class="px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-sm text-[11px] font-semibold text-white border border-white/15">
-              {{ selectedItem.source || 'Mikan' }}
-            </span>
-          </div>
-          <div v-if="isItemSubscribed(selectedItem)" class="absolute bottom-3 left-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/90 text-white text-[11px] font-semibold shadow">
-            <Check :size="12" />
-            <span>{{ $t('schedule.modal.alreadySubscribed') }}</span>
-          </div>
-        </div>
-
-        <!-- 右侧主操作栏（顶部固定头 + 中间滚动区 + 底部固定按钮） -->
-        <div class="flex-1 min-w-0 flex flex-col min-h-0">
-          <!-- 固定头部：手机端为左缩略封面+右信息横排，桌面端简洁展示元信息 -->
-          <div class="shrink-0 px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-[var(--v2-border)] flex items-start gap-3">
-            <!-- 手机端紧凑缩略海报 -->
-            <div class="md:hidden w-20 aspect-[2/3] rounded-xl overflow-hidden shrink-0 border border-[var(--v2-border)] bg-[var(--v2-surface-2)] relative">
-              <img
-                v-if="getItemCover(selectedItem)"
-                :src="getItemCover(selectedItem)"
-                :alt="selectedMetadata?.anime?.title_cn || selectedItem.title"
-                class="w-full h-full object-cover"
-                decoding="async"
-                referrerpolicy="no-referrer"
-              />
-              <div v-else class="w-full h-full flex items-center justify-center text-[var(--v2-ink-subtle)]/40">
-                <Image :size="22" />
-              </div>
-            </div>
-
-            <div class="flex-1 min-w-0 space-y-1.5">
-              <div class="flex items-start justify-between gap-2">
-                <h3 class="text-base sm:text-lg font-bold text-[var(--v2-ink)] leading-snug line-clamp-2">
-                  {{ selectedMetadata?.anime?.title_cn || selectedItem.title }}
-                </h3>
-                <button
-                  type="button"
-                  aria-label="关闭弹窗"
-                  class="w-8 h-8 rounded-full bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)] hover:border-[var(--v2-border-strong)] flex items-center justify-center shrink-0 cursor-pointer"
-                  @click="selectedItem = null"
-                >
-                  <X :size="15" />
-                </button>
-              </div>
-              <div v-if="selectedMetadata?.anime?.year" class="text-xs font-mono text-[var(--v2-accent)] font-semibold">
-                {{ selectedMetadata.anime.year }} • {{ selectedMetadata.anime.total_eps || '?' }} EP
-              </div>
-              <div class="flex flex-wrap gap-1.5 text-[11px] text-[var(--v2-ink-muted)]">
-                <span class="v2-pill"><Clock :size="11" /> {{ selectedItem.aired_time || 'TBA' }}</span>
-                <span class="v2-pill"><Calendar :size="11" /> {{ selectedItem.aired_date || 'TBA' }}</span>
-                <span class="v2-pill md:hidden">{{ selectedItem.source || 'Mikan' }}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 中间可滚动内容区：简介 + 字幕组选择 -->
-          <div class="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-3.5 space-y-3.5">
-            <div v-if="metaLoading" class="py-6 flex justify-center">
-              <span class="loading loading-spinner loading-md text-[var(--v2-accent)]"></span>
-            </div>
-            <p v-else-if="selectedMetadata?.anime?.description" class="text-xs text-[var(--v2-ink-muted)] leading-relaxed line-clamp-3 md:line-clamp-4">
-              {{ selectedMetadata.anime.description }}
-            </p>
-
-            <div v-if="isItemSubscribed(selectedItem)" class="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 text-xs font-semibold text-emerald-400 flex items-center gap-2">
-              <Check :size="14" class="shrink-0" />
-              <span>{{ $t('schedule.modal.alreadySubscribed') }}</span>
-            </div>
-
-            <div v-else-if="isAuthenticated" class="space-y-3 pt-1" :class="{ 'border-t border-[var(--v2-border)] pt-3': !metaLoading && !!selectedMetadata?.anime?.description }">
-              <p v-if="modalSubError" role="alert" class="text-xs text-red-400 bg-red-500/10 border border-red-500/25 rounded-lg px-2.5 py-1.5">
-                {{ modalSubError }}
-              </p>
-
-              <!-- 默认字幕组提示条 -->
-              <div class="flex items-center justify-between gap-2 rounded-lg bg-[var(--v2-surface-2)] border border-[var(--v2-border)] px-3 py-2 text-[11px]">
-                <span class="text-[var(--v2-ink-muted)] truncate">
-                  <template v-if="defaultSubgroups.length > 0">
-                    {{ $t('schedule.modal.defaultSummary', { groups: defaultSubgroups.join('、') }) }}
-                  </template>
-                  <template v-else>
-                    {{ $t('schedule.modal.defaultNone') }}
-                  </template>
-                </span>
-                <button
-                  type="button"
-                  class="text-[var(--v2-accent)] font-semibold hover:underline shrink-0 cursor-pointer"
-                  @click="openDefaultSubgroupEditor"
-                >
-                  {{ defaultSubgroups.length > 0 ? $t('schedule.modal.editDefault') : $t('schedule.modal.setDefault') }}
-                </button>
-              </div>
-
-              <!-- Mikan 源拉取专属字幕组列表（多选复选框） -->
-              <template v-if="selectedItem.source === 'Mikan'">
-                <div v-if="modalGroupsLoading" class="flex items-center gap-2 text-xs text-[var(--v2-ink-muted)] py-2">
-                  <Loader2 :size="13" class="animate-spin text-[var(--v2-accent)]" />
-                  <span>{{ $t('schedule.modal.loadingGroups') }}</span>
-                </div>
-                <div v-else-if="modalGroups.length > 0" class="space-y-2" :class="{ 'ring-2 ring-[var(--v2-accent)]/60 rounded-xl p-1.5 -m-1.5 transition-all': highlightSubgroupList }">
-                  <div class="flex items-center justify-between gap-2 text-[11px]">
-                    <p class="font-semibold text-[var(--v2-ink-muted)]">{{ $t('schedule.modal.pickMikanGroup') }}</p>
-                    <span v-if="modalSelectedSubgroups.size > 0" class="font-mono text-[var(--v2-accent)] font-semibold">
-                      {{ $t('schedule.modal.selectedCount', { count: modalSelectedSubgroups.size }) }}
-                    </span>
-                  </div>
-                  <div class="space-y-1.5">
-                    <label
-                      v-for="g in modalGroups"
-                      :key="g.rss_url"
-                      class="w-full rounded-lg border px-3 py-2 flex items-center gap-2.5 text-left text-xs transition-colors cursor-pointer select-none"
-                      :class="modalSelectedSubgroups.has(g.name)
-                        ? 'bg-[var(--v2-accent)]/12 border-[var(--v2-accent)] text-[var(--v2-ink)]'
-                        : 'v2-panel-muted hover:border-[var(--v2-accent)]/40 text-[var(--v2-ink)]'"
-                    >
-                      <input
-                        type="checkbox"
-                        class="checkbox checkbox-sm checkbox-primary shrink-0"
-                        :checked="modalSelectedSubgroups.has(g.name)"
-                        :disabled="modalSubscribing"
-                        @change="toggleModalSubgroup(g.name)"
-                      />
-                      <span class="truncate font-medium flex-1">{{ g.name }}</span>
-                      <span v-if="isDefaultSubgroup(g.name)" class="px-1.5 py-0.5 rounded bg-[var(--v2-accent)]/15 text-[var(--v2-accent)] text-[10px] font-semibold shrink-0">
-                        {{ $t('schedule.modal.defaultTag') }}
-                      </span>
-                    </label>
-                  </div>
-                </div>
-                <p v-else-if="modalGroupsError" class="text-[11px] text-amber-400">{{ modalGroupsError }}</p>
-              </template>
-
-              <!-- Bangumi / Yuc 或无专属组时的通用字幕组复选框多选 -->
-              <div v-if="selectedItem.source !== 'Mikan' || (!modalGroupsLoading && modalGroups.length === 0)" class="space-y-2" :class="{ 'ring-2 ring-[var(--v2-accent)]/60 rounded-xl p-1.5 -m-1.5 transition-all': highlightSubgroupList }">
-                <div class="flex items-center justify-between gap-2 text-[11px]">
-                  <p class="font-semibold text-[var(--v2-ink-muted)]">{{ $t('schedule.modal.quickSubgroups') }}</p>
-                  <span v-if="modalSelectedSubgroups.size > 0" class="font-mono text-[var(--v2-accent)] font-semibold">
-                    {{ $t('schedule.modal.selectedCount', { count: modalSelectedSubgroups.size }) }}
-                  </span>
-                </div>
-                <div class="flex flex-wrap gap-1.5">
-                  <label
-                    v-for="grp in COMMON_SUBGROUPS.slice(0, 6)"
-                    :key="grp"
-                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] border transition-colors cursor-pointer select-none"
-                    :class="modalSelectedSubgroups.has(grp)
-                      ? 'bg-[var(--v2-accent)]/15 border-[var(--v2-accent)] text-[var(--v2-accent)] font-semibold'
-                      : 'bg-[var(--v2-surface-2)] border-[var(--v2-border)] text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'"
-                  >
-                    <input
-                      type="checkbox"
-                      class="checkbox checkbox-xs checkbox-primary"
-                      :checked="modalSelectedSubgroups.has(grp)"
-                      :disabled="modalSubscribing"
-                      @change="toggleModalSubgroup(grp)"
-                    />
-                    <span>{{ grp }}</span>
-                    <span v-if="isDefaultSubgroup(grp)" class="text-[10px] font-bold opacity-85">·{{ $t('schedule.modal.defaultTag') }}</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 固定底部操作栏：始终在视口底部可用 -->
-          <div class="shrink-0 px-4 sm:px-5 py-3 border-t border-[var(--v2-border)] bg-[var(--v2-surface)]">
-            <div v-if="isItemSubscribed(selectedItem)" class="flex items-center gap-2">
-              <button
-                v-if="resolveSubscribedId(selectedItem)"
-                type="button"
-                class="v2-btn v2-btn-primary flex-1"
-                @click="() => { const id = resolveSubscribedId(selectedItem); selectedItem = null; if (id) router.push(`/subscriptions/${id}`) }"
-              >
-                <span>{{ $t('schedule.modal.viewDetail') }}</span>
-              </button>
-              <button
-                type="button"
-                class="v2-btn"
-                :class="{ 'flex-1': !resolveSubscribedId(selectedItem) }"
-                @click="router.push(`/search?q=${encodeURIComponent(selectedItem?.title || '')}`)"
-              >
-                <Search :size="15" />
-                <span>{{ $t('schedule.modal.searchAndSub') }}</span>
-              </button>
-            </div>
-
-            <div v-else-if="isAuthenticated" class="flex items-center gap-2">
-              <button
-                type="button"
-                class="v2-btn v2-btn-primary flex-1"
-                :disabled="modalSubscribing"
-                @click="subscribeFromModal()"
-              >
-                <Loader2 v-if="modalSubscribing" :size="14" class="animate-spin" />
-                <Check v-else :size="14" />
-                <span>{{ modalSubscribing ? $t('schedule.modal.subscribing') : $t('schedule.modal.directSub') }}</span>
-                <span v-if="!modalSubscribing && modalSelectedSubgroups.size > 0" class="font-mono text-[11px] opacity-85">({{ modalSelectedSubgroups.size }})</span>
-              </button>
-              <button
-                type="button"
-                class="v2-btn shrink-0"
-                :title="$t('schedule.modal.customRules')"
-                @click="openCustomFormFromModal"
-              >
-                <SlidersHorizontal :size="14" />
-                <span class="hidden sm:inline">{{ $t('schedule.modal.customRules') }}</span>
-              </button>
-              <button
-                type="button"
-                class="v2-btn shrink-0"
-                :title="$t('schedule.modal.searchAndSub')"
-                @click="router.push(`/search?q=${encodeURIComponent(selectedItem?.title || '')}`)"
-              >
-                <Search :size="14" />
-              </button>
-            </div>
-
-            <button
-              v-else
-              type="button"
-              class="v2-btn v2-btn-primary w-full"
-              @click="router.push(`/search?q=${encodeURIComponent(selectedItem?.title || '')}`)"
-            >
-              <Search :size="15" />
-              <span>{{ $t('schedule.modal.searchAndSub') }}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-      <div class="modal-backdrop" @click="selectedItem = null"></div>
-    </dialog>
-
-    <!-- 缺失默认字幕组 / 未选择字幕组提示弹窗 -->
-    <dialog :class="['modal z-[1100]', { 'modal-open': !!subgroupPromptMode }]">
-      <div v-if="subgroupPromptMode" class="modal-box max-w-sm space-y-4">
-        <div class="flex items-start gap-3">
-          <div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
-            <AlertTriangle :size="18" />
-          </div>
-          <div class="space-y-1 min-w-0">
-            <h3 class="text-base font-bold text-[var(--v2-ink)]">
-              {{ subgroupPromptMode === 'missing_default' ? $t('schedule.modal.missingDefaultTitle') : $t('schedule.modal.noSelectionTitle') }}
-            </h3>
-            <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">
-              {{ subgroupPromptMode === 'missing_default'
-                ? $t('schedule.modal.missingDefaultDesc', { groups: defaultSubgroups.join('、') })
-                : $t('schedule.modal.noSelectionDesc') }}
-            </p>
-          </div>
-        </div>
-
-        <div class="space-y-2 pt-1">
-          <button type="button" class="v2-btn v2-btn-primary w-full" @click="focusModalSubgroupList">
-            {{ $t('schedule.modal.goChooseSubgroup') }}
-          </button>
-          <button
-            v-if="subgroupPromptMode === 'no_selection'"
-            type="button"
-            class="v2-btn w-full"
-            @click="openDefaultSubgroupEditor"
-          >
-            {{ $t('schedule.modal.setDefault') }}
-          </button>
-          <button
-            type="button"
-            class="v2-btn v2-btn-ghost w-full"
-            :disabled="modalSubscribing"
-            @click="subscribeFromModal({ allowUnrestricted: true })"
-          >
-            {{ $t('schedule.modal.subscribeAnySubgroup') }}
-          </button>
-        </div>
-      </div>
-      <div class="modal-backdrop" @click="subgroupPromptMode = null"></div>
-    </dialog>
+    <!-- 番剧快速详情弹窗 -->
+    <ScheduleDetailModal
+      :selected-item="selectedItem"
+      :selected-metadata="selectedMetadata"
+      :meta-loading="metaLoading"
+      :is-authenticated="isAuthenticated"
+      :is-subscribed="selectedItem ? isItemSubscribed(selectedItem) : false"
+      :subscribed-id="selectedItem ? resolveSubscribedId(selectedItem) : null"
+      :cover-url="selectedItem ? getItemCover(selectedItem) : ''"
+      :default-subgroups="defaultSubgroups"
+      :modal-groups="modalGroups"
+      :modal-groups-loading="modalGroupsLoading"
+      :modal-groups-error="modalGroupsError"
+      :modal-selected-subgroups="modalSelectedSubgroups"
+      :modal-subscribing="modalSubscribing"
+      :modal-sub-error="modalSubError"
+      :highlight-subgroup-list="highlightSubgroupList"
+      :common-subgroups="COMMON_SUBGROUPS"
+      :is-default-subgroup="isDefaultSubgroup"
+      @close="selectedItem = null"
+      @open-default-editor="openDefaultSubgroupEditor"
+      @toggle-subgroup="toggleModalSubgroup"
+      @subscribe="subscribeFromModal()"
+      @open-custom-form="openCustomFormFromModal"
+      @view-detail="(id) => { selectedItem = null; router.push(`/subscriptions/${id}`) }"
+      @search-anime="(title) => router.push(`/search?q=${encodeURIComponent(title)}`)"
+    />
 
     <OnboardingModal />
     <ChangelogModal :show="showChangelog" :changelog="changelog" @close="showChangelog = false" />

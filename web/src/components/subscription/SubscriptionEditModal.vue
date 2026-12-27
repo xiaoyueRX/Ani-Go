@@ -1,0 +1,55 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { X } from 'lucide-vue-next'
+import SubscriptionEditForm from '../SubscriptionEditForm.vue'
+
+const props = defineProps<{
+  show: boolean
+  sub: any
+}>()
+
+const emit = defineEmits<{
+  (e: 'save', payload: Record<string, any>): void
+  (e: 'close'): void
+}>()
+
+const { t } = useI18n()
+const editDialog = ref<HTMLDialogElement | null>(null)
+
+watch(
+  () => props.show,
+  (open) => {
+    if (open) {
+      if (editDialog.value && !editDialog.value.open) {
+        editDialog.value.showModal?.()
+      }
+    } else if (editDialog.value?.open) {
+      editDialog.value.close?.()
+    }
+  }
+)
+</script>
+
+<template>
+  <dialog ref="editDialog" class="modal" @cancel.prevent="emit('close')" @click.self="emit('close')" @close="emit('close')">
+    <div class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-6 pb-3 border-b border-[var(--v2-border)]">
+        <div>
+          <h3 class="text-lg font-bold text-[var(--v2-ink)]">{{ t('detail.edit.title') }}</h3>
+          <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ t('detail.edit.subtitle') }}</p>
+        </div>
+        <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2" @click="emit('close')">
+          <X :size="16" />
+        </button>
+      </div>
+
+      <SubscriptionEditForm
+        v-if="show"
+        :sub="sub"
+        @save="(payload) => emit('save', payload)"
+        @cancel="emit('close')"
+      />
+    </div>
+  </dialog>
+</template>

@@ -25,17 +25,24 @@ import (
 // QBittorrent 客户端
 // ============================================================
 
+const (
+	defaultQBListAttemptTimeout = 15 * time.Second
+	defaultQBListRetryBackoff   = 750 * time.Millisecond
+)
+
 type QBittorrent struct {
-	httpClient *http.Client
-	host       string
-	username   string
-	password   string
-	category   string
-	loginMu    sync.Mutex
-	loggedIn   bool
-	lastLogin  time.Time
-	sessionGen uint64 // 登录时间可能相同，用代次区分不同会话
-	retryCount int
+	httpClient         *http.Client
+	host               string
+	username           string
+	password           string
+	category           string
+	loginMu            sync.Mutex
+	loggedIn           bool
+	lastLogin          time.Time
+	sessionGen         uint64 // 登录时间可能相同，用代次区分不同会话
+	retryCount         int
+	listAttemptTimeout time.Duration
+	listRetryBackoff   time.Duration
 }
 
 // NewQBittorrent 创建 qBittorrent 下载器实例
@@ -273,31 +280,50 @@ func isTransientQBListError(err error) bool {
 	}
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "connection refused") ||
 		strings.Contains(msg, "eof") ||
 		strings.Contains(msg, "timeout") ||
 		strings.Contains(msg, "deadline exceeded") ||
 		strings.Contains(msg, "broken pipe")
 }
 
-// List 获取所有下载任务列表（遇到瞬时网络抖动时进行单次轻量重试与错误聚合降噪）
+func (q *QBittorrent) listAttemptTimeoutDuration() time.Duration {
+	if q.listAttemptTimeout > 0 {
+		return q.listAttemptTimeout
+	}
+	return defaultQBListAttemptTimeout
+}
+
+func (q *QBittorrent) listRetryBackoffDuration() time.Duration {
+	if q.listRetryBackoff > 0 {
+		return q.listRetryBackoff
+	}
+	return defaultQBListRetryBackoff
+}
+
+// List 获取所有下载任务列表（单次尝试独立超时上限 + 遇到瞬时网络抖动时退避重试与错误聚合降噪）
 func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 	const maxAttempts = 2
+	parentCtx := ctx
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	attemptTimeout := q.listAttemptTimeoutDuration()
+	retryBackoff := q.listRetryBackoffDuration()
 	var lastErr error
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		resp, err := q.getWithSession(ctx, "/api/v2/torrents/info")
+		attemptCtx, attemptCancel := context.WithTimeout(parentCtx, attemptTimeout)
+		resp, err := q.getWithSession(attemptCtx, "/api/v2/torrents/info")
 		if err != nil {
+			attemptCancel()
 			lastErr = err
-			if attempt < maxAttempts && (ctx == nil || ctx.Err() == nil) && isTransientQBListError(err) {
-				timer := time.NewTimer(250 * time.Millisecond)
-				if ctx != nil {
-					select {
-					case <-ctx.Done():
-						timer.Stop()
-						return nil, fmt.Errorf("查询下载列表失败: %w", ctx.Err())
-					case <-timer.C:
-					}
-				} else {
-					<-timer.C
+			if attempt < maxAttempts && parentCtx.Err() == nil && isTransientQBListError(err) {
+				timer := time.NewTimer(retryBackoff)
+				select {
+				case <-parentCtx.Done():
+					timer.Stop()
+					return nil, fmt.Errorf("查询下载列表失败: %w", parentCtx.Err())
+				case <-timer.C:
 				}
 				continue
 			}
@@ -306,20 +332,27 @@ func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 			}
 			return nil, fmt.Errorf("查询下载列表失败: %w", lastErr)
 		}
-		defer resp.Body.Close()
+
+		statusCode := resp.StatusCode
+		var tasks []core.DownloadTask
+		var parseErr error
+		if statusCode == http.StatusOK {
+			tasks, parseErr = parseQBittorrentList(resp.Body)
+		} else {
+			_, _ = io.Copy(io.Discard, resp.Body)
+		}
+		resp.Body.Close()
+		attemptCancel()
 
 		// 204 = 空列表，返回空数组
-		if resp.StatusCode == http.StatusNoContent {
+		if statusCode == http.StatusNoContent {
 			return []core.DownloadTask{}, nil
 		}
-		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("查询下载列表返回状态码: %d", resp.StatusCode)
+		if statusCode != http.StatusOK {
+			return nil, fmt.Errorf("查询下载列表返回状态码: %d", statusCode)
 		}
-
-		// qBittorrent API 返回 JSON，这里用简单 JSON 解析
-		tasks, err := parseQBittorrentList(resp.Body)
-		if err != nil {
-			return nil, fmt.Errorf("解析下载列表失败: %w", err)
+		if parseErr != nil {
+			return nil, fmt.Errorf("解析下载列表失败: %w", parseErr)
 		}
 		return tasks, nil
 	}

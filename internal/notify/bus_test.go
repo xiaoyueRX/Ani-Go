@@ -1,11 +1,14 @@
 package notify
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -346,5 +349,86 @@ func TestBusCoreEventBridge(t *testing.T) {
 	}
 	if alertEvents.Load() != 3 {
 		t.Fatalf("expected 3 alert.created broadcasts, got %d", alertEvents.Load())
+	}
+}
+
+func TestBusFaultDedupeMissAndHitWithoutRecordNotFoundLog(t *testing.T) {
+	var gormLogs bytes.Buffer
+	customLogger := logger.New(
+		log.New(&gormLogs, "", 0),
+		logger.Config{
+			SlowThreshold:             time.Second,
+			LogLevel:                  logger.Warn,
+			IgnoreRecordNotFoundError: false,
+			Colorful:                  false,
+		},
+	)
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: customLogger})
+	if err != nil {
+		t.Fatalf("open memory sqlite: %v", err)
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		sqlDB.SetMaxOpenConns(1)
+	}
+	if err := EnsureSchema(db); err != nil {
+		t.Fatalf("ensure schema: %v", err)
+	}
+
+	now := time.Date(2026, 12, 28, 4, 0, 0, 0, time.UTC)
+	bus := NewBus(db, WithClock(func() time.Time { return now }))
+	ctx := context.Background()
+	if err := bus.SetCooldownSeconds(ctx, 0); err != nil {
+		t.Fatalf("disable cooldown: %v", err)
+	}
+
+	// 1. 去重未命中：首次写入 fault.* 告警，必须成功入库且不产生 record not found 日志
+	res1 := bus.Emit(ctx, Event{
+		Type:      EventFaultNotInQB,
+		Title:     "任务缺失 #1",
+		Message:   "first seen",
+		DedupeKey: "hash-abc",
+	})
+	if res1.StoreError != "" || res1.AlertID == 0 {
+		t.Fatalf("first fault emit failed: %+v", res1)
+	}
+	if strings.Contains(strings.ToLower(gormLogs.String()), "record not found") {
+		t.Fatalf("unexpected GORM record not found log on dedupe miss: %q", gormLogs.String())
+	}
+
+	// 2. 去重命中：存在同类型+同 dedupe_key 未读告警时，原地更新并复用 ID
+	now = now.Add(2 * time.Minute)
+	res2 := bus.Emit(ctx, Event{
+		Type:      EventFaultNotInQB,
+		Title:     "任务缺失 #2",
+		Message:   "updated in place",
+		DedupeKey: "hash-abc",
+	})
+	if res2.StoreError != "" || res2.AlertID != res1.AlertID {
+		t.Fatalf("expected in-place update reusing alert ID %d, got %+v", res1.AlertID, res2)
+	}
+	list, err := bus.ListAlerts(ctx, AlertListQuery{Limit: 10})
+	if err != nil {
+		t.Fatalf("list alerts: %v", err)
+	}
+	if list.Total != 1 || list.Alerts[0].Title != "任务缺失 #2" || list.Alerts[0].Message != "updated in place" {
+		t.Fatalf("unexpected alert after dedupe hit: total=%d alerts=%+v", list.Total, list.Alerts)
+	}
+
+	// 3. 标记已读后再次触发 -> 再次未命中，新建记录且仍无 record not found 日志
+	if _, err := bus.MarkAlertRead(ctx, res1.AlertID); err != nil {
+		t.Fatalf("mark read: %v", err)
+	}
+	now = now.Add(3 * time.Minute)
+	res3 := bus.Emit(ctx, Event{
+		Type:      EventFaultNotInQB,
+		Title:     "任务缺失 #3",
+		Message:   "after read",
+		DedupeKey: "hash-abc",
+	})
+	if res3.StoreError != "" || res3.AlertID == 0 || res3.AlertID == res1.AlertID {
+		t.Fatalf("expected new alert after previous was read, got %+v", res3)
+	}
+	if strings.Contains(strings.ToLower(gormLogs.String()), "record not found") {
+		t.Fatalf("unexpected GORM record not found log after mark read: %q", gormLogs.String())
 	}
 }

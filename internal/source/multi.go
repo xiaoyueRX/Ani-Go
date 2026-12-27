@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"errors"
 	"log"
 	"strings"
 	"sync"
@@ -218,6 +219,12 @@ startSources:
 
 	for res := range resChan {
 		if res.err != nil {
+			if errors.Is(res.err, ErrSourceInCooldown) {
+				if lastErr == nil {
+					lastErr = res.err
+				}
+				continue
+			}
 			log.Printf("⚠️  资源站 [%s] 搜索失败: %v", res.name, res.err)
 			lastErr = res.err
 			continue

@@ -3,6 +3,7 @@ package source
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xiaoyueRX/Ani-Go/internal/core"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 )
 
@@ -101,5 +103,82 @@ func TestMultiSourceCachesAnimeToshoCooldownAcrossSearches(t *testing.T) {
 	}
 	if rebuilt == tosho || rebuilt.domain != "mirror.animetosho.test" {
 		t.Fatalf("expected rebuilt source for new domain, got same=%v domain=%q", rebuilt == tosho, rebuilt.domain)
+	}
+}
+
+type mockHealthySource struct {
+	name  string
+	items []core.TorrentItem
+}
+
+func (m *mockHealthySource) Name() string                      { return m.name }
+func (m *mockHealthySource) IsAvailable(context.Context) bool  { return true }
+func (m *mockHealthySource) FetchRSS(context.Context, string) ([]core.TorrentItem, error) {
+	return m.items, nil
+}
+func (m *mockHealthySource) SearchAnime(context.Context, string) ([]core.TorrentItem, error) {
+	return m.items, nil
+}
+func (m *mockHealthySource) FetchHistory(context.Context, string, core.Filter) ([]core.TorrentItem, error) {
+	return m.items, nil
+}
+
+func TestMultiSourceSilentSkipDuringCooldownPreservesHealthySources(t *testing.T) {
+	previous := database.DB
+	database.DB = nil
+	t.Cleanup(func() { database.DB = previous })
+
+	now := time.Date(2026, 12, 28, 3, 0, 0, 0, time.UTC)
+	tosho := NewAnimeToshoSource("feed.animetosho.test")
+	tosho.eofThreshold = 1
+	tosho.cooldownDuration = 3 * time.Minute
+	tosho.now = func() time.Time { return now }
+	tosho.httpClient = &http.Client{
+		Transport: animeToshoRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+			return nil, io.EOF
+		}),
+	}
+
+	// Trigger cooldown
+	_, _ = tosho.SearchAnime(context.Background(), "trigger")
+	if !tosho.IsInCooldown() {
+		t.Fatal("expected AnimeToshoSource to be in cooldown")
+	}
+
+	// Verify sentinel error directly
+	_, err := tosho.SearchAnime(context.Background(), "check-sentinel")
+	if !errors.Is(err, ErrSourceInCooldown) {
+		t.Fatalf("expected errors.Is(err, ErrSourceInCooldown), got %v", err)
+	}
+
+	healthy := &mockHealthySource{
+		name: "MockHealthy",
+		items: []core.TorrentItem{
+			{Title: "[Sub] Test Anime - 01", URL: "https://healthy.test/ep01.torrent", SourceName: "MockHealthy"},
+		},
+	}
+	ms := NewMultiSource(tosho, healthy)
+
+	var logBuf bytes.Buffer
+	origOut := log.Writer()
+	log.SetOutput(&logBuf)
+	t.Cleanup(func() { log.SetOutput(origOut) })
+
+	items, err := ms.SearchAnime(context.Background(), "Test Anime")
+	if err != nil {
+		t.Fatalf("expected SearchAnime to succeed via healthy source, got %v", err)
+	}
+	if len(items) != 1 || items[0].Title != "[Sub] Test Anime - 01" {
+		t.Fatalf("unexpected items from healthy source: %+v", items)
+	}
+	if strings.Contains(logBuf.String(), "搜索失败") || strings.Contains(logBuf.String(), "⚠️") {
+		t.Fatalf("expected silent skip during cooldown without warning log, got: %q", logBuf.String())
+	}
+
+	// Cooldown end summary log is still preserved
+	now = now.Add(4 * time.Minute)
+	_ = tosho.CooldownRemaining()
+	if !strings.Contains(logBuf.String(), "EOF 冷却熔断窗口结束") {
+		t.Fatalf("expected cooldown end summary log, got: %q", logBuf.String())
 	}
 }
