@@ -5,9 +5,12 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 const (
@@ -20,7 +23,44 @@ const (
 var (
 	// cacheWriteMu 互斥锁，保障 SQLite 并发写入时杜绝 FirstOrCreate 唯一索引冲突
 	cacheWriteMu sync.Mutex
+
+	parserCacheHits   atomic.Uint64
+	parserCacheMisses atomic.Uint64
+	parserCacheErrors atomic.Uint64
 )
+
+// CacheStats 标题解析缓存命中率统计快照
+type CacheStats struct {
+	Hits        uint64 `json:"hits"`
+	Misses      uint64 `json:"misses"`
+	NotModified uint64 `json:"not_modified"`
+	Errors      uint64 `json:"errors"`
+}
+
+// GetCacheStats 返回标题解析缓存当前的原子统计快照
+func GetCacheStats() CacheStats {
+	return CacheStats{
+		Hits:   parserCacheHits.Load(),
+		Misses: parserCacheMisses.Load(),
+		Errors: parserCacheErrors.Load(),
+	}
+}
+
+// ResetCacheStats 重置标题解析缓存统计计数器（主要用于单元测试）
+func ResetCacheStats() {
+	parserCacheHits.Store(0)
+	parserCacheMisses.Store(0)
+	parserCacheErrors.Store(0)
+}
+
+func silentDB() *gorm.DB {
+	if database.DB == nil {
+		return nil
+	}
+	return database.DB.Session(&gorm.Session{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+}
 
 // CachedTitleResult 缓存的种子标题结构化解析数据
 type CachedTitleResult struct {
@@ -44,7 +84,8 @@ func NormalizeCacheTitle(rawTitle string) string {
 
 // GetCachedTitleResult 从持久化数据库缓存中读取标题解析结果
 func GetCachedTitleResult(rawTitle string) (*CachedTitleResult, bool) {
-	if database.DB == nil {
+	db := silentDB()
+	if db == nil {
 		return nil, false
 	}
 	title := NormalizeCacheTitle(rawTitle)
@@ -53,10 +94,16 @@ func GetCachedTitleResult(rawTitle string) (*CachedTitleResult, bool) {
 	}
 
 	var record database.ParserCache
-	if err := database.DB.Where("raw_title = ?", title).First(&record).Error; err != nil {
+	if err := db.Where("raw_title = ?", title).First(&record).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			parserCacheMisses.Add(1)
+		} else {
+			parserCacheErrors.Add(1)
+		}
 		return nil, false
 	}
 
+	parserCacheHits.Add(1)
 	return &CachedTitleResult{
 		RawTitle:   record.RawTitle,
 		CleanTitle: record.CleanTitle,
@@ -72,7 +119,8 @@ func GetCachedTitleResult(rawTitle string) (*CachedTitleResult, bool) {
 
 // SaveCachedTitleResult 将解析结果保存到持久化数据库中（防毒策略：拒绝缓存解析失败或零置信度条目）
 func SaveCachedTitleResult(rawTitle, cleanTitle string, season int, episode float32, subgroup, resolution string, confidence float32, resolvedBy string) error {
-	if database.DB == nil {
+	db := silentDB()
+	if db == nil {
 		return nil
 	}
 
@@ -107,7 +155,7 @@ func SaveCachedTitleResult(rawTitle, cleanTitle string, season int, episode floa
 	defer cacheWriteMu.Unlock()
 
 	var existing database.ParserCache
-	err := database.DB.Where("raw_title = ?", title).First(&existing).Error
+	err := db.Where("raw_title = ?", title).First(&existing).Error
 	if err == nil {
 		// 存在旧缓存：更新解析结果
 		return database.DB.Model(&existing).Updates(map[string]interface{}{
@@ -121,7 +169,7 @@ func SaveCachedTitleResult(rawTitle, cleanTitle string, season int, episode floa
 		}).Error
 	}
 
-	if !errors.Is(err, database.DB.Error) {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		record := database.ParserCache{
 			RawTitle:   title,
 			CleanTitle: clean,
@@ -135,6 +183,7 @@ func SaveCachedTitleResult(rawTitle, cleanTitle string, season int, episode floa
 		return database.DB.Create(&record).Error
 	}
 
+	parserCacheErrors.Add(1)
 	return err
 }
 

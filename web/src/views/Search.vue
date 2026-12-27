@@ -882,6 +882,24 @@ function sourceBadgeClass(source: string): string {
       </details>
     </div>
 
+    <!-- 搜索加载骨架屏 -->
+    <div v-if="loading && results.length === 0" class="space-y-3" data-testid="search-loading-skeleton">
+      <div v-for="i in 5" :key="i" class="v2-panel p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-pulse">
+        <div class="space-y-2 flex-1 min-w-0">
+          <div class="h-4 w-3/4 rounded bg-[var(--v2-surface-2)]"></div>
+          <div class="flex items-center gap-2">
+            <div class="h-3 w-16 rounded-full bg-[var(--v2-surface-2)]"></div>
+            <div class="h-3 w-20 rounded-full bg-[var(--v2-surface-2)]"></div>
+            <div class="h-3 w-24 rounded-full bg-[var(--v2-surface-2)]"></div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="h-8 w-20 rounded-lg bg-[var(--v2-surface-2)]"></div>
+          <div class="h-8 w-20 rounded-lg bg-[var(--v2-surface-2)]"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- 结果筛选工具栏 -->
     <div v-if="results.length > 0" class="v2-panel p-3.5 space-y-3">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">

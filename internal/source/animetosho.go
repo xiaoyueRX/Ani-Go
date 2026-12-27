@@ -3,14 +3,22 @@ package source
 import (
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
 	"github.com/xiaoyueRX/Ani-Go/internal/httpx"
+)
+
+const (
+	defaultAnimeToshoEOFThreshold     = 3
+	defaultAnimeToshoCooldownDuration = 3 * time.Minute
 )
 
 // AnimeToshoSource 实现 core.Source 接口，从 animetosho.org 获取资源
@@ -38,8 +46,14 @@ type animetoshoEnclosure struct {
 }
 
 type AnimeToshoSource struct {
-	httpClient *http.Client
-	domain     string
+	httpClient       *http.Client
+	domain           string
+	mu               sync.Mutex
+	consecutiveEOFs  int
+	cooldownUntil    time.Time
+	eofThreshold     int
+	cooldownDuration time.Duration
+	now              func() time.Time
 }
 
 func NewAnimeToshoSource(domain string) *AnimeToshoSource {
@@ -47,14 +61,87 @@ func NewAnimeToshoSource(domain string) *AnimeToshoSource {
 		domain = "feed.animetosho.org"
 	}
 	return &AnimeToshoSource{
-		httpClient: httpx.New(30 * time.Second),
-		domain:     domain,
+		httpClient:       httpx.New(30 * time.Second),
+		domain:           domain,
+		eofThreshold:     defaultAnimeToshoEOFThreshold,
+		cooldownDuration: defaultAnimeToshoCooldownDuration,
+		now:              time.Now,
+	}
+}
+
+func (at *AnimeToshoSource) nowFunc() time.Time {
+	if at.now != nil {
+		return at.now()
+	}
+	return time.Now()
+}
+
+func (at *AnimeToshoSource) threshold() int {
+	if at.eofThreshold <= 0 {
+		return defaultAnimeToshoEOFThreshold
+	}
+	return at.eofThreshold
+}
+
+func (at *AnimeToshoSource) cooldown() time.Duration {
+	if at.cooldownDuration <= 0 {
+		return defaultAnimeToshoCooldownDuration
+	}
+	return at.cooldownDuration
+}
+
+// CooldownRemaining 返回当前 EOF 熔断冷却剩余时长（未处于冷却则返回 0）
+func (at *AnimeToshoSource) CooldownRemaining() time.Duration {
+	at.mu.Lock()
+	defer at.mu.Unlock()
+	if at.cooldownUntil.IsZero() {
+		return 0
+	}
+	rem := at.cooldownUntil.Sub(at.nowFunc())
+	if rem <= 0 {
+		at.cooldownUntil = time.Time{}
+		return 0
+	}
+	return rem
+}
+
+// IsInCooldown 判断当前是否处于连续 EOF 触发的冷却熔断窗口内
+func (at *AnimeToshoSource) IsInCooldown() bool {
+	return at.CooldownRemaining() > 0
+}
+
+func isEOFError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	return strings.Contains(strings.ToUpper(err.Error()), "EOF")
+}
+
+func (at *AnimeToshoSource) recordResult(err error) {
+	at.mu.Lock()
+	defer at.mu.Unlock()
+	if err == nil {
+		at.consecutiveEOFs = 0
+		at.cooldownUntil = time.Time{}
+		return
+	}
+	if isEOFError(err) {
+		at.consecutiveEOFs++
+		if at.consecutiveEOFs >= at.threshold() {
+			at.cooldownUntil = at.nowFunc().Add(at.cooldown())
+		}
 	}
 }
 
 func (at *AnimeToshoSource) Name() string { return "AnimeTosho" }
 
 func (at *AnimeToshoSource) IsAvailable(ctx context.Context) bool {
+	if at.IsInCooldown() {
+		return false
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, "https://"+at.domain, nil)
 	if err != nil {
 		return false
@@ -62,13 +149,19 @@ func (at *AnimeToshoSource) IsAvailable(ctx context.Context) bool {
 	req.Header.Set("User-Agent", "Ani-Go/1.0")
 	resp, err := at.httpClient.Do(req)
 	if err != nil {
+		at.recordResult(err)
 		return false
 	}
 	resp.Body.Close()
+	at.recordResult(nil)
 	return resp.StatusCode < 500
 }
 
 func (at *AnimeToshoSource) FetchRSS(ctx context.Context, rssURL string) ([]core.TorrentItem, error) {
+	if rem := at.CooldownRemaining(); rem > 0 {
+		return nil, fmt.Errorf("AnimeTosho 处于 EOF 冷却熔断中（剩余 %s），跳过请求", rem.Round(time.Second))
+	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rssURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("AnimeTosho 请求创建失败: %w", err)
@@ -77,6 +170,7 @@ func (at *AnimeToshoSource) FetchRSS(ctx context.Context, rssURL string) ([]core
 
 	resp, err := at.httpClient.Do(req)
 	if err != nil {
+		at.recordResult(err)
 		return nil, fmt.Errorf("AnimeTosho 请求失败: %w", err)
 	}
 	defer resp.Body.Close()
@@ -85,7 +179,13 @@ func (at *AnimeToshoSource) FetchRSS(ctx context.Context, rssURL string) ([]core
 		return nil, fmt.Errorf("AnimeTosho 返回状态码 %d", resp.StatusCode)
 	}
 
-	return at.parseRSS(resp.Body)
+	items, err := at.parseRSS(resp.Body)
+	if err != nil {
+		at.recordResult(err)
+		return nil, err
+	}
+	at.recordResult(nil)
+	return items, nil
 }
 
 func (at *AnimeToshoSource) SearchAnime(ctx context.Context, title string) ([]core.TorrentItem, error) {

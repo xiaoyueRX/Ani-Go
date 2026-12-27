@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -20,6 +21,20 @@ const (
 	imageDiskCacheTTL     = 14 * 24 * time.Hour
 	imageDiskCacheMaxFile = 5 << 20 // 单张缓存上限 5MB
 )
+
+var (
+	imageCacheHits        atomic.Uint64
+	imageCacheMisses      atomic.Uint64
+	imageCacheNotModified atomic.Uint64
+	imageCacheErrors      atomic.Uint64
+)
+
+func resetImageCacheStats() {
+	imageCacheHits.Store(0)
+	imageCacheMisses.Store(0)
+	imageCacheNotModified.Store(0)
+	imageCacheErrors.Store(0)
+}
 
 func imageCachePaths(cacheDir, imageURL string) (string, string) {
 	sum := sha256.Sum256([]byte(imageURL))
@@ -40,10 +55,12 @@ func serveCachedImage(w http.ResponseWriter, r *http.Request, cacheDir, imageURL
 	}
 	mimeBytes, err := os.ReadFile(mimePath)
 	if err != nil {
+		imageCacheErrors.Add(1)
 		return false
 	}
 	mimeType := strings.TrimSpace(string(mimeBytes))
 	if mimeType == "" {
+		imageCacheErrors.Add(1)
 		return false
 	}
 	etag := fmt.Sprintf(`"%s-%d"`, filepath.Base(imgPath), info.Size())
@@ -53,14 +70,18 @@ func serveCachedImage(w http.ResponseWriter, r *http.Request, cacheDir, imageURL
 	w.Header().Set("ETag", etag)
 	w.Header().Set("X-Image-Cache", "HIT")
 	if inm := strings.TrimSpace(r.Header.Get("If-None-Match")); inm != "" && etagMatches(inm, etag) {
+		imageCacheHits.Add(1)
+		imageCacheNotModified.Add(1)
 		w.WriteHeader(http.StatusNotModified)
 		return true
 	}
 	f, err := os.Open(imgPath)
 	if err != nil {
+		imageCacheErrors.Add(1)
 		return false
 	}
 	defer f.Close()
+	imageCacheHits.Add(1)
 	w.Header().Set("Content-Type", mimeType)
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, f)
@@ -73,17 +94,22 @@ func saveCachedImage(cacheDir, imageURL, mimeType string, data []byte) {
 	}
 	imgPath, mimePath := imageCachePaths(cacheDir, imageURL)
 	if err := os.MkdirAll(filepath.Dir(imgPath), 0700); err != nil {
+		imageCacheErrors.Add(1)
 		return
 	}
 	tmpImg := imgPath + ".tmp"
 	if err := os.WriteFile(tmpImg, data, 0600); err != nil {
+		imageCacheErrors.Add(1)
 		return
 	}
 	if err := os.Rename(tmpImg, imgPath); err != nil {
 		_ = os.Remove(tmpImg)
+		imageCacheErrors.Add(1)
 		return
 	}
-	_ = os.WriteFile(mimePath, []byte(mimeType), 0600)
+	if err := os.WriteFile(mimePath, []byte(mimeType), 0600); err != nil {
+		imageCacheErrors.Add(1)
+	}
 }
 
 func allowedImageURL(u *url.URL) bool {
@@ -116,16 +142,25 @@ func serveRasterImage(w http.ResponseWriter, resp *http.Response) {
 func serveAndCacheRasterImage(w http.ResponseWriter, resp *http.Response, cacheDir, imageURL string) {
 	const maxSize = 20 << 20
 	if resp.StatusCode != http.StatusOK {
+		if imageURL != "" {
+			imageCacheErrors.Add(1)
+		}
 		http.Error(w, "图片服务器未返回可用图片", http.StatusBadGateway)
 		return
 	}
 	if resp.ContentLength > maxSize {
+		if imageURL != "" {
+			imageCacheErrors.Add(1)
+		}
 		http.Error(w, "图片超过大小限制", http.StatusBadGateway)
 		return
 	}
 	body := bufio.NewReader(resp.Body)
 	header, err := body.Peek(512)
 	if err != nil && !errors.Is(err, io.EOF) {
+		if imageURL != "" {
+			imageCacheErrors.Add(1)
+		}
 		http.Error(w, "无法读取图片", http.StatusBadGateway)
 		return
 	}
@@ -133,6 +168,9 @@ func serveAndCacheRasterImage(w http.ResponseWriter, resp *http.Response, cacheD
 	switch mime {
 	case "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/x-icon":
 	default:
+		if imageURL != "" {
+			imageCacheErrors.Add(1)
+		}
 		http.Error(w, "不支持的图片格式", http.StatusUnsupportedMediaType)
 		return
 	}
@@ -144,6 +182,7 @@ func serveAndCacheRasterImage(w http.ResponseWriter, resp *http.Response, cacheD
 	if cacheDir != "" && imageURL != "" && (resp.ContentLength <= 0 || resp.ContentLength <= imageDiskCacheMaxFile) {
 		raw, readErr := io.ReadAll(io.LimitReader(body, imageDiskCacheMaxFile+1))
 		if readErr == nil && len(raw) > 0 {
+			imageCacheMisses.Add(1)
 			if len(raw) <= imageDiskCacheMaxFile {
 				saveCachedImage(cacheDir, imageURL, mime, raw)
 				sum := sha256.Sum256(raw)
@@ -156,6 +195,9 @@ func serveAndCacheRasterImage(w http.ResponseWriter, resp *http.Response, cacheD
 			}
 			return
 		}
+		imageCacheErrors.Add(1)
+	} else if imageURL != "" {
+		imageCacheMisses.Add(1)
 	}
 	io.Copy(w, io.LimitReader(body, maxSize))
 }

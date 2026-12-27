@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
@@ -26,6 +27,8 @@ const (
 	scheduleSnapshotFileName  = "schedule_snapshots.json"
 )
 
+var scheduleNotModifiedCount atomic.Uint64
+
 type scheduleSnapshot struct {
 	Days           []source.WeekDayItem `json:"days"`
 	FallbackYear   int                  `json:"fallback_year,omitempty"`
@@ -34,10 +37,15 @@ type scheduleSnapshot struct {
 }
 
 type scheduleSnapshotStore struct {
-	mu       sync.RWMutex
-	entries  map[string]scheduleSnapshot
-	inflight map[string]struct{}
-	diskPath string
+	mu          sync.RWMutex
+	entries     map[string]scheduleSnapshot
+	inflight    map[string]struct{}
+	diskPath    string
+	hits        atomic.Uint64
+	misses      atomic.Uint64
+	staleHits   atomic.Uint64
+	notModified atomic.Uint64
+	errors      atomic.Uint64
 }
 
 func newScheduleSnapshotStore(cacheDir string) *scheduleSnapshotStore {
@@ -333,9 +341,12 @@ func (s *Server) getOrFetchSchedule(ctx context.Context, src string, year, seaso
 	if !forceRefresh {
 		if snap, ok := store.get(key); ok {
 			if time.Since(snap.UpdatedAt) < scheduleSnapshotTTL {
+				store.hits.Add(1)
 				return snap, "HIT", nil
 			}
 			// 过期快照：立即返回并后台单飞刷新
+			store.hits.Add(1)
+			store.staleHits.Add(1)
 			if store.beginRefresh(key) {
 				go func() {
 					defer store.endRefresh(key)
@@ -343,6 +354,8 @@ func (s *Server) getOrFetchSchedule(ctx context.Context, src string, year, seaso
 					defer cancel()
 					if fresh, err := s.fetchScheduleLive(bgCtx, src, year, season); err == nil && len(fresh.Days) > 0 {
 						store.set(key, fresh)
+					} else if err != nil {
+						store.errors.Add(1)
 					}
 				}()
 			}
@@ -352,12 +365,17 @@ func (s *Server) getOrFetchSchedule(ctx context.Context, src string, year, seaso
 
 	snap, err := s.fetchScheduleLive(ctx, src, year, season)
 	if err != nil {
+		store.errors.Add(1)
 		// 显式刷新失败时若仍有旧缓存则优雅降级
 		if old, ok := store.get(key); ok {
+			store.hits.Add(1)
+			store.staleHits.Add(1)
 			return old, "STALE", nil
 		}
+		store.misses.Add(1)
 		return scheduleSnapshot{}, "MISS", err
 	}
+	store.misses.Add(1)
 	if len(snap.Days) > 0 {
 		store.set(key, snap)
 	}
@@ -437,6 +455,10 @@ func writeJSONWithETag(w http.ResponseWriter, r *http.Request, data interface{})
 	w.Header().Set("ETag", etag)
 	w.Header().Set("Cache-Control", "no-cache")
 	if inm := strings.TrimSpace(r.Header.Get("If-None-Match")); inm != "" && etagMatches(inm, etag) {
+		if strings.HasPrefix(r.URL.Path, "/api/schedule") {
+			scheduleNotModifiedCount.Add(1)
+			w.Header().Set("X-Cache-Not-Modified", "1")
+		}
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}

@@ -339,6 +339,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/settings/custom-regex/reload", s.handleReloadCustomRegex)
 	mux.HandleFunc("POST /api/settings/custom-regex/test", s.handleTestCustomRegex)
 	mux.HandleFunc("GET /api/logs", s.handleGetLogs)
+	mux.HandleFunc("GET /api/system/cache-stats", s.handleGetCacheStats)
 
 	// 自动洗版规则、试算与审计队列
 	mux.HandleFunc("GET /api/wash/config", s.handleGetWashConfig)

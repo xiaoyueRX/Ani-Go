@@ -11,6 +11,7 @@ import NotificationCenterPanel from '../components/NotificationCenterPanel.vue'
 import AutoWashPanel from '../components/AutoWashPanel.vue'
 import MediaSyncCleanupPanel from '../components/MediaSyncCleanupPanel.vue'
 import RemoteRelayPanel from '../components/RemoteRelayPanel.vue'
+import CacheStatsCard from '../components/v2/CacheStatsCard.vue'
 import {
   Check, Antenna, Download,
   Folder, Bell, BellRing, Cpu,
@@ -2553,6 +2554,8 @@ onUnmounted(() => {
         </div>
 
         <!-- 实时运行日志控制台 -->
+        <CacheStatsCard v-if="activeTab === 'logs'" />
+
         <div v-if="activeTab === 'logs'" class="v2-panel p-5 sm:p-6 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
