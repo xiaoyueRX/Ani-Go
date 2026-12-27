@@ -10,11 +10,12 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/config"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"github.com/xiaoyueRX/Ani-Go/internal/plugin"
+	"github.com/xiaoyueRX/Ani-Go/internal/wash"
 	"gorm.io/gorm"
 )
 
 func validatePollingIntervals(settings map[string]string) error {
-	for _, key := range []string{"RSS_INTERVAL", "ORGANIZER_INTERVAL", "SUPPLEMENT_INTERVAL", "BGMTV_SYNC_INTERVAL", "SEED_CLEANUP_INTERVAL"} {
+	for _, key := range []string{"RSS_INTERVAL", "ORGANIZER_INTERVAL", "SUPPLEMENT_INTERVAL", "BGMTV_SYNC_INTERVAL", "SEED_CLEANUP_INTERVAL", "WASH_CLEANUP_INTERVAL"} {
 		raw, ok := settings[key]
 		if !ok {
 			continue
@@ -105,7 +106,7 @@ func applySettings(tx *gorm.DB, updates map[string]string) (config.DownloadersCo
 			continue
 		}
 		switch strings.ToUpper(key) {
-		case "JWT_SECRET", "TOKEN_SECRET", "MCP_TOKEN", "MCP_TOKEN_CONFIGURED", plugin.Cloud115TokenKey:
+		case "JWT_SECRET", "TOKEN_SECRET", "MCP_TOKEN", "MCP_TOKEN_CONFIGURED", plugin.Cloud115TokenKey, wash.SettingKeyWashConfig:
 			continue
 		}
 		if value == "" && sensitiveSetting(key) && values[key] != "" {

@@ -71,6 +71,7 @@ func Init(dbPath string) error {
 			&User{},
 			&NotificationLog{},
 			&ParserCache{},
+			&WashAuditLog{},
 		); err != nil {
 			return err
 		}
@@ -88,6 +89,10 @@ func Init(dbPath string) error {
 			return err
 		}
 		if err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_episode_client_hash_nocase ON episodes(torrent_hash COLLATE NOCASE)`).Error; err != nil {
+			return err
+		}
+		if err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_wash_audit_pending ON wash_audit_logs(status, cleanup_after)
+			WHERE deleted_at IS NULL AND status = 'pending_cleanup' AND cleanup_cancelled = 0`).Error; err != nil {
 			return err
 		}
 		if err := migrateEpisodeLabels(tx, legacyEpisodeStatus); err != nil {

@@ -310,6 +310,17 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/settings/custom-regex/test", s.handleTestCustomRegex)
 	mux.HandleFunc("GET /api/logs", s.handleGetLogs)
 
+	// 自动洗版规则、试算与审计队列
+	mux.HandleFunc("GET /api/wash/config", s.handleGetWashConfig)
+	mux.HandleFunc("PUT /api/wash/config", s.handleUpdateWashConfig)
+	mux.HandleFunc("POST /api/wash/score", s.handleScoreWashCandidate)
+	mux.HandleFunc("GET /api/wash/audits", s.handleListWashAudits)
+	mux.HandleFunc("POST /api/wash/audits/{id}/cleanup", s.handleCleanupWashAudit)
+	mux.HandleFunc("POST /api/wash/audits/{id}/cancel", s.handleCancelWashAudit)
+	mux.HandleFunc("GET /api/subscriptions/{id}/wash", s.handleGetSubscriptionWash)
+	mux.HandleFunc("PUT /api/subscriptions/{id}/wash", s.handleUpdateSubscriptionWash)
+	mux.HandleFunc("DELETE /api/subscriptions/{id}/wash", s.handleResetSubscriptionWash)
+
 	// 备份管理
 	mux.HandleFunc("GET /api/backup/list", s.handleListBackups)
 	mux.HandleFunc("POST /api/backup/create", s.handleCreateBackup)

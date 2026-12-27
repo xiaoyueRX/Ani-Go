@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Check, StepForward } from 'lucide-vue-next'
+import { Check, SlidersHorizontal, StepForward } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import SubscriptionRuleEditor from './v2/SubscriptionRuleEditor.vue'
@@ -30,6 +30,79 @@ const excludedKeywords = ref(props.sub.excluded_keywords || '[]')
 const skipBulkUpdate = ref(props.sub.skip_bulk_update || false)
 const allowedSubgroups = ref(props.sub.allowed_subgroups || '[]')
 const stallTimeoutHours = ref(props.sub.stall_timeout_hours || 0)
+
+function parseInitialWashOverride(raw: unknown): Record<string, any> {
+  if (typeof raw !== 'string' || !raw.trim()) return {}
+  try {
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+const initialWashRaw = typeof props.sub.wash_policy_json === 'string' ? props.sub.wash_policy_json.trim() : ''
+const initialWashObj = parseInitialWashOverride(initialWashRaw)
+const washEnabledMode = ref<'inherit' | 'enabled' | 'disabled'>(
+  initialWashObj.enabled === true ? 'enabled' : initialWashObj.enabled === false ? 'disabled' : 'inherit'
+)
+const washDryRunMode = ref<'inherit' | 'on' | 'off'>(
+  initialWashObj.dry_run === true ? 'on' : initialWashObj.dry_run === false ? 'off' : 'inherit'
+)
+const washMinScoreDelta = ref<string>(
+  typeof initialWashObj.min_score_delta === 'number' ? String(initialWashObj.min_score_delta) : ''
+)
+const washCleanupPolicy = ref<'inherit' | 'delayed' | 'immediate'>(
+  initialWashObj.cleanup_policy === 'delayed' || initialWashObj.cleanup_policy === 'immediate'
+    ? initialWashObj.cleanup_policy
+    : 'inherit'
+)
+const washCleanupDelayHours = ref<string>(
+  typeof initialWashObj.cleanup_delay_hours === 'number' ? String(initialWashObj.cleanup_delay_hours) : ''
+)
+const washSubgroupOrder = ref<string>(
+  Array.isArray(initialWashObj.subgroup_weights)
+    ? initialWashObj.subgroup_weights.map((item: any) => String(item?.name || '').trim()).filter(Boolean).join(', ')
+    : ''
+)
+
+function buildWashPolicyJSON(): string {
+  const ov: Record<string, any> = {}
+  if (washEnabledMode.value === 'enabled') ov.enabled = true
+  else if (washEnabledMode.value === 'disabled') ov.enabled = false
+
+  if (washDryRunMode.value === 'on') ov.dry_run = true
+  else if (washDryRunMode.value === 'off') ov.dry_run = false
+
+  const deltaStr = String(washMinScoreDelta.value ?? '').trim()
+  if (deltaStr !== '' && !Number.isNaN(Number(deltaStr))) {
+    ov.min_score_delta = Math.max(0, Math.round(Number(deltaStr)))
+  }
+
+  if (washCleanupPolicy.value !== 'inherit') {
+    ov.cleanup_policy = washCleanupPolicy.value
+  }
+
+  const delayStr = String(washCleanupDelayHours.value ?? '').trim()
+  if (delayStr !== '' && !Number.isNaN(Number(delayStr))) {
+    ov.cleanup_delay_hours = Math.max(1, Math.round(Number(delayStr)))
+  }
+
+  const groups = washSubgroupOrder.value
+    .split(/[,，]/)
+    .map(s => s.trim())
+    .filter(Boolean)
+  if (groups.length > 0) {
+    ov.subgroup_weights = groups.map((name, idx) => ({
+      name,
+      score: Math.max(50, 300 - idx * 40),
+    }))
+  }
+
+  if (Object.keys(ov).length === 0) return ''
+  return JSON.stringify(ov)
+}
+const initialWashSerialized = buildWashPolicyJSON()
 const subgroupSuggestions = ref<string[]>([])
 
 onMounted(async () => {
@@ -61,6 +134,10 @@ function handleSubmit() {
   if (allowedSubgroups.value !== (props.sub.allowed_subgroups || '[]')) u.allowed_subgroups = allowedSubgroups.value || '[]'
   const stallVal = stallTimeoutHours.value === '' || stallTimeoutHours.value === null ? 0 : Number(stallTimeoutHours.value)
   if (stallVal !== (props.sub.stall_timeout_hours || 0)) u.stall_timeout_hours = stallVal
+  const nextWashJSON = buildWashPolicyJSON()
+  if (nextWashJSON !== initialWashSerialized) {
+    u.wash_policy_json = nextWashJSON
+  }
 
   if (Object.keys(u).length === 0) {
     emit('cancel')
@@ -157,6 +234,59 @@ function handleSubmit() {
         v-model:allowed-subgroups="allowedSubgroups"
         :subgroup-suggestions="subgroupSuggestions"
       />
+    </div>
+
+    <div class="v2-panel-muted p-4 space-y-3">
+      <div class="flex items-center gap-2">
+        <SlidersHorizontal :size="15" class="text-[var(--v2-accent)]" />
+        <p class="text-xs font-bold text-[var(--v2-ink)]">{{ t('edit.label.washOverrideTitle') }}</p>
+      </div>
+      <p class="text-[11px] text-[var(--v2-ink-muted)]">{{ t('edit.label.washOverrideDesc') }}</p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="space-y-1">
+          <label class="block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.washEnabled') }}</label>
+          <select v-model="washEnabledMode" class="v2-input text-xs cursor-pointer">
+            <option value="inherit">{{ t('edit.label.washInherit') }}</option>
+            <option value="enabled">{{ t('edit.label.washForceOn') }}</option>
+            <option value="disabled">{{ t('edit.label.washForceOff') }}</option>
+          </select>
+        </div>
+
+        <div class="space-y-1">
+          <label class="block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.washDryRun') }}</label>
+          <select v-model="washDryRunMode" class="v2-input text-xs cursor-pointer">
+            <option value="inherit">{{ t('edit.label.washInherit') }}</option>
+            <option value="on">{{ t('edit.label.washForceOn') }}</option>
+            <option value="off">{{ t('edit.label.washForceOff') }}</option>
+          </select>
+        </div>
+
+        <div class="space-y-1">
+          <label class="block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.washCleanupPolicy') }}</label>
+          <select v-model="washCleanupPolicy" class="v2-input text-xs cursor-pointer">
+            <option value="inherit">{{ t('edit.label.washInherit') }}</option>
+            <option value="delayed">{{ t('settings.washTab.policyDelayed') }}</option>
+            <option value="immediate">{{ t('settings.washTab.policyImmediate') }}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="space-y-1">
+          <label class="block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.washMinDelta') }}</label>
+          <input v-model="washMinScoreDelta" type="number" min="0" class="v2-input font-mono text-xs" :placeholder="t('edit.label.washInheritPlaceholder')" />
+        </div>
+        <div class="space-y-1">
+          <label class="block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.washDelayHours') }}</label>
+          <input v-model="washCleanupDelayHours" type="number" min="1" class="v2-input font-mono text-xs" :placeholder="t('edit.label.washInheritPlaceholder')" />
+        </div>
+      </div>
+
+      <div class="space-y-1">
+        <label class="block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.washSubgroupOrder') }}</label>
+        <input v-model="washSubgroupOrder" type="text" class="v2-input text-xs" :placeholder="t('edit.label.washSubgroupOrderPlaceholder')" />
+      </div>
     </div>
 
     <div class="v2-panel-muted p-3.5 flex items-center justify-between gap-4">

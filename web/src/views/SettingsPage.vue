@@ -7,6 +7,7 @@ import { downloaderForms, downloaderProbe, type DownloaderType } from '../utils/
 import PluginPanel from '../components/PluginPanel.vue'
 import UserAvatar from '../components/v2/UserAvatar.vue'
 import ThemeAppearancePanel from '../components/v2/ThemeAppearancePanel.vue'
+import AutoWashPanel from '../components/AutoWashPanel.vue'
 import {
   Check, Antenna, Download,
   Folder, Bell, Cpu,
@@ -17,7 +18,7 @@ import {
   Search, Zap, ExternalLink,
   Play, AlertCircle, Globe, X,
   Plus, RotateCcw, Activity, Filter, Clock, Calendar,
-  Link2, FolderCheck, Film, CloudDownload, Puzzle
+  Link2, FolderCheck, Film, CloudDownload, Puzzle, SlidersHorizontal
 } from 'lucide-vue-next'
 import { currentVersion, useVersion } from '../composables/useVersion'
 
@@ -209,6 +210,7 @@ const tabGroups = computed(() => {
         { key: 'plugins', label: t('settings.tabs.plugins'), icon: Sparkles },
         { key: 'ai', label: t('settings.tabs.ai'), icon: Cpu },
         { key: 'customRegex', label: t('settings.sections.customRegex'), icon: FileText },
+        { key: 'wash', label: t('settings.tabs.wash'), icon: SlidersHorizontal },
         { key: 'notify', label: t('settings.tabs.notify'), icon: Bell, pluginRequired: 'extended-notifiers' },
       ]
     },
@@ -1996,6 +1998,9 @@ onUnmounted(() => {
             <p class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.mcp.clientConfigHint') }}</p>
           </div>
         </div>
+
+        <!-- 自动洗版热切换配置 -->
+        <AutoWashPanel v-if="activeTab === 'wash'" />
 
         <!-- 自定义标题正则与 RSS 探针 -->
         <div v-if="activeTab === 'customRegex'" class="space-y-5">
