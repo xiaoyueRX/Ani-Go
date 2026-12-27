@@ -11,6 +11,8 @@ import {
 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import QBHealthPanel from '../components/QBHealthPanel.vue'
+import DownloadDeleteDialog from '../components/downloads/DownloadDeleteDialog.vue'
+import DownloadAddDialog from '../components/downloads/DownloadAddDialog.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -222,20 +224,9 @@ const addTitle = ref('')
 const addSavePath = ref('')
 const adding = ref(false)
 const addError = ref('')
-const addDialog = ref<HTMLDialogElement | null>(null)
-const deleteDialog = ref<HTMLDialogElement | null>(null)
 
 watch(showAddModal, open => {
-  if (open) {
-    addError.value = ''
-    addDialog.value?.showModal()
-  } else {
-    addDialog.value?.close()
-  }
-})
-watch(showDeleteModal, open => {
-  if (open) deleteDialog.value?.showModal()
-  else deleteDialog.value?.close()
+  if (open) addError.value = ''
 })
 
 async function submitNewDownload() {
@@ -637,66 +628,29 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 删除任务弹窗 -->
-    <dialog ref="deleteDialog" class="modal" aria-labelledby="download-delete-title" @cancel="deleting && $event.preventDefault()" @close="showDeleteModal = false">
-      <div class="modal-box max-w-md max-h-[90vh] overflow-y-auto">
-        <div class="flex items-center justify-between mb-3">
-          <h3 id="download-delete-title" class="text-base font-bold">{{ $t('downloads.action.deleteTitle') }}</h3>
-          <button type="button" class="p-1 rounded hover:bg-[var(--v2-surface-2)]" :disabled="deleting" @click="showDeleteModal = false"><X :size="14" /></button>
-        </div>
-        <p class="text-xs text-[var(--v2-ink-muted)] mb-4 leading-relaxed">{{ $t('downloads.action.deleteDesc', { name: taskToDelete?.name || '' }) }}</p>
-        <label class="flex items-center gap-2.5 p-3 v2-panel-muted cursor-pointer mb-4">
-          <input type="checkbox" :disabled="deleting" v-model="deleteLocalFiles" class="checkbox checkbox-error checkbox-sm" />
-          <span class="text-xs font-semibold">{{ $t('downloads.action.deleteFiles') }}</span>
-        </label>
-        <p v-if="deleteError" role="alert" class="text-xs text-red-400 mb-3">{{ deleteError }}</p>
-        <div class="flex items-center justify-end gap-2">
-          <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="showDeleteModal = false" :disabled="deleting">{{ $t('downloads.action.cancel') }}</button>
-          <button type="button" class="v2-btn v2-btn-sm bg-red-500 border-red-500 text-white" @click="confirmDelete" :disabled="deleting">
-            <span v-if="deleting" class="loading loading-spinner loading-xs"></span>
-            <span v-else>{{ $t('downloads.action.confirmDelete') }}</span>
-          </button>
-        </div>
-      </div>
-      <div class="modal-backdrop" @click="!deleting && (showDeleteModal = false)"></div>
-    </dialog>
+    <DownloadDeleteDialog
+      :open="showDeleteModal"
+      :task-name="taskToDelete?.name || ''"
+      :delete-files="deleteLocalFiles"
+      :deleting="deleting"
+      :error="deleteError"
+      @close="showDeleteModal = false"
+      @update:delete-files="val => { deleteLocalFiles = val }"
+      @confirm="confirmDelete"
+    />
 
-    <!-- 新建下载弹窗 -->
-    <dialog ref="addDialog" class="modal" aria-labelledby="download-add-title" @cancel="adding && $event.preventDefault()" @close="showAddModal = false">
-      <div class="modal-box max-w-lg max-h-[90vh] overflow-y-auto">
-        <form class="space-y-4" @submit.prevent="submitNewDownload">
-          <div class="flex items-center justify-between">
-            <div>
-              <h3 id="download-add-title" class="text-base font-bold">{{ $t('downloads.action.newDownload') }}</h3>
-              <p class="text-xs text-[var(--v2-ink-muted)]">{{ $t('downloads.action.addDescription') }}</p>
-            </div>
-            <button type="button" class="p-1 rounded hover:bg-[var(--v2-surface-2)]" :disabled="adding" @click="showAddModal = false"><X :size="14" /></button>
-          </div>
-          <div class="space-y-3">
-            <div>
-              <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1" for="download-url">{{ $t('downloads.action.link') }}</label>
-              <input id="download-url" type="text" autocomplete="off" :spellcheck="false" :disabled="adding" v-model="addUrl" class="v2-input font-mono text-xs" placeholder="magnet:?xt=… / https://…/file.torrent" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1" for="download-title">{{ $t('downloads.action.taskTitle') }}</label>
-              <input id="download-title" type="text" :disabled="adding" v-model="addTitle" class="v2-input text-xs" placeholder="Example 01 [1080p]" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1" for="download-directory">{{ $t('downloads.action.directory') }}</label>
-              <input id="download-directory" type="text" :disabled="adding" v-model="addSavePath" class="v2-input text-xs" :placeholder="$t('downloads.action.defaultDirectory')" />
-            </div>
-          </div>
-          <p v-if="addError" role="alert" class="text-xs text-red-400">{{ addError }}</p>
-          <div class="flex items-center justify-end gap-2 pt-1">
-            <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="showAddModal = false" :disabled="adding">{{ $t('downloads.action.cancel') }}</button>
-            <button class="v2-btn v2-btn-primary v2-btn-sm" type="submit" :disabled="adding || !addUrl.trim()">
-              <span v-if="adding" class="loading loading-spinner loading-xs"></span>
-              <span v-else>{{ $t('downloads.action.start') }}</span>
-            </button>
-          </div>
-        </form>
-      </div>
-      <div class="modal-backdrop" @click="!adding && (showAddModal = false)"></div>
-    </dialog>
+    <DownloadAddDialog
+      :open="showAddModal"
+      :url="addUrl"
+      :title="addTitle"
+      :save-path="addSavePath"
+      :adding="adding"
+      :error="addError"
+      @close="showAddModal = false"
+      @update:url="val => { addUrl = val }"
+      @update:title="val => { addTitle = val }"
+      @update:save-path="val => { addSavePath = val }"
+      @submit="submitNewDownload"
+    />
   </div>
 </template>

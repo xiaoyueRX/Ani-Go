@@ -51,8 +51,12 @@ test('CommandPalette and Downloads modals support Escape closing', () => {
   assert.match(cp, /emit\('close'\)/)
 
   const dl = readSrc('views/Downloads.vue')
-  assert.match(dl, /<dialog[^>]*ref="deleteDialog"[^>]*@cancel=/)
-  assert.match(dl, /<dialog[^>]*ref="addDialog"[^>]*@cancel=/)
+  assert.match(dl, /<DownloadDeleteDialog\b/)
+  assert.match(dl, /<DownloadAddDialog\b/)
+  const delDlg = readSrc('components/downloads/DownloadDeleteDialog.vue')
+  const addDlg = readSrc('components/downloads/DownloadAddDialog.vue')
+  assert.match(delDlg, /<dialog[^>]*ref="deleteDialog"[^>]*@cancel=/)
+  assert.match(addDlg, /<dialog[^>]*ref="addDialog"[^>]*@cancel=/)
 })
 
 test('Downloads transfer rows wrap cleanly at 375px and enforce >=36px action buttons', () => {

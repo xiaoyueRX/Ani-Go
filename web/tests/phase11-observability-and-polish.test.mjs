@@ -86,7 +86,7 @@ test('Phase 11 NotificationEditorModal 抽离、弹窗无障碍/ESC 清理与三
   const ncp = read('src/components/NotificationCenterPanel.vue')
   const modal = read('src/components/notification/NotificationEditorModal.vue')
   const qb = read('src/components/QBHealthPanel.vue') + '\n' + read('src/components/QBOrphanCleanupModal.vue')
-  const subs = read('src/views/Subscriptions.vue')
+  const subs = read('src/views/Subscriptions.vue') + '\n' + read('src/components/subscription/SubscriptionDeleteDialog.vue')
   const mediaSync = read('src/components/MediaSyncCleanupPanel.vue')
   const autoWash = read('src/components/AutoWashPanel.vue')
 

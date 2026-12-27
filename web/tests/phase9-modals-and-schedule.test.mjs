@@ -78,8 +78,9 @@ test('Phase 9: SubscriptionDetail.vue 仅抽离底部 3 个弹窗且严守 7 处
 
 test('Phase 9: Downloads.vue 双弹窗具备 Escape 关闭与 max-h-[90vh] overflow-y-auto', () => {
   const dl = read('src/views/Downloads.vue')
+  const dialogs = dl + '\n' + read('src/components/downloads/DownloadDeleteDialog.vue') + '\n' + read('src/components/downloads/DownloadAddDialog.vue')
   assert.ok(dl.includes('handleDownloadModalKeydown'), 'Downloads.vue 应绑定 Escape 快捷键处理')
-  const scrollMatches = dl.match(/max-h-\[90vh\] overflow-y-auto/g) || []
+  const scrollMatches = dialogs.match(/max-h-\[90vh\] overflow-y-auto/g) || []
   assert.ok(scrollMatches.length >= 2, `Downloads.vue 两个弹窗应均含 max-h-[90vh] overflow-y-auto，当前 ${scrollMatches.length}`)
 })
 

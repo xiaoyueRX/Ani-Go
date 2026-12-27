@@ -16,6 +16,7 @@ import SubscriptionsListView from '../components/subscription/SubscriptionsListV
 import SubscriptionsTrashView from '../components/subscription/SubscriptionsTrashView.vue'
 import SubscriptionsTaskCenter from '../components/subscription/SubscriptionsTaskCenter.vue'
 import SubscriptionsBatchDeleteModal from '../components/subscription/SubscriptionsBatchDeleteModal.vue'
+import SubscriptionDeleteDialog from '../components/subscription/SubscriptionDeleteDialog.vue'
 import { useSubscriptionsDeleteQueue } from '../composables/useSubscriptionsDeleteQueue'
 
 const { t } = useI18n()
@@ -431,6 +432,7 @@ const addLog = (title: string, message: string) => {
 }
 let eventSource: EventSource | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined
+let taskResetTimer: ReturnType<typeof setTimeout> | undefined
 
 function closeEventStream() {
   clearTimeout(reconnectTimer)
@@ -468,7 +470,8 @@ function setupEventStream() {
         addLog(payload.title, t('subsP10.supplementDoneAdded', { count: payload.new_count }))
       }
       if (payload.new_count > 0 && !document.hidden) void fetchSubscriptions()
-      setTimeout(() => {
+      clearTimeout(taskResetTimer)
+      taskResetTimer = setTimeout(() => {
         if (taskCenter.value.completed >= taskCenter.value.total) {
           taskCenter.value.active = false
           taskCenter.value.total = 0
@@ -526,6 +529,7 @@ onUnmounted(() => {
   listClosed = true
   document.removeEventListener('visibilitychange', onVisibilityChange)
   clearInterval(refreshTimer)
+  clearTimeout(taskResetTimer)
   closeEventStream()
   cleanupDeleteQueue()
 })
@@ -697,21 +701,14 @@ void pendingDeletes
       </div>
     </Transition>
 
-    <dialog v-if="deleteModalOpen" role="dialog" aria-modal="true" class="modal modal-open" @click.self="deleteModalOpen = false">
-      <div class="modal-box max-h-[90vh] overflow-y-auto">
-        <h3 class="text-base font-bold mb-2 min-w-0 truncate">{{ $t('subs.modal.deleteTitle', { title: deletingSub?.title_cn }) }}</h3>
-        <p class="text-xs text-[var(--v2-ink-muted)] mb-4">{{ $t('subs.modal.deleteDesc') }}</p>
-        <label class="flex items-center gap-2.5 p-3 v2-panel-muted cursor-pointer mb-5">
-          <input type="checkbox" v-model="deleteFilesChecked" class="checkbox checkbox-primary checkbox-sm" />
-          <span class="text-xs font-semibold">{{ $t('subs.modal.deleteFiles') }}</span>
-        </label>
-        <div class="flex flex-wrap gap-2 justify-end">
-          <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="deleteModalOpen = false">{{ $t('common.cancel') }}</button>
-          <button type="button" class="v2-btn v2-btn-sm bg-red-500 border-red-500 text-white" @click="confirmSingleDelete">{{ $t('subs.modal.confirmDelete') }}</button>
-        </div>
-      </div>
-      <div class="modal-backdrop" @click="deleteModalOpen = false"></div>
-    </dialog>
+    <SubscriptionDeleteDialog
+      :open="deleteModalOpen"
+      :title="deletingSub?.title_cn"
+      :delete-files="deleteFilesChecked"
+      @close="deleteModalOpen = false"
+      @update:delete-files="val => { deleteFilesChecked = val }"
+      @confirm="confirmSingleDelete"
+    />
 
     <SubscriptionsBatchDeleteModal
       :open="batchDeleteModalOpen"
