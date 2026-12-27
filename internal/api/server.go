@@ -95,6 +95,7 @@ func StartServer(ctx context.Context, host string, port int, version string, all
 		}
 		return ""
 	})
+	mcpServer.SetAllowedOrigins(allowedOrigins)
 	opsDeps := mcp.AnimeOpsDeps{Downloader: dl, MultiSource: multi, TriggerSupplement: triggerSupp}
 	if triggerSupp != nil {
 		opsDeps.TriggerRefresh = func() {
@@ -162,14 +163,14 @@ func StartServer(ctx context.Context, host string, port int, version string, all
 	if staticHandler != nil {
 		finalHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// API 与 MCP 路由优先走 API Handler（MCP 自带独立 Bearer Token 强鉴权）
-			if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/mcp/") {
+			if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
 				apiHandler.ServeHTTP(w, r)
 				return
 			}
 			// 其余全部交给静态文件处理器（含 SPA 回退）
 			staticHandler.ServeHTTP(w, r)
 		})
-		log.Println("✅ 前端静态文件处理器已挂载（非 /api/* 或 /mcp/* 路径 → SPA 回退）")
+		log.Println("✅ 前端静态文件处理器已挂载（非 /api/*、/mcp 或 /mcp/* 路径 → SPA 回退）")
 	} else {
 		finalHandler = apiHandler
 	}
@@ -196,6 +197,9 @@ func StartServer(ctx context.Context, host string, port int, version string, all
 	go func() {
 		<-ctx.Done()
 		log.Println("🛑 HTTP 服务正在关闭...")
+		if s.mcpServer != nil {
+			s.mcpServer.Close()
+		}
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
@@ -398,7 +402,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// 事件流 (SSE)
 	mux.HandleFunc("GET /api/events/stream", s.handleEventStream)
 
-	// MCP 协议服务 (SSE + JSON-RPC)
+	// MCP 协议服务 (Streamable HTTP /mcp + 兼容旧 SSE + JSON-RPC)
+	mux.HandleFunc("/mcp", s.mcpServer.HandleStreamableHTTP)
 	mux.HandleFunc("GET /mcp/sse", s.mcpServer.HandleSSE)
 	mux.HandleFunc("POST /mcp/messages", s.mcpServer.HandleMessages)
 	mux.HandleFunc("POST /api/mcp/token/generate", s.handleGenerateMCPToken)

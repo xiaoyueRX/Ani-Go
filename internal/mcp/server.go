@@ -71,28 +71,32 @@ func (sess *sseSession) isClosed() bool {
 
 // Server MCP 服务端核心管理器
 type Server struct {
-	mu                sync.RWMutex
-	tokenGetter       func() string
-	tools             map[string]toolEntry
-	sessions          map[string]*sseSession
-	sessionTimeout    time.Duration
-	heartbeatInterval time.Duration
-	maxSessions       int
-	maxBodyBytes      int64
-	version           string
+	mu                 sync.RWMutex
+	tokenGetter        func() string
+	tools              map[string]toolEntry
+	sessions           map[string]*sseSession
+	streamableSessions map[string]*streamableSession
+	allowedOrigins     map[string]bool
+	sessionTimeout     time.Duration
+	heartbeatInterval  time.Duration
+	maxSessions        int
+	maxBodyBytes       int64
+	version            string
 }
 
 // NewServer 创建新的 MCP 服务端
 func NewServer(tokenGetter func() string) *Server {
 	return &Server{
-		tokenGetter:       tokenGetter,
-		tools:             make(map[string]toolEntry),
-		sessions:          make(map[string]*sseSession),
-		sessionTimeout:    defaultSessionTimeout,
-		heartbeatInterval: defaultHeartbeatInterval,
-		maxSessions:       defaultMaxSessions,
-		maxBodyBytes:      defaultMaxBodyBytes,
-		version:           defaultServerVersion,
+		tokenGetter:        tokenGetter,
+		tools:              make(map[string]toolEntry),
+		sessions:           make(map[string]*sseSession),
+		streamableSessions: make(map[string]*streamableSession),
+		allowedOrigins:     make(map[string]bool),
+		sessionTimeout:     defaultSessionTimeout,
+		heartbeatInterval:  defaultHeartbeatInterval,
+		maxSessions:        defaultMaxSessions,
+		maxBodyBytes:       defaultMaxBodyBytes,
+		version:            defaultServerVersion,
 	}
 }
 
@@ -106,7 +110,11 @@ func (s *Server) RegisterTool(tool Tool, handler ToolHandler) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tools[tool.Name] = toolEntry{tool: tool, handler: handler}
+	hasStreamable := len(s.streamableSessions) > 0
 	log.Printf("🔌 [MCP] 注册工具: %s", tool.Name)
+	if hasStreamable {
+		go s.BroadcastStreamableNotification("notifications/tools/list_changed", nil)
+	}
 }
 
 // UnregisterTool 注销指定 MCP 工具（供插件停用时动态下架）
@@ -114,7 +122,11 @@ func (s *Server) UnregisterTool(name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.tools, name)
+	hasStreamable := len(s.streamableSessions) > 0
 	log.Printf("🔌 [MCP] 注销工具: %s", name)
+	if hasStreamable {
+		go s.BroadcastStreamableNotification("notifications/tools/list_changed", nil)
+	}
 }
 
 // HasTool 检查指定工具是否已注册
@@ -218,7 +230,8 @@ func constantTimeTokenEqual(candidate, expected string) bool {
 func (s *Server) EvictStaleSessions() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.evictStaleSessionsLocked(time.Now())
+	now := time.Now()
+	return s.evictStaleSessionsLocked(now) + s.evictStaleStreamableSessionsLocked(now)
 }
 
 func (s *Server) evictStaleSessionsLocked(now time.Time) int {
@@ -251,6 +264,7 @@ func (s *Server) Close() {
 		sess.close()
 		delete(s.sessions, id)
 	}
+	s.closeStreamableSessionsLocked()
 }
 
 // HandleSSE 处理 GET /mcp/sse 请求
@@ -473,6 +487,30 @@ func parseJSONRPCRequest(body []byte) (JSONRPCRequest, bool) {
 }
 
 func (s *Server) processJSONRPC(ctx context.Context, session *sseSession, req JSONRPCRequest) {
+	resp, shouldRespond := s.dispatchJSONRPC(ctx, req, LegacySSEProtocolVersion)
+	if !shouldRespond || resp == nil {
+		return
+	}
+
+	method := strings.TrimSpace(req.Method)
+	data, err := json.Marshal(resp)
+	if err != nil {
+		return
+	}
+
+	sendTimer := time.NewTimer(defaultSendTimeout)
+	defer sendTimer.Stop()
+
+	select {
+	case session.msgChan <- string(data):
+	case <-session.done:
+	case <-ctx.Done():
+	case <-sendTimer.C:
+		log.Printf("⚠️ [MCP] 会话 %s SSE 发送队列已满，丢弃响应 (method=%s)", session.id, method)
+	}
+}
+
+func (s *Server) dispatchJSONRPC(ctx context.Context, req JSONRPCRequest, protocolVersion string) (*JSONRPCResponse, bool) {
 	var resp JSONRPCResponse
 	resp.JSONRPC = "2.0"
 	resp.ID = req.ID
@@ -493,15 +531,18 @@ func (s *Server) processJSONRPC(ctx context.Context, session *sseSession, req JS
 
 	case method == "notifications/initialized" || strings.HasPrefix(method, "notifications/"):
 		// JSON-RPC 2.0 规范：通知类消息不返回任何响应
-		return
+		return nil, false
 
 	case method == "initialize":
 		ver := strings.TrimPrefix(strings.TrimSpace(s.version), "v")
 		if ver == "" {
 			ver = defaultServerVersion
 		}
+		if protocolVersion == "" {
+			protocolVersion = LegacySSEProtocolVersion
+		}
 		resp.Result = map[string]interface{}{
-			"protocolVersion": "2024-11-05",
+			"protocolVersion": protocolVersion,
 			"capabilities": map[string]interface{}{
 				"tools": map[string]bool{
 					"listChanged": true,
@@ -574,21 +615,7 @@ func (s *Server) processJSONRPC(ctx context.Context, session *sseSession, req JS
 		}
 	}
 
-	data, err := json.Marshal(resp)
-	if err != nil {
-		return
-	}
-
-	sendTimer := time.NewTimer(defaultSendTimeout)
-	defer sendTimer.Stop()
-
-	select {
-	case session.msgChan <- string(data):
-	case <-session.done:
-	case <-ctx.Done():
-	case <-sendTimer.C:
-		log.Printf("⚠️ [MCP] 会话 %s SSE 发送队列已满，丢弃响应 (method=%s)", session.id, method)
-	}
+	return &resp, true
 }
 
 func generateSessionID() (string, error) {

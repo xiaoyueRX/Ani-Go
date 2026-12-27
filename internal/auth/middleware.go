@@ -40,8 +40,8 @@ func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 					w.Header().Set("Access-Control-Allow-Origin", "*")
 				}
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
-				w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Type")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, Accept, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID")
+				w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Type, Mcp-Session-Id, MCP-Protocol-Version")
 				w.Header().Set("Access-Control-Max-Age", "86400")
 			}
 

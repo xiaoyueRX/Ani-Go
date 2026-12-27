@@ -23,6 +23,7 @@ func shouldBypassGzip(r *http.Request) bool {
 	p := r.URL.Path
 	switch {
 	case p == "/api/events/stream",
+		p == "/mcp",
 		p == "/mcp/sse",
 		p == "/api/proxy/image",
 		p == "/api/user/avatar",
