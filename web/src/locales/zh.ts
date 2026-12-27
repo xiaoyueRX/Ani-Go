@@ -564,6 +564,8 @@ export default {
         showDetails: '展开明细',
         hideDetails: '收起明细',
         loadFailed: '加载同步与清旧种配置失败',
+        retry: '重试',
+        cleanupEmpty: '本次扫描暂无符合条件的候选条目',
         saveFailed: '保存配置失败',
       },
       notify: {
@@ -812,6 +814,8 @@ export default {
         savedSuccess: '自动洗版配置已热更新',
         saveFailed: '保存自动洗版配置失败',
         loadFailed: '读取自动洗版配置失败',
+        retry: '重试',
+        rulesEmpty: '暂无规则，点击右上角「新增规则」添加',
         resetDefaults: '恢复默认规则',
         enableLabel: '启用全局自动洗版',
         enableDesc: '发现更高评分版本且分差达到阈值时，自动下载并在校验入库后升级替换（支持单订阅独立覆盖）',

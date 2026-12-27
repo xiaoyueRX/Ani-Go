@@ -564,6 +564,8 @@ export default {
         showDetails: 'Show Details',
         hideDetails: 'Hide Details',
         loadFailed: 'Failed to load sync & cleanup settings',
+        retry: 'Retry',
+        cleanupEmpty: 'No cleanup candidates matched this scan.',
         saveFailed: 'Failed to save settings',
       },
       notify: {
@@ -812,6 +814,8 @@ export default {
         savedSuccess: 'Auto-wash rules updated live',
         saveFailed: 'Failed to save auto-wash config',
         loadFailed: 'Failed to load auto-wash config',
+        retry: 'Retry',
+        rulesEmpty: 'No rules configured yet. Click "Add Rule" to create one.',
         resetDefaults: 'Reset Defaults',
         enableLabel: 'Enable Global Auto-Wash',
         enableDesc: 'Automatically upgrade episodes when a higher-scoring release exceeds the minimum delta (can be overridden per subscription)',

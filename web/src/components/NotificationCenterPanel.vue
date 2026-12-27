@@ -662,8 +662,18 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div v-if="loadError" class="rounded-xl border border-red-500/30 bg-red-500/10 text-red-400 px-3.5 py-2.5 text-xs">
-        {{ loadError }}
+      <div v-if="loadError" class="rounded-xl border border-red-500/30 bg-red-500/10 text-red-400 px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+        <span class="min-w-0">{{ loadError }}</span>
+        <button
+          type="button"
+          data-testid="notify-center-retry"
+          class="v2-btn v2-btn-sm shrink-0 border-red-500/35 text-red-300 hover:bg-red-500/15"
+          :disabled="loading"
+          @click="loadAll"
+        >
+          <RefreshCw :size="12" :class="{ 'animate-spin': loading }" />
+          <span>{{ t('notifyCenter.drawer.refresh') }}</span>
+        </button>
       </div>
     </div>
 

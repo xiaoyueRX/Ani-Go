@@ -26,23 +26,39 @@ import (
 // ============================================================
 
 const (
-	defaultQBListAttemptTimeout = 20 * time.Second
-	defaultQBListRetryBackoff   = 1 * time.Second
+	defaultQBListAttemptTimeout  = 20 * time.Second
+	defaultQBListRetryBackoff    = 1 * time.Second
+	defaultQBLoginAttemptTimeout = 7 * time.Second
+	defaultQBLoginFailThreshold  = 3
+	defaultQBLoginBaseCooldown   = 30 * time.Second
+	defaultQBLoginMaxCooldown    = 5 * time.Minute
 )
 
+// ErrQBLoginCooldown 表示 qBittorrent 登录阶段因连续超时处于冷却熔断窗口
+var ErrQBLoginCooldown = errors.New("qBittorrent 登录冷却熔断")
+
 type QBittorrent struct {
-	httpClient         *http.Client
-	host               string
-	username           string
-	password           string
-	category           string
-	loginMu            sync.Mutex
-	loggedIn           bool
-	lastLogin          time.Time
-	sessionGen         uint64 // 登录时间可能相同，用代次区分不同会话
-	retryCount         int
-	listAttemptTimeout time.Duration
-	listRetryBackoff   time.Duration
+	httpClient          *http.Client
+	host                string
+	username            string
+	password            string
+	category            string
+	loginMu             sync.Mutex
+	loggedIn            bool
+	lastLogin           time.Time
+	sessionGen          uint64 // 登录时间可能相同，用代次区分不同会话
+	retryCount          int
+	listAttemptTimeout  time.Duration
+	listRetryBackoff    time.Duration
+	loginAttemptTimeout time.Duration
+	loginFailThreshold  int
+	loginBaseCooldown   time.Duration
+	loginMaxCooldown    time.Duration
+	loginNowFunc        func() time.Time
+	loginConsecFails    int
+	loginCooldownUntil  time.Time
+	loginCooldownSkip   uint64
+	loginCooldownLevel  int
 }
 
 // NewQBittorrent 创建 qBittorrent 下载器实例
@@ -145,7 +161,109 @@ func qbErrorStage(err error, fallback string) string {
 	return fallback
 }
 
-// login 登录 qBittorrent Web UI，获取会话 Cookie
+func (q *QBittorrent) loginNow() time.Time {
+	if q.loginNowFunc != nil {
+		return q.loginNowFunc()
+	}
+	return time.Now()
+}
+
+func (q *QBittorrent) loginAttemptTimeoutDuration() time.Duration {
+	if q.loginAttemptTimeout > 0 {
+		return q.loginAttemptTimeout
+	}
+	return defaultQBLoginAttemptTimeout
+}
+
+func (q *QBittorrent) loginFailThresholdCount() int {
+	if q.loginFailThreshold > 0 {
+		return q.loginFailThreshold
+	}
+	return defaultQBLoginFailThreshold
+}
+
+func (q *QBittorrent) loginBaseCooldownDuration() time.Duration {
+	if q.loginBaseCooldown > 0 {
+		return q.loginBaseCooldown
+	}
+	return defaultQBLoginBaseCooldown
+}
+
+func (q *QBittorrent) loginMaxCooldownDuration() time.Duration {
+	if q.loginMaxCooldown > 0 {
+		return q.loginMaxCooldown
+	}
+	return defaultQBLoginMaxCooldown
+}
+
+func isQBLoginTimeoutError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline exceeded")
+}
+
+func (q *QBittorrent) checkLoginCooldownLocked(now time.Time) error {
+	if q.loginCooldownUntil.IsZero() {
+		return nil
+	}
+	if now.Before(q.loginCooldownUntil) {
+		q.loginCooldownSkip++
+		rem := q.loginCooldownUntil.Sub(now)
+		return &qbStageError{
+			stage: "login",
+			err:   fmt.Errorf("qBittorrent 登录处于冷却熔断窗口 (stage=login, 剩余 %s, 已跳过 %d 次): %w", rem.Round(time.Second), q.loginCooldownSkip, ErrQBLoginCooldown),
+		}
+	}
+	if q.loginCooldownSkip > 0 {
+		log.Printf("ℹ️ [qBittorrent] stage=login 冷却熔断窗口结束，期间共跳过 %d 次登录请求", q.loginCooldownSkip)
+	}
+	q.loginCooldownUntil = time.Time{}
+	q.loginCooldownSkip = 0
+	return nil
+}
+
+func (q *QBittorrent) recordLoginFailureLocked(now time.Time, err error) {
+	if !isQBLoginTimeoutError(err) {
+		return
+	}
+	q.loginConsecFails++
+	threshold := q.loginFailThresholdCount()
+	if q.loginConsecFails < threshold {
+		return
+	}
+	base := q.loginBaseCooldownDuration()
+	maxCD := q.loginMaxCooldownDuration()
+	cd := base
+	for i := 0; i < q.loginCooldownLevel && cd < maxCD; i++ {
+		cd *= 2
+	}
+	if cd > maxCD {
+		cd = maxCD
+	}
+	q.loginCooldownUntil = now.Add(cd)
+	if cd < maxCD {
+		q.loginCooldownLevel++
+	}
+	q.loginCooldownSkip = 0
+	log.Printf("⚠️ [qBittorrent] 连续 %d 次登录超时 (stage=login)，已进入冷却熔断 %s: %v", q.loginConsecFails, cd, err)
+}
+
+func (q *QBittorrent) recordLoginSuccessLocked() {
+	if q.loginCooldownSkip > 0 {
+		log.Printf("ℹ️ [qBittorrent] stage=login 恢复正常，此前冷却期间共跳过 %d 次登录请求", q.loginCooldownSkip)
+	}
+	q.loginConsecFails = 0
+	q.loginCooldownUntil = time.Time{}
+	q.loginCooldownSkip = 0
+	q.loginCooldownLevel = 0
+}
+
+// login 登录 qBittorrent Web UI，获取会话 Cookie（独立短超时 + 连续超时指数退避冷却熔断）
 func (q *QBittorrent) login(ctx context.Context) error {
 	q.loginMu.Lock()
 	defer q.loginMu.Unlock()
@@ -155,11 +273,23 @@ func (q *QBittorrent) login(ctx context.Context) error {
 		return nil
 	}
 
+	now := q.loginNow()
+	if err := q.checkLoginCooldownLocked(now); err != nil {
+		return err
+	}
+
+	parentCtx := ctx
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	loginCtx, loginCancel := context.WithTimeout(parentCtx, q.loginAttemptTimeoutDuration())
+	defer loginCancel()
+
 	data := url.Values{}
 	data.Set("username", q.username)
 	data.Set("password", q.password)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+	req, err := http.NewRequestWithContext(loginCtx, http.MethodPost,
 		q.host+"/api/v2/auth/login", strings.NewReader(data.Encode()))
 	if err != nil {
 		return &qbStageError{stage: "login", err: fmt.Errorf("创建登录请求失败 (stage=login): %w", err)}
@@ -170,6 +300,7 @@ func (q *QBittorrent) login(ctx context.Context) error {
 
 	resp, err := q.httpClient.Do(req)
 	if err != nil {
+		q.recordLoginFailureLocked(q.loginNow(), err)
 		return &qbStageError{stage: "login", err: fmt.Errorf("登录请求失败 (stage=login): %w", err)}
 	}
 	defer resp.Body.Close()
@@ -189,6 +320,7 @@ func (q *QBittorrent) login(ctx context.Context) error {
 		return &qbStageError{stage: "login", err: errors.New("qBittorrent 拒绝了登录凭据 (stage=login)")}
 	}
 
+	q.recordLoginSuccessLocked()
 	q.loggedIn = true
 	q.lastLogin = time.Now()
 	q.sessionGen++
@@ -335,6 +467,9 @@ func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 			attemptCancel()
 			lastErr = err
 			lastStage = qbErrorStage(err, "list")
+			if errors.Is(err, ErrQBLoginCooldown) {
+				return nil, fmt.Errorf("查询下载列表失败 (stage=%s): %w", lastStage, lastErr)
+			}
 			if attempt < maxAttempts && parentCtx.Err() == nil && isTransientQBListError(err) {
 				log.Printf("⚠️ [qBittorrent] 拉取列表发生瞬时异常 (stage=%s, attempt=%d/%d)，%s 后重试: %v", lastStage, attempt, maxAttempts, retryBackoff, err)
 				timer := time.NewTimer(retryBackoff)

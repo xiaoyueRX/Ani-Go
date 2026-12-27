@@ -582,8 +582,18 @@ defineExpose({
       </ol>
     </div>
 
-    <div v-if="panelError" class="rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-400">
-      {{ panelError }}
+    <div v-if="panelError" class="rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-400 flex flex-wrap items-center justify-between gap-2">
+      <span class="min-w-0">{{ panelError }}</span>
+      <button
+        type="button"
+        data-testid="media-sync-retry"
+        class="v2-btn v2-btn-sm shrink-0 border-red-500/35 text-red-300 hover:bg-red-500/15"
+        :disabled="loading"
+        @click="loadAll"
+      >
+        <RefreshCw :size="12" :class="{ 'animate-spin': loading }" />
+        <span>{{ $t('settings.syncCleanup.retry') }}</span>
+      </button>
     </div>
 
     <div
@@ -926,7 +936,10 @@ defineExpose({
         </div>
         <p class="text-[var(--v2-ink-muted)]">{{ lastCleanupReport.message }}</p>
 
-        <div v-if="showCandidateList && lastCleanupReport.items?.length" class="space-y-1.5 max-h-56 overflow-y-auto pt-1">
+        <div v-if="!lastCleanupReport.items?.length" class="rounded-lg border border-dashed border-[var(--v2-border)] px-3 py-2.5 text-center text-[11px] text-[var(--v2-ink-muted)]">
+          {{ $t('settings.syncCleanup.cleanupEmpty') }}
+        </div>
+        <div v-else-if="showCandidateList && lastCleanupReport.items?.length" class="space-y-1.5 max-h-56 overflow-y-auto pt-1">
           <div
             v-for="item in lastCleanupReport.items"
             :key="item.hash + item.name"

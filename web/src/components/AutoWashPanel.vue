@@ -532,9 +532,21 @@ onMounted(() => {
         </div>
       </div>
 
-      <div v-if="configError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-xs flex items-center gap-2">
-        <AlertCircle :size="14" />
-        <span>{{ configError }}</span>
+      <div v-if="configError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-xs flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <AlertCircle :size="14" class="shrink-0" />
+          <span>{{ configError }}</span>
+        </div>
+        <button
+          type="button"
+          data-testid="auto-wash-config-retry"
+          class="v2-btn v2-btn-sm shrink-0 border-red-500/35 text-red-300 hover:bg-red-500/15"
+          :disabled="loadingConfig"
+          @click="fetchConfig"
+        >
+          <RefreshCw :size="12" :class="{ 'animate-spin': loadingConfig }" />
+          <span>{{ t('settings.washTab.retry') }}</span>
+        </button>
       </div>
 
       <div
@@ -643,7 +655,10 @@ onMounted(() => {
         </button>
       </div>
 
-      <div class="space-y-2">
+      <div v-if="config.subgroup_weights.length === 0" class="v2-panel-muted p-4 text-center text-xs text-[var(--v2-ink-muted)]">
+        {{ t('settings.washTab.rulesEmpty') }}
+      </div>
+      <div v-else class="space-y-2">
         <div
           v-for="(rule, idx) in config.subgroup_weights"
           :key="`sg-${idx}`"
@@ -712,7 +727,10 @@ onMounted(() => {
           </button>
         </div>
 
-        <div class="space-y-2">
+        <div v-if="activeWeightRules.length === 0" class="v2-panel-muted p-4 text-center text-xs text-[var(--v2-ink-muted)]">
+          {{ t('settings.washTab.rulesEmpty') }}
+        </div>
+        <div v-else class="space-y-2">
           <div
             v-for="(rule, idx) in activeWeightRules"
             :key="`${activeWeightTab}-${idx}`"
@@ -858,9 +876,21 @@ onMounted(() => {
         </button>
       </div>
 
-      <div v-if="auditsError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-xs flex items-center gap-2">
-        <AlertCircle :size="14" />
-        <span>{{ auditsError }}</span>
+      <div v-if="auditsError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-xs flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <AlertCircle :size="14" class="shrink-0" />
+          <span>{{ auditsError }}</span>
+        </div>
+        <button
+          type="button"
+          data-testid="auto-wash-audits-retry"
+          class="v2-btn v2-btn-sm shrink-0 border-red-500/35 text-red-300 hover:bg-red-500/15"
+          :disabled="auditsLoading"
+          @click="fetchAudits(auditStatusFilter)"
+        >
+          <RefreshCw :size="12" :class="{ 'animate-spin': auditsLoading }" />
+          <span>{{ t('settings.washTab.retry') }}</span>
+        </button>
       </div>
 
       <div v-if="audits.length === 0 && !auditsLoading" class="v2-panel-muted p-6 text-center text-xs text-[var(--v2-ink-muted)]">
