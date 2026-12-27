@@ -1,0 +1,66 @@
+<script setup lang="ts">
+import { RefreshCw, Copy, Search } from 'lucide-vue-next'
+defineProps<{ ctx: any }>()
+</script>
+
+<template>
+
+        <div v-if="ctx.activeTab === 'logs'" class="v2-panel p-5 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-bold flex items-center gap-2 text-[var(--v2-ink)]">
+                <span>{{ $t('settings.logs.consoleTitle') }}</span>
+                <span class="v2-pill font-mono text-[10px]">{{ ctx.filteredLogs.length }} / {{ ctx.logs.length }}</span>
+              </h3>
+              <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.logs.consoleDesc') }}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="relative">
+                <Search :size="12" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)]" />
+                <input v-model="ctx.logFilter" type="text" :placeholder="$t('settings.logs.searchPlaceholder')" class="v2-input pl-7 h-8 w-44 text-xs font-mono" />
+              </div>
+              <label class="flex items-center gap-1.5 text-xs cursor-pointer border border-[var(--v2-border)] px-2.5 h-8 rounded-lg">
+                <input type="checkbox" v-model="ctx.autoRefreshLogs" class="checkbox" />
+                <span>{{ $t('settings.logs.autoRefresh') }}</span>
+              </label>
+              <button type="button" class="v2-btn v2-btn-sm" @click="ctx.copyAllLogs"><Copy :size="12" /><span>复制</span></button>
+              <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" @click="ctx.fetchLogs" :disabled="ctx.logLoading">
+                <RefreshCw :size="12" :class="{ 'animate-spin': ctx.logLoading }" />
+                <span>{{ $t('common.refresh') }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button
+              v-for="lvl in ctx.logLevels"
+              :key="lvl.key"
+              type="button"
+              @click="ctx.currentLogLevel = lvl.key"
+              class="h-7 px-2.5 rounded-md text-xs font-semibold cursor-pointer transition-colors"
+              :class="ctx.currentLogLevel === lvl.key ? 'bg-[var(--v2-accent)] text-white' : 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)]'"
+            >
+              {{ lvl.label }}
+            </button>
+          </div>
+
+          <div ref="logContainerRef" class="bg-[#09090b] text-zinc-300 rounded-xl p-4 font-mono text-[11px] leading-relaxed max-h-[540px] overflow-y-auto space-y-1 border border-[var(--v2-border)]">
+            <div
+              v-for="(line, i) in ctx.filteredLogs"
+              :key="i"
+              class="py-0.5 px-1.5 rounded break-all"
+              :class="{
+                'text-red-400 bg-red-500/10': line.includes('❌') || line.includes('ERROR') || line.includes('error') || line.includes('failed'),
+                'text-amber-300 bg-amber-500/10': line.includes('⚠️') || line.includes('WARN') || line.includes('warn'),
+                'text-emerald-400': line.includes('✅') || line.includes('SUCCESS'),
+              }"
+            >
+              {{ line }}
+            </div>
+            <div v-if="ctx.filteredLogs.length === 0" class="text-center py-14 text-[var(--v2-ink-subtle)]">
+              {{ ctx.logLoading ? '正在加载日志...' : '暂无运行日志' }}
+            </div>
+          </div>
+        </div>
+
+</template>

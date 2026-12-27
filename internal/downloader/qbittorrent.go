@@ -267,29 +267,63 @@ func (q *QBittorrent) addWithRetry(ctx context.Context, item core.TorrentItem, s
 	return q.addWithRetry(ctx, item, savePath, attempt+1)
 }
 
-// List 获取所有下载任务列表
+func isTransientQBListError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "eof") ||
+		strings.Contains(msg, "timeout") ||
+		strings.Contains(msg, "deadline exceeded") ||
+		strings.Contains(msg, "broken pipe")
+}
+
+// List 获取所有下载任务列表（遇到瞬时网络抖动时进行单次轻量重试与错误聚合降噪）
 func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
-	resp, err := q.getWithSession(ctx, "/api/v2/torrents/info")
-	if err != nil {
-		return nil, fmt.Errorf("查询下载列表失败: %w", err)
-	}
-	defer resp.Body.Close()
+	const maxAttempts = 2
+	var lastErr error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		resp, err := q.getWithSession(ctx, "/api/v2/torrents/info")
+		if err != nil {
+			lastErr = err
+			if attempt < maxAttempts && (ctx == nil || ctx.Err() == nil) && isTransientQBListError(err) {
+				timer := time.NewTimer(250 * time.Millisecond)
+				if ctx != nil {
+					select {
+					case <-ctx.Done():
+						timer.Stop()
+						return nil, fmt.Errorf("查询下载列表失败: %w", ctx.Err())
+					case <-timer.C:
+					}
+				} else {
+					<-timer.C
+				}
+				continue
+			}
+			if attempt > 1 {
+				return nil, fmt.Errorf("查询下载列表失败（已重试 %d 次）: %w", attempt-1, lastErr)
+			}
+			return nil, fmt.Errorf("查询下载列表失败: %w", lastErr)
+		}
+		defer resp.Body.Close()
 
-	// 204 = 空列表，返回空数组
-	if resp.StatusCode == http.StatusNoContent {
-		return []core.DownloadTask{}, nil
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("查询下载列表返回状态码: %d", resp.StatusCode)
-	}
+		// 204 = 空列表，返回空数组
+		if resp.StatusCode == http.StatusNoContent {
+			return []core.DownloadTask{}, nil
+		}
+		if resp.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("查询下载列表返回状态码: %d", resp.StatusCode)
+		}
 
-	// qBittorrent API 返回 JSON，这里用简单 JSON 解析
-	tasks, err := parseQBittorrentList(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("解析下载列表失败: %w", err)
+		// qBittorrent API 返回 JSON，这里用简单 JSON 解析
+		tasks, err := parseQBittorrentList(resp.Body)
+		if err != nil {
+			return nil, fmt.Errorf("解析下载列表失败: %w", err)
+		}
+		return tasks, nil
 	}
-
-	return tasks, nil
+	return nil, fmt.Errorf("查询下载列表失败: %w", lastErr)
 }
 
 // GetStatus 获取指定种子状态

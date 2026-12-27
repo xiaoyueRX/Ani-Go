@@ -133,15 +133,14 @@ func (c *pluginConfiguration) read(tx *gorm.DB) error {
 }
 
 func readPluginSetting(tx *gorm.DB, key string, out any) error {
-	var setting database.Setting
-	err := tx.Where("key = ?", key).First(&setting).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil
-	}
+	val, found, err := database.GetSettingOptional(tx, key)
 	if err != nil {
 		return fmt.Errorf("读取插件配置 %s 失败: %w", key, err)
 	}
-	if err := json.Unmarshal([]byte(setting.Value), out); err != nil {
+	if !found {
+		return nil
+	}
+	if err := json.Unmarshal([]byte(val), out); err != nil {
 		return fmt.Errorf("插件配置 %s 的格式无效", key)
 	}
 	return nil

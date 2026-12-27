@@ -26,6 +26,13 @@ var (
 	ErrBGMUnauthorized = errors.New("BGM UserToken 无效 (401)")
 	// ErrBGMTokenUnconfigured 表示尚未配置 Bangumi Access Token
 	ErrBGMTokenUnconfigured = errors.New("未配置 BGM UserToken")
+	// ErrBGMMirrorCooldown 表示 BGM 所有镜像处于短暂熔断冷却窗口内
+	ErrBGMMirrorCooldown = errors.New("BGM 镜像处于冷却熔断窗口")
+)
+
+const (
+	defaultBGMMirrorCooldown      = 90 * time.Second
+	defaultBGMMirrorFailThreshold = 2
 )
 
 // BGMUserProfile 表示 /v0/me 返回的认证用户信息
@@ -58,6 +65,14 @@ type BGMTVProvider struct {
 	calMu         sync.RWMutex
 	calCache      []core.TorrentItem
 	calTime       time.Time
+
+	// 镜像熔断冷却状态（受 mu 保护）
+	mirrorFailures          map[string]int
+	mirrorCooldownUntil     map[string]time.Time
+	allMirrorsCooldownUntil time.Time
+	cooldownDuration        time.Duration
+	mirrorFailThreshold     int
+	nowFunc                 func() time.Time
 }
 
 // NewBGMTVProvider 创建 BGM.tv 元数据提供者
@@ -67,10 +82,15 @@ func NewBGMTVProvider(userToken string, mirrorDomains []string) *BGMTVProvider {
 		cleaned = []string{"api.bgm.tv", "api.bangumi.tv", "api.chii.in"}
 	}
 	return &BGMTVProvider{
-		httpClient:    httpx.New(30 * time.Second),
-		userToken:     strings.TrimSpace(userToken),
-		mirrorDomains: cleaned,
-		activeDomain:  cleaned[0],
+		httpClient:          httpx.New(30 * time.Second),
+		userToken:           strings.TrimSpace(userToken),
+		mirrorDomains:       cleaned,
+		activeDomain:        cleaned[0],
+		mirrorFailures:      make(map[string]int),
+		mirrorCooldownUntil: make(map[string]time.Time),
+		cooldownDuration:    defaultBGMMirrorCooldown,
+		mirrorFailThreshold: defaultBGMMirrorFailThreshold,
+		nowFunc:             time.Now,
 	}
 }
 
@@ -123,6 +143,9 @@ func (p *BGMTVProvider) SetMirrorDomains(domains []string) {
 	p.mu.Lock()
 	p.mirrorDomains = cleaned
 	p.activeDomain = cleaned[0]
+	p.mirrorFailures = make(map[string]int)
+	p.mirrorCooldownUntil = make(map[string]time.Time)
+	p.allMirrorsCooldownUntil = time.Time{}
 	p.mu.Unlock()
 }
 
@@ -843,23 +866,40 @@ func (p *BGMTVProvider) tryMirrorsRequestInternal(ctx context.Context, method, p
 		ctx = context.Background()
 	}
 
+	now := p.now()
 	p.mu.RLock()
 	active := p.activeDomain
 	mirrors := append([]string(nil), p.mirrorDomains...)
 	userToken := p.userToken
-	p.mu.RUnlock()
-
-	domains := make([]string, 0, 1+len(mirrors))
-	if active != "" {
-		domains = append(domains, active)
+	if !p.allMirrorsCooldownUntil.IsZero() && now.Before(p.allMirrorsCooldownUntil) {
+		remain := p.allMirrorsCooldownUntil.Sub(now).Round(time.Second)
+		p.mu.RUnlock()
+		return nil, fmt.Errorf("%w（剩余 %s）", ErrBGMMirrorCooldown, remain)
 	}
+	domains := make([]string, 0, 1+len(mirrors))
+	addIfAvailable := func(d string) {
+		if d == "" {
+			return
+		}
+		if until, ok := p.mirrorCooldownUntil[d]; ok && now.Before(until) {
+			return
+		}
+		domains = append(domains, d)
+	}
+	addIfAvailable(active)
 	for _, d := range mirrors {
 		if d != active {
-			domains = append(domains, d)
+			addIfAvailable(d)
 		}
 	}
-	if len(domains) == 0 {
+	totalMirrors := len(mirrors)
+	p.mu.RUnlock()
+
+	if totalMirrors == 0 {
 		return nil, fmt.Errorf("未配置可用的 BGM 镜像域名")
+	}
+	if len(domains) == 0 {
+		return nil, fmt.Errorf("%w（所有镜像均处于冷却中）", ErrBGMMirrorCooldown)
 	}
 
 	doRequest := func(domain, token string) (*http.Response, error) {
@@ -883,28 +923,33 @@ func (p *BGMTVProvider) tryMirrorsRequestInternal(ctx context.Context, method, p
 	}
 
 	var lastErr error
+	var failedCount int
 	for _, domain := range domains {
 		resp, err := doRequest(domain, userToken)
 		if err != nil {
-			log.Printf("⚠️ BGM 镜像不可达 [%s]: %v", domain, err)
+			failedCount++
+			p.recordMirrorFailure(domain, err)
 			lastErr = err
+			if ctx.Err() != nil {
+				break
+			}
 			continue
 		}
 		if (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) && allowAnonymousFallback && userToken != "" {
 			resp.Body.Close()
 			resp, err = doRequest(domain, "")
 			if err != nil {
-				log.Printf("⚠️ BGM 镜像匿名重试不可达 [%s]: %v", domain, err)
+				failedCount++
+				p.recordMirrorFailure(domain, err)
 				lastErr = err
+				if ctx.Err() != nil {
+					break
+				}
 				continue
 			}
 		}
 		if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusNotFound {
-			if (resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusAccepted) && domain != active {
-				p.mu.Lock()
-				p.activeDomain = domain
-				p.mu.Unlock()
-			}
+			p.recordMirrorSuccess(domain, resp.StatusCode != http.StatusNotFound)
 			return resp, nil
 		}
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
@@ -917,5 +962,82 @@ func (p *BGMTVProvider) tryMirrorsRequestInternal(ctx context.Context, method, p
 	if lastErr == nil {
 		lastErr = fmt.Errorf("无可用响应")
 	}
+	// 所有尝试的镜像均发生网络/超时错误时，触发全局短暂冷却熔断，避免日志风暴
+	if failedCount > 0 && failedCount == len(domains) && ctx.Err() == nil {
+		cooldown := p.mirrorCooldownDuration()
+		p.mu.Lock()
+		p.allMirrorsCooldownUntil = p.now().Add(cooldown)
+		p.mu.Unlock()
+		log.Printf("⚠️ BGM 所有镜像连续不可达，已进入熔断冷却 %s: %v", cooldown, lastErr)
+	}
 	return nil, fmt.Errorf("所有 BGM 镜像均不可达: %w", lastErr)
+}
+
+func (p *BGMTVProvider) now() time.Time {
+	if p.nowFunc != nil {
+		return p.nowFunc()
+	}
+	return time.Now()
+}
+
+func (p *BGMTVProvider) mirrorCooldownDuration() time.Duration {
+	if p.cooldownDuration > 0 {
+		return p.cooldownDuration
+	}
+	return defaultBGMMirrorCooldown
+}
+
+func (p *BGMTVProvider) recordMirrorSuccess(domain string, setActive bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.mirrorFailures != nil {
+		delete(p.mirrorFailures, domain)
+	}
+	if p.mirrorCooldownUntil != nil {
+		delete(p.mirrorCooldownUntil, domain)
+	}
+	p.allMirrorsCooldownUntil = time.Time{}
+	if setActive {
+		p.activeDomain = domain
+	}
+}
+
+func (p *BGMTVProvider) recordMirrorFailure(domain string, err error) {
+	threshold := p.mirrorFailThreshold
+	if threshold <= 0 {
+		threshold = defaultBGMMirrorFailThreshold
+	}
+	cooldown := p.mirrorCooldownDuration()
+	now := p.now()
+	shouldLogCooldown := false
+
+	p.mu.Lock()
+	if p.mirrorFailures == nil {
+		p.mirrorFailures = make(map[string]int)
+	}
+	if p.mirrorCooldownUntil == nil {
+		p.mirrorCooldownUntil = make(map[string]time.Time)
+	}
+	p.mirrorFailures[domain]++
+	fails := p.mirrorFailures[domain]
+	if fails >= threshold || errors.Is(err, context.DeadlineExceeded) {
+		p.mirrorCooldownUntil[domain] = now.Add(cooldown)
+		shouldLogCooldown = true
+	}
+	p.mu.Unlock()
+
+	if shouldLogCooldown {
+		log.Printf("⚠️ BGM 镜像 [%s] 不可达，已冷却 %s: %v", domain, cooldown, err)
+	} else {
+		log.Printf("⚠️ BGM 镜像不可达 [%s] (%d/%d): %v", domain, fails, threshold, err)
+	}
+}
+
+// ResetMirrorCooldown 清空所有镜像的熔断冷却状态（供测试或手动重连使用）。
+func (p *BGMTVProvider) ResetMirrorCooldown() {
+	p.mu.Lock()
+	p.mirrorFailures = make(map[string]int)
+	p.mirrorCooldownUntil = make(map[string]time.Time)
+	p.allMirrorsCooldownUntil = time.Time{}
+	p.mu.Unlock()
 }

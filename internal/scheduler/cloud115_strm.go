@@ -34,10 +34,9 @@ func loadCloud115StrmConfig() cloud115.StrmConfig {
 	if database.DB == nil {
 		return cfg
 	}
-	var row database.Setting
-	if err := database.DB.Where("key = ?", cloud115.SettingKeyStrmConfig).First(&row).Error; err == nil && strings.TrimSpace(row.Value) != "" {
+	if raw, ok, err := database.GetSettingOptional(database.DB, cloud115.SettingKeyStrmConfig); err == nil && ok && strings.TrimSpace(raw) != "" {
 		var parsed cloud115.StrmConfig
-		if json.Unmarshal([]byte(row.Value), &parsed) == nil {
+		if json.Unmarshal([]byte(raw), &parsed) == nil {
 			if norm, nerr := cloud115.NormalizeAndValidateStrmConfig(parsed); nerr == nil {
 				return norm
 			}
@@ -52,9 +51,8 @@ func loadCloud115StrmAutoState() cloud115.StrmAutoState {
 	if database.DB == nil {
 		return st
 	}
-	var row database.Setting
-	if err := database.DB.Where("key = ?", cloud115.SettingKeyStrmAutoState).First(&row).Error; err == nil && strings.TrimSpace(row.Value) != "" {
-		_ = json.Unmarshal([]byte(row.Value), &st)
+	if raw, ok, err := database.GetSettingOptional(database.DB, cloud115.SettingKeyStrmAutoState); err == nil && ok && strings.TrimSpace(raw) != "" {
+		_ = json.Unmarshal([]byte(raw), &st)
 	}
 	return st
 }

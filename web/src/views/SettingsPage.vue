@@ -1,27 +1,31 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch, onUnmounted } from 'vue'
+import { ref, onMounted, computed, watch, onUnmounted, reactive } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import { downloaderForms, downloaderProbe, type DownloaderType } from '../utils/setupDownloader'
-import PluginPanel from '../components/PluginPanel.vue'
-import UserAvatar from '../components/v2/UserAvatar.vue'
 import ThemeAppearancePanel from '../components/v2/ThemeAppearancePanel.vue'
 import NotificationCenterPanel from '../components/NotificationCenterPanel.vue'
 import AutoWashPanel from '../components/AutoWashPanel.vue'
 import MediaSyncCleanupPanel from '../components/MediaSyncCleanupPanel.vue'
 import RemoteRelayPanel from '../components/RemoteRelayPanel.vue'
 import CacheStatsCard from '../components/v2/CacheStatsCard.vue'
+import SettingsMirrorsTab from '../components/settings/SettingsMirrorsTab.vue'
+import SettingsAiTab from '../components/settings/SettingsAiTab.vue'
+import SettingsCustomRegexTab from '../components/settings/SettingsCustomRegexTab.vue'
+import SettingsNotifyTab from '../components/settings/SettingsNotifyTab.vue'
+import SettingsPluginsTab from '../components/settings/SettingsPluginsTab.vue'
+import SettingsBackupTab from '../components/settings/SettingsBackupTab.vue'
+import SettingsLogsTab from '../components/settings/SettingsLogsTab.vue'
+import SettingsAccountTab from '../components/settings/SettingsAccountTab.vue'
 import {
   Check, Antenna, Download,
   Folder, Bell, BellRing, Cpu,
   Timer, Lock, FileText,
   Eye, EyeOff, RefreshCw,
-  Database, Upload, Trash2,
-  Sparkles, Copy, Palette,
-  Search, Zap, ExternalLink,
+  Database, Sparkles, Palette,
   Play, AlertCircle, Globe, X,
-  Plus, RotateCcw, Activity, Filter, Clock, Calendar,
+  Calendar,
   Link2, FolderCheck, Film, CloudDownload, Puzzle, SlidersHorizontal
 } from 'lucide-vue-next'
 import { currentVersion, useVersion } from '../composables/useVersion'
@@ -1629,6 +1633,186 @@ onUnmounted(() => {
   if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', pollLogsIfVisible)
   if (logTimer) clearInterval(logTimer)
 })
+
+const settingsCtx = reactive({
+  canSelfUpdate,
+  triggerUpdate,
+  updating,
+  hasNewVersion,
+  latestVersion,
+  currentVersion,
+  triggerManualCheckUpdate,
+  handleAvatarFileChange,
+  handlePluginFileImport,
+  availablePluginEvents,
+  toggleAutoCheckUpdate,
+  changedRegexSettings,
+  testingDownloaderKey,
+  customRegexCompiled,
+  handleGlobalKeydown,
+  onMigrateFileSelect,
+  mcpClaudeConfigJson,
+  triggerAvatarSelect,
+  notifyFilterChannel,
+  pluginIconComponent,
+  bgmGuardRefreshTick,
+  rememberSavedRegex,
+  enableNotifyPlugin,
+  customRegexLoading,
+  notifyFilterStatus,
+  openAddPluginModal,
+  manualCheckMsgType,
+  currentTabSections,
+  mcpGeneratingToken,
+  pluginSourceFilter,
+  showBackupEpisodes,
+  notifyLogsPageSize,
+  notifyLogsLoading,
+  rssInspectLoading,
+  pollLogsIfVisible,
+  exportPluginsJSON,
+  generatedMcpToken,
+  manualCheckResult,
+  newCustomPluginID,
+  pluginFileReading,
+  pluginListRequest,
+  pluginFileRequest,
+  submitPluginForm,
+  copyCursorConfig,
+  fetchCustomRegex,
+  executeMigration,
+  customRegexSaved,
+  isValidAvatarUrl,
+  showMigrateModal,
+  fetchNotifyStats,
+  copyClaudeConfig,
+  loadTabResources,
+  generateMCPToken,
+  openMigrateModal,
+  formatBackupTime,
+  formatBackupSize,
+  rssInspectResult,
+  changingPassword,
+  autoScrollBottom,
+  isSwitchEnabled,
+  pluginJsonError,
+  fetchBackupList,
+  showPluginModal,
+  avatarUploading,
+  confirmPassword,
+  saveCustomRegex,
+  fetchNotifyLogs,
+  restoringBackup,
+  clearNotifyLogs,
+  pluginListError,
+  notifyLogsTotal,
+  currentLogLevel,
+  regexTestResult,
+  customRegexList,
+  rssInspectError,
+  avatarFileInput,
+  autoRefreshLogs,
+  logContainerRef,
+  isPluginActive,
+  regexTestTitle,
+  sendTestNotify,
+  downloadBackup,
+  testDownloader,
+  connectBangumi,
+  pluginModalTab,
+  pendingPlugins,
+  changePassword,
+  mcpEndpointUrl,
+  checkingUpdate,
+  savingSettings,
+  pluginJsonText,
+  selectedMirror,
+  deletingBackup,
+  visiblePlugins,
+  creatingBackup,
+  notifyLogsPage,
+  manualCheckMsg,
+  togglePassword,
+  migrateResult,
+  showPasswords,
+  restoreBackup,
+  mirrorResults,
+  mirrorTesting,
+  passwordError,
+  settingsReady,
+  sectionsByTab,
+  reloadPlugins,
+  mcpConfigured,
+  saveAvatarUrl,
+  rssInspectUrl,
+  avatarSuccess,
+  fetchAIModels,
+  customPlugins,
+  pluginRunning,
+  pluginLoading,
+  fetchSettings,
+  runRSSInspect,
+  savedSettings,
+  backupLoading,
+  runRegexTest,
+  toggleSwitch,
+  deletePlugin,
+  regexTesting,
+  createBackup,
+  fetchPlugins,
+  pluginSaving,
+  deleteBackup,
+  settingsRead,
+  filteredLogs,
+  fillMikanRSS,
+  showMcpToken,
+  selectMirror,
+  migrateError,
+  clearingLogs,
+  isConfigured,
+  togglePlugin,
+  modelLoading,
+  modelOptions,
+  allFlatTabs,
+  migratePath,
+  newPassword,
+  testMirrors,
+  passwordMsg,
+  avatarError,
+  copyAllLogs,
+  migrateFile,
+  migrateMode,
+  selectValue,
+  notifyStats,
+  oldPassword,
+  clearAvatar,
+  logLoading,
+  pluginForm,
+  savedRegex,
+  notifyLogs,
+  notifyRead,
+  backupList,
+  pluginList,
+  fetchLogs,
+  logFilter,
+  regexRead,
+  activeTab,
+  logLevels,
+  inputType,
+  migrating,
+  allFields,
+  tabGroups,
+  settings,
+  logTimer,
+  copyText,
+  loading,
+  saveAll,
+  getVal,
+  setVal,
+  error,
+  saved,
+  logs
+})
 </script>
 
 <template>
@@ -1673,19 +1857,23 @@ onUnmounted(() => {
 
     <!-- Linear 风格双栏 Preferences -->
     <div v-else class="flex flex-col lg:flex-row gap-6 items-start">
-      <!-- 移动端横向标签条 -->
-      <div class="lg:hidden w-full overflow-x-auto no-scrollbar flex items-center gap-1.5 v2-panel p-1.5 sticky top-14 z-20">
-        <button
-          v-for="tab in allFlatTabs"
-          :key="tab.key"
-          type="button"
-          @click="activeTab = tab.key"
-          class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
-          :class="activeTab === tab.key ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)]'"
-        >
-          <component :is="tab.icon" :size="13" />
-          <span>{{ tab.label }}</span>
-        </button>
+      <!-- 移动端横向标签条（带左右渐变遮罩提示可横滑） -->
+      <div class="lg:hidden w-full relative sticky top-14 z-20">
+        <div class="pointer-events-none absolute inset-y-0 left-0 w-5 rounded-l-xl bg-gradient-to-r from-[var(--v2-surface)] to-transparent z-10"></div>
+        <div class="pointer-events-none absolute inset-y-0 right-0 w-5 rounded-r-xl bg-gradient-to-l from-[var(--v2-surface)] to-transparent z-10"></div>
+        <div class="w-full overflow-x-auto no-scrollbar flex items-center gap-1.5 v2-panel p-1.5 px-3">
+          <button
+            v-for="tab in allFlatTabs"
+            :key="tab.key"
+            type="button"
+            @click="activeTab = tab.key"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+            :class="activeTab === tab.key ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)]'"
+          >
+            <component :is="tab.icon" :size="13" />
+            <span>{{ tab.label }}</span>
+          </button>
+        </div>
       </div>
 
       <!-- 桌面端左侧粘性分类栏 -->
@@ -1724,72 +1912,7 @@ onUnmounted(() => {
         <!-- 远程中转下载热配置面板 -->
         <RemoteRelayPanel v-if="activeTab === 'relay'" />
 
-        <!-- Mikan / Bangumi 镜像测速与授权卡片 -->
-        <div v-if="activeTab === 'mikan' || activeTab === 'bangumi'" class="v2-panel p-5 sm:p-6 space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.mikan.mirrorAudit') }}</h3>
-              <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">实测当前环境至镜像站点的握手延迟并一键应用</p>
-            </div>
-            <div class="flex items-center gap-2">
-              <button v-if="activeTab === 'bangumi'" type="button" class="v2-btn v2-btn-sm" @click="connectBangumi">
-                <ExternalLink :size="13" />
-                <span>Bangumi OAuth</span>
-              </button>
-              <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" :disabled="mirrorTesting" @click="testMirrors">
-                <RefreshCw :size="13" :class="{ 'animate-spin': mirrorTesting }" />
-                <span>{{ mirrorTesting ? '测速中...' : '开始镜像测速' }}</span>
-              </button>
-            </div>
-          </div>
-
-          <div v-if="mirrorResults.length > 0" class="grid sm:grid-cols-3 gap-2.5">
-            <button
-              v-for="m in mirrorResults"
-              :key="m.domain"
-              type="button"
-              @click="selectMirror(m.domain)"
-              class="v2-panel-muted p-3 text-left flex items-center justify-between hover:border-[var(--v2-accent)]/50 transition-colors cursor-pointer"
-              :class="{ 'border-[var(--v2-accent)]': selectedMirror === m.domain }"
-            >
-              <span class="text-xs font-mono font-semibold truncate">{{ m.domain }}</span>
-              <span class="text-xs font-mono" :class="m.ok ? 'text-emerald-400' : 'text-red-400'">
-                {{ m.ok ? `${m.latency_ms}ms` : '不可达' }}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Bangumi OAuth 授权横幅 -->
-        <div v-if="activeTab === 'bangumi'" class="v2-panel p-5 sm:p-6 space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="flex items-start gap-3 min-w-0">
-              <div class="w-10 h-10 rounded-xl bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] flex items-center justify-center shrink-0">
-                <Antenna :size="20" />
-              </div>
-              <div class="min-w-0 space-y-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.bangumi.connectTitle') }}</h3>
-                  <span v-if="getVal('BGMTV_USERNAME')" class="badge badge-success badge-xs">
-                    {{ $t('settings.bangumi.bound') }}: {{ getVal('BGMTV_USERNAME') }}
-                  </span>
-                  <span v-else class="v2-pill text-[10px]">{{ $t('settings.bangumi.unconnected') }}</span>
-                </div>
-                <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">{{ $t('settings.bangumi.connectDesc') }}</p>
-              </div>
-            </div>
-            <button type="button" @click="connectBangumi" class="v2-btn v2-btn-primary v2-btn-sm shrink-0">
-              <Antenna :size="14" />
-              <span>{{ $t('settings.bangumi.connectNow') }}</span>
-            </button>
-          </div>
-          <div class="v2-panel-muted p-3.5 text-xs text-[var(--v2-ink-muted)] space-y-1">
-            <p class="font-semibold text-[var(--v2-accent)]">{{ $t('settings.bangumi.tipsTitle') }}</p>
-            <p>{{ $t('settings.bangumi.tip1Token') }} <a href="https://next.bgm.tv/demo/access-token" target="_blank" class="text-[var(--v2-accent)] hover:underline font-semibold">{{ $t('settings.bangumi.tip1Link') }}</a> {{ $t('settings.bangumi.tip1Suffix') }}</p>
-            <p>{{ $t('settings.bangumi.tip2OAuth') }} <a href="https://bgm.tv/dev/app" target="_blank" class="text-[var(--v2-accent)] hover:underline font-semibold">{{ $t('settings.bangumi.tip2Link') }}</a> {{ $t('settings.bangumi.tip2Suffix') }}</p>
-          </div>
-        </div>
-
+        <SettingsMirrorsTab :ctx="settingsCtx" />
         <!-- Bangumi 同步与清旧种（热切换卡片） -->
         <MediaSyncCleanupPanel v-if="activeTab === 'bangumi'" :bgm-refresh-tick="bgmGuardRefreshTick" />
 
@@ -1929,1021 +2052,18 @@ onUnmounted(() => {
           </div>
         </template>
 
-        <!-- MCP Server 外部控制卡片 (AI 标签下) -->
-        <div v-if="activeTab === 'ai'" class="v2-panel p-5 sm:p-6 space-y-5">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] flex items-center justify-center shrink-0">
-                <Cpu :size="19" />
-              </div>
-              <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.mcp.title') }}</h3>
-                  <span class="v2-pill font-mono text-[10px]">SSE Protocol</span>
-                </div>
-                <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.mcp.desc') }}</p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              @click="generateMCPToken"
-              :disabled="mcpGeneratingToken"
-              class="v2-btn v2-btn-sm shrink-0"
-            >
-              <RefreshCw v-if="mcpGeneratingToken" :size="13" class="animate-spin" />
-              <Sparkles v-else :size="13" />
-              <span>{{ mcpConfigured ? $t('settings.mcp.regenToken') : $t('settings.mcp.generateToken') }}</span>
-            </button>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between text-xs">
-                <label class="font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.mcp.endpointLabel') }}</label>
-                <span class="text-[10px] text-emerald-400 font-semibold">GET (SSE)</span>
-              </div>
-              <div class="flex gap-2">
-                <input type="text" readonly :value="mcpEndpointUrl" class="v2-input font-mono text-xs flex-1" />
-                <button type="button" @click="copyText(mcpEndpointUrl)" class="v2-btn px-3 shrink-0" :title="$t('settings.mcp.copyTooltip')">
-                  <Copy :size="13" />
-                </button>
-              </div>
-            </div>
-
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between text-xs">
-                <label class="font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.mcp.tokenLabel') }}</label>
-                <span v-if="mcpConfigured" class="text-[10px] text-emerald-400 font-semibold">Bearer Auth</span>
-                <span v-else class="text-[10px] text-amber-400 font-semibold">{{ $t('settings.mcp.notConfigured') }}</span>
-              </div>
-              <div class="flex gap-2">
-                <input
-                  :type="showMcpToken ? 'text' : 'password'"
-                  readonly
-                  :value="generatedMcpToken"
-                  :placeholder="$t(mcpConfigured ? 'settings.mcp.tokenHidden' : 'settings.mcp.tokenPlaceholder')"
-                  class="v2-input font-mono text-xs flex-1"
-                />
-                <button type="button" @click="showMcpToken = !showMcpToken" class="v2-btn px-3 shrink-0">
-                  <EyeOff v-if="showMcpToken" :size="13" />
-                  <Eye v-else :size="13" />
-                </button>
-                <button type="button" @click="copyText(generatedMcpToken)" :disabled="!generatedMcpToken" class="v2-btn px-3 shrink-0" :title="$t('settings.mcp.copyTooltip')">
-                  <Copy :size="13" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="v2-panel-muted p-4 space-y-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs font-semibold text-[var(--v2-ink)] flex items-center gap-1.5">
-                <FileText :size="14" />
-                <span>{{ $t('settings.mcp.clientConfigTitle') }}</span>
-              </span>
-              <div class="flex items-center gap-2">
-                <button type="button" @click="copyClaudeConfig" :disabled="!generatedMcpToken" class="v2-btn v2-btn-primary v2-btn-sm">
-                  <Copy :size="12" />
-                  <span>{{ $t('settings.mcp.copyClaudeConfig') }}</span>
-                </button>
-                <button type="button" @click="copyCursorConfig" :disabled="!generatedMcpToken" class="v2-btn v2-btn-sm">
-                  <Copy :size="12" />
-                  <span>{{ $t('settings.mcp.copyCursorConfig') }}</span>
-                </button>
-              </div>
-            </div>
-            <pre class="text-[11px] font-mono bg-[#09090b] text-zinc-200 p-3 rounded-lg overflow-x-auto select-all border border-[var(--v2-border)]">{{ mcpClaudeConfigJson }}</pre>
-            <p class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.mcp.clientConfigHint') }}</p>
-          </div>
-        </div>
-
+        <SettingsAiTab :ctx="settingsCtx" />
         <!-- 自动洗版热切换配置 -->
         <AutoWashPanel v-if="activeTab === 'wash'" />
 
-        <!-- 自定义标题正则与 RSS 探针 -->
-        <div v-if="activeTab === 'customRegex'" class="space-y-5">
-          <div class="v2-panel p-5 sm:p-6 space-y-5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div class="flex items-center gap-2 flex-wrap">
-                  <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.customRegexTab.title') }}</h3>
-                  <span class="v2-pill font-mono text-[10px]">{{ $t('settings.customRegexTab.compiledCount', { count: customRegexCompiled.length }) }}</span>
-                </div>
-                <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.customRegexTab.desc') }}</p>
-              </div>
-              <button
-                type="button"
-                class="v2-btn v2-btn-primary v2-btn-sm shrink-0"
-                @click="saveCustomRegex"
-                :disabled="customRegexLoading || savingSettings"
-              >
-                <RefreshCw v-if="customRegexLoading" :size="13" class="animate-spin" />
-                <Check v-else :size="13" />
-                <span>{{ customRegexSaved ? $t('settings.customRegexTab.savedSuccess') : $t('settings.customRegexTab.saveAndReload') }}</span>
-              </button>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              <div v-for="index in 10" :key="index - 1" class="v2-panel-muted p-3.5 space-y-2">
-                <div class="flex items-center justify-between gap-2">
-                  <label class="text-xs font-semibold text-[var(--v2-ink)] flex items-center gap-1.5">
-                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--v2-surface)] border border-[var(--v2-border)]">#{{ index - 1 }}</span>
-                    <span>{{ $t('settings.customRegexTab.slotLabel', { index: index - 1 }) }}</span>
-                  </label>
-                  <span v-if="customRegexList[index - 1]?.trim()" class="text-[10px] font-semibold text-emerald-400">已配置</span>
-                </div>
-                <input
-                  type="text"
-                  v-model="customRegexList[index - 1]"
-                  :placeholder="$t('settings.customRegexTab.slotPlaceholder')"
-                  class="v2-input font-mono text-xs"
-                />
-              </div>
-            </div>
-          </div>
-
-          <!-- 正则实时沙盒测试 -->
-          <div class="v2-panel p-5 sm:p-6 space-y-4">
-            <div>
-              <h4 class="text-sm font-bold text-[var(--v2-ink)] flex items-center gap-2">
-                <Play :size="15" class="text-[var(--v2-accent)]" />
-                <span>{{ $t('settings.customRegexTab.testTitle') }}</span>
-              </h4>
-              <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.customRegexTab.testDesc') }}</p>
-            </div>
-
-            <div class="flex flex-col sm:flex-row gap-2.5">
-              <input
-                type="text"
-                v-model="regexTestTitle"
-                :placeholder="$t('settings.customRegexTab.testInputPlaceholder')"
-                class="v2-input font-mono text-xs flex-1"
-                @keydown.enter="runRegexTest"
-              />
-              <button
-                type="button"
-                class="v2-btn v2-btn-primary shrink-0"
-                @click="runRegexTest"
-                :disabled="regexTesting || !regexTestTitle.trim()"
-              >
-                <RefreshCw v-if="regexTesting" :size="14" class="animate-spin" />
-                <Play v-else :size="14" />
-                <span>{{ regexTesting ? $t('settings.customRegexTab.testing') : $t('settings.customRegexTab.testBtn') }}</span>
-              </button>
-            </div>
-
-            <div v-if="regexTestResult" class="v2-panel-muted p-4 space-y-3">
-              <div class="flex items-center justify-between border-b border-[var(--v2-border)] pb-2 text-xs">
-                <span class="font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.customRegexTab.parseResult') }}</span>
-                <span class="v2-pill text-[10px]">解析完成</span>
-              </div>
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                <div class="p-3 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)] col-span-2">
-                  <div class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.customRegexTab.animeTitle') }}</div>
-                  <div class="font-bold font-mono truncate mt-0.5" :title="regexTestResult.title">{{ regexTestResult.title || '-' }}</div>
-                </div>
-                <div class="p-3 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)]">
-                  <div class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.customRegexTab.subgroup') }}</div>
-                  <div class="font-bold font-mono truncate mt-0.5">{{ regexTestResult.subgroup || '未识别' }}</div>
-                </div>
-                <div class="p-3 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)]">
-                  <div class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.customRegexTab.resolution') }}</div>
-                  <div class="font-bold font-mono text-[var(--v2-accent)] mt-0.5">{{ regexTestResult.resolution || '未知' }}</div>
-                </div>
-                <div class="p-3 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)]">
-                  <div class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.customRegexTab.season') }}</div>
-                  <div class="font-bold font-mono text-emerald-400 mt-0.5">S{{ regexTestResult.season }}</div>
-                </div>
-                <div class="p-3 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)]">
-                  <div class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.customRegexTab.episode') }}</div>
-                  <div class="font-bold font-mono text-[var(--v2-accent)] mt-0.5">E{{ regexTestResult.episode }}</div>
-                </div>
-                <div class="p-3 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)]">
-                  <div class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.customRegexTab.isBatch') }}</div>
-                  <div class="font-semibold mt-0.5" :class="regexTestResult.is_batch ? 'text-amber-400' : 'text-[var(--v2-ink-muted)]'">
-                    {{ regexTestResult.is_batch ? '合集 / Batch' : '单集' }}
-                  </div>
-                </div>
-                <div class="p-3 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)]">
-                  <div class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.customRegexTab.isSpecial') }}</div>
-                  <div class="font-semibold mt-0.5" :class="regexTestResult.is_special ? 'text-[var(--v2-accent)]' : 'text-[var(--v2-ink-muted)]'">
-                    {{ regexTestResult.is_special ? 'SP / OVA' : '常规剧集' }}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- RSS 实时源深度探针 -->
-          <div class="v2-panel p-5 sm:p-6 space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 class="text-sm font-bold text-[var(--v2-ink)]">RSS 实时源解析与正则特征探针</h3>
-                <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">实时拉取 Mikan、Nyaa 或字幕组订阅源，预览条目与正则提取结果</p>
-              </div>
-              <button type="button" class="v2-btn v2-btn-sm shrink-0" @click="fillMikanRSS">
-                自动填入我的 Mikan RSS
-              </button>
-            </div>
-
-            <div class="flex flex-col sm:flex-row gap-2.5">
-              <input
-                type="text"
-                v-model="rssInspectUrl"
-                placeholder="输入或粘贴 RSS URL (如 https://mikanani.me/RSS/Bangumi?bangumiId=...)"
-                class="v2-input font-mono text-xs flex-1"
-                @keydown.enter="runRSSInspect"
-              />
-              <button
-                type="button"
-                class="v2-btn v2-btn-primary shrink-0"
-                @click="runRSSInspect"
-                :disabled="rssInspectLoading || !rssInspectUrl.trim()"
-              >
-                <RefreshCw v-if="rssInspectLoading" :size="14" class="animate-spin" />
-                <Play v-else :size="14" />
-                <span>{{ rssInspectLoading ? '正在探查中...' : '开始探查' }}</span>
-              </button>
-            </div>
-
-            <div v-if="rssInspectError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-xs flex items-center gap-2">
-              <AlertCircle :size="15" />
-              <span>{{ rssInspectError }}</span>
-            </div>
-
-            <div v-if="rssInspectResult" class="space-y-3 pt-1">
-              <div class="v2-panel-muted p-3.5 flex items-center justify-between gap-3">
-                <div class="min-w-0">
-                  <div class="text-xs font-bold text-[var(--v2-ink)] truncate">{{ rssInspectResult.feed?.title || 'RSS 订阅源' }}</div>
-                  <div class="text-[10px] font-mono text-[var(--v2-ink-subtle)] truncate">{{ rssInspectResult.feed?.url }}</div>
-                </div>
-                <span class="v2-pill font-mono text-[10px] shrink-0">共 {{ rssInspectResult.total }} 条</span>
-              </div>
-
-              <div class="space-y-2.5 max-h-[440px] overflow-y-auto pr-1">
-                <div v-for="(item, idx) in rssInspectResult.items" :key="idx" class="v2-panel-muted p-3.5 space-y-2 text-xs">
-                  <div class="font-semibold font-mono text-[var(--v2-ink)] break-all">{{ item.title }}</div>
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span v-if="item.parsed_title" class="badge badge-primary badge-xs">{{ item.parsed_title }}</span>
-                    <span v-if="item.episode > 0" class="v2-pill font-mono text-[10px]">E{{ item.episode }}</span>
-                    <span v-if="item.season > 0" class="v2-pill font-mono text-[10px]">S{{ item.season }}</span>
-                    <span v-if="item.subgroup" class="v2-pill font-mono text-[10px]">{{ item.subgroup }}</span>
-                    <span v-if="item.resolution" class="v2-pill font-mono text-[10px]">{{ item.resolution }}</span>
-                    <span v-if="item.is_batch" class="badge badge-warning badge-xs">合集</span>
-                    <span v-if="item.is_special" class="badge badge-neutral badge-xs">SP/OVA</span>
-                  </div>
-                  <div class="flex items-center justify-between text-[11px] font-mono text-[var(--v2-ink-subtle)] pt-1 border-t border-[var(--v2-border)]">
-                    <span>发布时间: {{ item.pub_date }}</span>
-                    <span>大小: {{ (item.size / 1e6).toFixed(1) }} MB</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 通知投递监控面板与未启用提示 -->
-        <div v-if="activeTab === 'notify' && isPluginActive('extended-notifiers')" class="v2-panel p-5 sm:p-6 space-y-5">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] flex items-center justify-center shrink-0">
-                <Activity :size="19" />
-              </div>
-              <div>
-                <h3 class="text-sm font-bold text-[var(--v2-ink)] flex items-center gap-2 flex-wrap">
-                  <span>通知投递履历与送达监控</span>
-                  <span class="v2-pill font-mono text-[10px]">{{ notifyLogsTotal }} 条记录</span>
-                </h3>
-                <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">内建扩展通知器统一纳管 · 跟踪推送流水、失败重试与死信队列</p>
-              </div>
-            </div>
-            <div class="flex items-center gap-2">
-              <button type="button" class="v2-btn v2-btn-sm" @click="fetchNotifyLogs(); fetchNotifyStats()" :disabled="notifyLogsLoading">
-                <RefreshCw :size="13" :class="{ 'animate-spin': notifyLogsLoading }" />
-                <span>刷新流水</span>
-              </button>
-              <button type="button" class="v2-btn v2-btn-sm text-red-400" @click="clearNotifyLogs" :disabled="clearingLogs || notifyLogsTotal === 0">
-                <Trash2 :size="13" />
-                <span>清空记录</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div class="v2-panel-muted p-3.5">
-              <span class="text-[11px] font-semibold text-[var(--v2-ink-subtle)]">累计总投递</span>
-              <div class="text-xl font-bold font-mono mt-1 tabular-nums">{{ notifyStats.total }}</div>
-            </div>
-            <div class="v2-panel-muted p-3.5 border-emerald-500/25">
-              <span class="text-[11px] font-semibold text-emerald-400">送达成功率</span>
-              <div class="text-xl font-bold font-mono text-emerald-400 mt-1 tabular-nums">
-                {{ notifyStats.total > 0 ? ((notifyStats.success / notifyStats.total) * 100).toFixed(1) : '100' }}%
-              </div>
-            </div>
-            <div class="v2-panel-muted p-3.5 border-red-500/25">
-              <span class="text-[11px] font-semibold text-red-400">失败次数</span>
-              <div class="text-xl font-bold font-mono text-red-400 mt-1 tabular-nums">{{ notifyStats.failed }}</div>
-            </div>
-            <div class="v2-panel-muted p-3.5 border-amber-500/25">
-              <span class="text-[11px] font-semibold text-amber-400">死信隔离 (DLQ)</span>
-              <div class="text-xl font-bold font-mono text-amber-400 mt-1 tabular-nums">{{ notifyStats.dlq }}</div>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2 flex-wrap">
-              <span class="text-xs font-semibold text-[var(--v2-ink-muted)] flex items-center gap-1">
-                <Filter :size="13" /> 筛选:
-              </span>
-              <select v-model="notifyFilterStatus" @change="notifyLogsPage = 1; fetchNotifyLogs()" class="v2-input h-8 w-36 text-xs cursor-pointer">
-                <option value="all">全部状态</option>
-                <option value="success">仅成功 (Success)</option>
-                <option value="failed">仅失败 (Failed)</option>
-                <option value="dlq">仅死信 (DLQ)</option>
-              </select>
-              <select v-model="notifyFilterChannel" @change="notifyLogsPage = 1; fetchNotifyLogs()" class="v2-input h-8 w-36 text-xs cursor-pointer">
-                <option value="all">全部渠道</option>
-                <option value="Telegram">Telegram</option>
-                <option value="WeChat">企业微信</option>
-                <option value="DingTalk">钉钉</option>
-                <option value="Feishu">飞书</option>
-                <option value="Bark">Bark</option>
-                <option value="ServerChan">Server酱</option>
-                <option value="Discord">Discord</option>
-                <option value="Slack">Slack</option>
-                <option value="Gotify">Gotify</option>
-                <option value="Ntfy">Ntfy</option>
-                <option value="Email">邮件 (Email)</option>
-                <option value="Pushover">Pushover</option>
-                <option value="Matrix">Matrix</option>
-              </select>
-            </div>
-            <div class="flex items-center gap-2 text-xs">
-              <button type="button" class="v2-btn v2-btn-sm" @click="if (notifyLogsPage > 1) { notifyLogsPage--; fetchNotifyLogs() }" :disabled="notifyLogsPage <= 1 || notifyLogsLoading">上一页</button>
-              <span class="font-mono text-[var(--v2-ink-muted)]">{{ notifyLogsPage }} / {{ Math.ceil(notifyLogsTotal / notifyLogsPageSize) || 1 }}</span>
-              <button type="button" class="v2-btn v2-btn-sm" @click="if (notifyLogsPage * notifyLogsPageSize < notifyLogsTotal) { notifyLogsPage++; fetchNotifyLogs() }" :disabled="notifyLogsPage * notifyLogsPageSize >= notifyLogsTotal || notifyLogsLoading">下一页</button>
-            </div>
-          </div>
-
-          <div v-if="notifyLogsLoading" class="py-10 flex justify-center">
-            <span class="loading loading-spinner loading-sm text-[var(--v2-accent)]"></span>
-          </div>
-          <div v-else-if="notifyLogs.length === 0" class="text-center py-8 border border-dashed border-[var(--v2-border-strong)] rounded-xl text-xs text-[var(--v2-ink-muted)] space-y-1">
-            <p class="font-semibold">暂无投递流水记录</p>
-            <p class="text-[11px] text-[var(--v2-ink-subtle)]">当触发下载、入库或点击测试通知时将在此记录流水</p>
-          </div>
-          <div v-else class="space-y-2.5">
-            <div v-for="log in notifyLogs" :key="log.ID" class="v2-panel-muted p-3.5 space-y-2 text-xs">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="badge badge-xs" :class="log.status === 'success' ? 'badge-success' : log.status === 'failed' ? 'badge-error' : 'badge-warning'">
-                    {{ log.status === 'success' ? '送达成功' : log.status === 'failed' ? '投递失败' : '死信丢弃' }}
-                  </span>
-                  <span class="v2-pill font-mono text-[10px]">{{ log.channel }}</span>
-                  <span class="font-semibold text-[var(--v2-ink)]">{{ log.title }}</span>
-                </div>
-                <span class="flex items-center gap-1 text-[11px] font-mono text-[var(--v2-ink-subtle)]">
-                  <Clock :size="12" />{{ new Date(log.CreatedAt).toLocaleString() }}
-                </span>
-              </div>
-              <div class="font-mono text-[11px] text-[var(--v2-ink-muted)] break-all bg-[var(--v2-surface)] p-2 rounded-lg border border-[var(--v2-border)]">{{ log.content }}</div>
-              <div v-if="log.error_msg" class="text-red-400 font-mono text-[11px] bg-red-500/10 p-2 rounded-lg border border-red-500/20 flex items-start gap-1.5">
-                <AlertCircle :size="13" class="shrink-0 mt-0.5" /><span>{{ log.error_msg }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="activeTab === 'notify' && !isPluginActive('extended-notifiers')" class="v2-panel p-8 text-center space-y-4">
-          <div class="w-12 h-12 rounded-2xl bg-[var(--v2-surface-2)] text-[var(--v2-ink-subtle)] flex items-center justify-center mx-auto">
-            <Bell :size="24" />
-          </div>
-          <div class="space-y-1 max-w-md mx-auto">
-            <h4 class="text-sm font-bold text-[var(--v2-ink)]">消息通知推送插件已停用</h4>
-            <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">消息通知推送功能由内建扩展通知插件提供。启用后可配置多渠道消息推送并查看投递监控流水。</p>
-          </div>
-          <div class="flex items-center justify-center gap-2">
-            <button type="button" @click="enableNotifyPlugin" class="v2-btn v2-btn-primary v2-btn-sm">
-              <Sparkles :size="13" />立即启用插件
-            </button>
-            <button type="button" @click="activeTab = 'plugins'" class="v2-btn v2-btn-sm">前往插件管理</button>
-          </div>
-        </div>
-
-        <!-- 插件生态面板 -->
-        <div v-if="activeTab === 'plugins'" class="v2-panel p-5 sm:p-6 space-y-5">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.plugins.title') }}</h3>
-              <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.plugins.desc') }}</p>
-            </div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <select v-model="pluginSourceFilter" class="v2-input h-8 w-32 text-xs cursor-pointer">
-                <option value="all">{{ $t('settings.plugins.allSources') }}</option>
-                <option value="official">{{ $t('settings.plugins.official') }}</option>
-                <option value="community">{{ $t('settings.plugins.community') }}</option>
-              </select>
-              <button type="button" class="v2-btn v2-btn-sm" @click="exportPluginsJSON" :disabled="!customPlugins.length || pluginLoading || !!pluginListError">
-                <Download :size="13" />
-                <span>{{ $t('settings.plugins.exportConfig') }}</span>
-              </button>
-              <button type="button" class="v2-btn v2-btn-sm" @click="reloadPlugins" :disabled="pluginLoading || pendingPlugins.size > 0">
-                <RefreshCw :size="13" :class="{ 'animate-spin': pluginLoading }" />
-                <span>{{ $t('settings.plugins.reload') }}</span>
-              </button>
-              <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" @click="openAddPluginModal">
-                <Plus :size="13" />
-                <span>{{ $t('settings.plugins.add') }}</span>
-              </button>
-            </div>
-          </div>
-
-          <div v-if="pluginListError" role="alert" class="text-xs text-red-400 flex items-center gap-2">
-            <span>{{ $t(pluginListError) }}</span>
-            <button type="button" class="v2-btn v2-btn-sm" :disabled="pluginLoading" @click="fetchPlugins()">{{ $t('common.refresh') }}</button>
-          </div>
-          <div v-else-if="!visiblePlugins.length" class="py-8 text-center text-xs text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.noPluginsFromSource') }}</div>
-          <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div
-              v-for="plugin in visiblePlugins"
-              :key="plugin.id"
-              class="v2-panel-muted p-4 flex flex-col justify-between gap-3 min-w-0 [overflow-wrap:anywhere]"
-              :class="{ 'border-[var(--v2-accent)]/35': plugin.enabled }"
-            >
-              <div class="space-y-2">
-                <div class="flex items-start justify-between gap-2">
-                  <div class="flex items-start gap-2.5 min-w-0">
-                    <div class="w-8 h-8 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)] text-[var(--v2-accent)] flex items-center justify-center shrink-0 mt-0.5">
-                      <component :is="pluginIconComponent(plugin.icon)" :size="16" />
-                    </div>
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-2 flex-wrap">
-                        <h4 class="font-bold text-sm text-[var(--v2-ink)]">{{ plugin.name }}</h4>
-                        <span class="v2-pill font-mono text-[10px]">v{{ plugin.version || '1.0' }}</span>
-                      </div>
-                      <div class="flex items-center gap-1.5 mt-1 text-[10px] flex-wrap">
-                        <span class="v2-pill h-5">{{ plugin.origin === 'official' ? $t('settings.plugins.official') : $t('settings.plugins.community') }}</span>
-                        <span v-if="plugin.status === 'suspended'" class="badge badge-warning badge-xs">{{ $t('settings.plugins.statusSuspended') }}</span>
-                        <span v-else-if="plugin.status === 'loading'" class="badge badge-warning badge-xs">{{ $t('settings.plugins.statusLoading') }}</span>
-                        <span v-else-if="plugin.status === 'disposing'" class="badge badge-warning badge-xs">{{ $t('settings.plugins.statusDisposing') }}</span>
-                        <span v-else-if="plugin.status === 'error'" class="badge badge-error badge-xs">{{ $t('settings.plugins.statusError') }}</span>
-                        <span v-else-if="pluginRunning(plugin)" class="text-emerald-400 font-semibold">{{ $t('settings.plugins.statusRunning') }}</span>
-                        <span v-else class="text-[var(--v2-ink-subtle)]">{{ $t('settings.plugins.statusStopped') }}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <input
-                      type="checkbox"
-                      class="toggle"
-                      :checked="plugin.enabled"
-                      :disabled="pluginLoading || pendingPlugins.has(plugin.id)"
-                      @click.prevent="togglePlugin(plugin)"
-                    />
-                    <button
-                      v-if="!plugin.is_builtin"
-                      type="button"
-                      :disabled="pluginLoading || pendingPlugins.has(plugin.id)"
-                      :aria-label="$t('settings.plugins.deleteNamed', { name: plugin.name })"
-                      @click="deletePlugin(plugin.id)"
-                      class="p-1 text-red-400 hover:bg-red-500/10 rounded"
-                    >
-                      <Trash2 :size="13" />
-                    </button>
-                  </div>
-                </div>
-                <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">{{ plugin.description || $t('settings.plugins.noDesc') }}</p>
-
-                <p v-if="plugin.status === 'suspended' && plugin.missing_dependencies?.length" class="rounded-lg bg-amber-500/10 border border-amber-500/25 p-2.5 text-xs text-amber-400">
-                  {{ $t('settings.plugins.missingDependencies', { names: plugin.missing_dependencies.join(', ') }) }}
-                </p>
-                <div v-else-if="plugin.status === 'error' || plugin.error" class="p-2 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-[11px] font-mono">
-                  <AlertCircle :size="12" class="inline mr-1" />{{ plugin.error || $t('settings.plugins.statusError') }}
-                </div>
-              </div>
-
-              <fieldset v-if="pluginRunning(plugin)" class="min-w-0 pt-2 border-t border-[var(--v2-border)]" :disabled="pluginLoading || pluginSaving || pendingPlugins.has(plugin.id)">
-                <PluginPanel v-if="plugin.panel" :key="JSON.stringify([plugin.url, plugin.panel])" :plugin="plugin" />
-                <div v-else-if="plugin.id === 'data-migrate'" class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.dataMigrateDesc') }}</span>
-                  <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" @click="openMigrateModal">
-                    <Upload :size="12" />
-                    <span>{{ $t('settings.plugins.migrateBtn') }}</span>
-                  </button>
-                </div>
-                <div v-else-if="plugin.id === 'extended-notifiers'" class="space-y-2">
-                  <div class="flex items-center justify-between gap-2 flex-wrap text-[11px]">
-                    <span class="text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.extendedNotifiersDesc') }}</span>
-                    <span class="font-mono text-[10px] text-[var(--v2-ink-subtle)]">{{ $t('settings.plugins.totalNotified') }}: {{ notifyStats.total }}</span>
-                  </div>
-                  <div class="flex items-center justify-end gap-2">
-                    <button type="button" class="v2-btn v2-btn-sm" @click="activeTab = 'notify'">
-                      <Bell :size="12" />
-                      <span>{{ $t('settings.plugins.notifyChannelSettings') }}</span>
-                    </button>
-                  </div>
-                </div>
-                <div v-else-if="plugin.id === 'yuc_schedule'" class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.yucScheduleDesc') }}</span>
-                  <router-link to="/schedule" class="v2-btn v2-btn-sm shrink-0">
-                    <Calendar :size="12" />
-                    <span>{{ $t('settings.plugins.viewSchedule') }}</span>
-                  </router-link>
-                </div>
-                <div v-else-if="plugin.id === 'metadata-mapping'" class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.metaMappingDesc') }}</span>
-                  <button type="button" class="v2-btn v2-btn-sm shrink-0" @click="activeTab = 'bangumi'">
-                    <Link2 :size="12" />
-                    <span>{{ $t('settings.plugins.goMetadataSettings') }}</span>
-                  </button>
-                </div>
-                <div v-else-if="plugin.id === 'standard-naming'" class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.geekNamingDesc') }}</span>
-                  <button type="button" class="v2-btn v2-btn-sm shrink-0" @click="activeTab = 'paths'">
-                    <FolderCheck :size="12" />
-                    <span>{{ $t('settings.plugins.goPathSettings') }}</span>
-                  </button>
-                </div>
-                <div v-else-if="plugin.id === 'nfo_scraper'" class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.nfoScraperDesc') }}</span>
-                  <button type="button" class="v2-btn v2-btn-sm shrink-0" @click="activeTab = 'paths'">
-                    <Film :size="12" />
-                    <span>{{ $t('settings.plugins.goPathSettings') }}</span>
-                  </button>
-                </div>
-                <div v-else class="flex items-center justify-between gap-2 text-[11px] text-[var(--v2-ink-subtle)]">
-                  <span>{{ $t('settings.plugins.serviceRunning') }}</span>
-                  <span class="text-emerald-400 font-semibold">{{ $t('settings.plugins.statusRunning') }}</span>
-                </div>
-              </fieldset>
-            </div>
-          </div>
-        </div>
-
-        <!-- 数据归档、备份列表与迁移 -->
-        <div v-if="activeTab === 'backup'" class="space-y-5">
-          <div v-if="isPluginActive('data-migrate')" class="v2-panel p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 class="text-sm font-bold text-[var(--v2-ink)] flex items-center gap-2">
-                <Sparkles class="text-[var(--v2-accent)]" :size="16" />
-                <span>{{ $t('settings.migrate.title') }}</span>
-              </h3>
-              <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.migrate.desc') }}</p>
-            </div>
-            <button type="button" @click="openMigrateModal" class="v2-btn v2-btn-primary v2-btn-sm shrink-0">
-              <Upload :size="13" />
-              <span>{{ $t('settings.plugins.migrateBtn') }}</span>
-            </button>
-          </div>
-
-          <div class="v2-panel p-5 sm:p-6 space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.backup.title') }}</h3>
-                <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.backup.desc') }}</p>
-              </div>
-              <div class="flex items-center gap-3 flex-wrap">
-                <label class="flex items-center gap-2 cursor-pointer text-xs">
-                  <input type="checkbox" v-model="showBackupEpisodes" class="checkbox" />
-                  <span>{{ $t('settings.backup.includeEpisodes') }}</span>
-                </label>
-                <button type="button" @click="createBackup" :disabled="creatingBackup" class="v2-btn v2-btn-primary v2-btn-sm">
-                  <Database :size="13" />
-                  <span>{{ creatingBackup ? $t('settings.backup.creating') : $t('settings.backup.createNow') }}</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="overflow-x-auto border border-[var(--v2-border)] rounded-xl">
-              <table class="w-full text-left text-xs">
-                <thead>
-                  <tr class="bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-b border-[var(--v2-border)]">
-                    <th class="px-4 py-2.5 font-semibold">{{ $t('settings.backup.tableFile') }}</th>
-                    <th class="px-4 py-2.5 font-semibold">{{ $t('settings.backup.tableSize') }}</th>
-                    <th class="px-4 py-2.5 font-semibold">{{ $t('settings.backup.tableTime') }}</th>
-                    <th class="px-4 py-2.5 font-semibold text-right">{{ $t('settings.backup.tableAction') }}</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-[var(--v2-border)]">
-                  <tr v-if="backupList.length === 0">
-                    <td colspan="4" class="text-center py-8 text-[var(--v2-ink-subtle)]">{{ $t('settings.backup.empty') }}</td>
-                  </tr>
-                  <tr v-for="b in backupList" :key="b.name" class="hover:bg-[var(--v2-surface-2)]/60">
-                    <td class="px-4 py-2.5 font-mono font-semibold">{{ b.name }}</td>
-                    <td class="px-4 py-2.5 font-mono tabular-nums">{{ formatBackupSize(b.size) }}</td>
-                    <td class="px-4 py-2.5 text-[var(--v2-ink-muted)]">{{ formatBackupTime(b.mod_time) }}</td>
-                    <td class="px-4 py-2.5 text-right">
-                      <div class="inline-flex items-center gap-1">
-                        <button type="button" @click="downloadBackup(b.name)" class="v2-btn v2-btn-ghost v2-btn-sm px-2" :title="$t('settings.backup.download')">
-                          <Download :size="13" />
-                        </button>
-                        <button type="button" @click="restoreBackup(b.name)" :disabled="restoringBackup" class="v2-btn v2-btn-ghost v2-btn-sm px-2 text-amber-400" :title="$t('settings.backup.restore')">
-                          <RotateCcw :size="13" />
-                        </button>
-                        <button type="button" @click="deleteBackup(b.name)" :disabled="deletingBackup === b.name" class="v2-btn v2-btn-ghost v2-btn-sm px-2 text-red-400" :title="$t('settings.backup.delete')">
-                          <Trash2 :size="13" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
+        <SettingsCustomRegexTab :ctx="settingsCtx" />
+        <SettingsNotifyTab :ctx="settingsCtx" />
+        <SettingsPluginsTab :ctx="settingsCtx" />
+        <SettingsBackupTab :ctx="settingsCtx" />
         <!-- 实时运行日志控制台 -->
         <CacheStatsCard v-if="activeTab === 'logs'" />
-
-        <div v-if="activeTab === 'logs'" class="v2-panel p-5 sm:p-6 space-y-4">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 class="text-sm font-bold flex items-center gap-2 text-[var(--v2-ink)]">
-                <span>{{ $t('settings.logs.consoleTitle') }}</span>
-                <span class="v2-pill font-mono text-[10px]">{{ filteredLogs.length }} / {{ logs.length }}</span>
-              </h3>
-              <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.logs.consoleDesc') }}</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="relative">
-                <Search :size="12" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)]" />
-                <input v-model="logFilter" type="text" :placeholder="$t('settings.logs.searchPlaceholder')" class="v2-input pl-7 h-8 w-44 text-xs font-mono" />
-              </div>
-              <label class="flex items-center gap-1.5 text-xs cursor-pointer border border-[var(--v2-border)] px-2.5 h-8 rounded-lg">
-                <input type="checkbox" v-model="autoRefreshLogs" class="checkbox" />
-                <span>{{ $t('settings.logs.autoRefresh') }}</span>
-              </label>
-              <button type="button" class="v2-btn v2-btn-sm" @click="copyAllLogs"><Copy :size="12" /><span>复制</span></button>
-              <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" @click="fetchLogs" :disabled="logLoading">
-                <RefreshCw :size="12" :class="{ 'animate-spin': logLoading }" />
-                <span>{{ $t('common.refresh') }}</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <button
-              v-for="lvl in logLevels"
-              :key="lvl.key"
-              type="button"
-              @click="currentLogLevel = lvl.key"
-              class="h-7 px-2.5 rounded-md text-xs font-semibold cursor-pointer transition-colors"
-              :class="currentLogLevel === lvl.key ? 'bg-[var(--v2-accent)] text-white' : 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)]'"
-            >
-              {{ lvl.label }}
-            </button>
-          </div>
-
-          <div ref="logContainerRef" class="bg-[#09090b] text-zinc-300 rounded-xl p-4 font-mono text-[11px] leading-relaxed max-h-[540px] overflow-y-auto space-y-1 border border-[var(--v2-border)]">
-            <div
-              v-for="(line, i) in filteredLogs"
-              :key="i"
-              class="py-0.5 px-1.5 rounded break-all"
-              :class="{
-                'text-red-400 bg-red-500/10': line.includes('❌') || line.includes('ERROR') || line.includes('error') || line.includes('failed'),
-                'text-amber-300 bg-amber-500/10': line.includes('⚠️') || line.includes('WARN') || line.includes('warn'),
-                'text-emerald-400': line.includes('✅') || line.includes('SUCCESS'),
-              }"
-            >
-              {{ line }}
-            </div>
-            <div v-if="filteredLogs.length === 0" class="text-center py-14 text-[var(--v2-ink-subtle)]">
-              {{ logLoading ? '正在加载日志...' : '暂无运行日志' }}
-            </div>
-          </div>
-        </div>
-
-        <!-- 账户与安全 -->
-        <div v-if="activeTab === 'account'" class="space-y-5">
-          <div class="v2-panel p-5 sm:p-6 space-y-5">
-            <div>
-              <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.account.avatarTitle') }}</h3>
-              <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.account.avatarDesc') }}</p>
-            </div>
-
-            <div class="v2-panel-muted p-4 sm:p-5 flex flex-col sm:flex-row items-center sm:items-start gap-5">
-              <div class="shrink-0 cursor-pointer" @click="triggerAvatarSelect" title="点击上传头像">
-                <UserAvatar :src="getVal('USER_AVATAR_URL')" username="admin" size="lg" rounded="full" />
-              </div>
-
-              <div class="flex-1 w-full space-y-3.5">
-                <div class="flex items-center gap-2.5 flex-wrap">
-                  <input
-                    ref="avatarFileInput"
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
-                    class="hidden"
-                    @change="handleAvatarFileChange"
-                  />
-                  <button type="button" @click="triggerAvatarSelect" :disabled="avatarUploading" class="v2-btn v2-btn-primary v2-btn-sm">
-                    <RefreshCw v-if="avatarUploading" :size="13" class="animate-spin" />
-                    <Upload v-else :size="13" />
-                    <span>{{ avatarUploading ? $t('common.loading') : $t('settings.account.upload') }}</span>
-                  </button>
-                  <button v-if="getVal('USER_AVATAR_URL')" type="button" @click="clearAvatar" class="v2-btn v2-btn-sm text-red-400">
-                    <Trash2 :size="13" />
-                    <span>{{ $t('settings.account.resetAvatar') }}</span>
-                  </button>
-                  <span class="text-[11px] text-[var(--v2-ink-subtle)]">支持 JPG, PNG, WebP, GIF, SVG（最大 5 MiB）</span>
-                </div>
-
-                <div class="space-y-1.5">
-                  <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.account.avatarUrlLabel') }}</label>
-                  <div class="flex gap-2">
-                    <input
-                      type="url"
-                      name="anigo_custom_avatar_url"
-                      autocomplete="off"
-                      data-lpignore="true"
-                      data-1p-ignore="true"
-                      :value="getVal('USER_AVATAR_URL')"
-                      @input="(e: Event) => setVal('USER_AVATAR_URL', (e.target as HTMLInputElement).value)"
-                      placeholder="https://example.com/avatar.png"
-                      class="v2-input font-mono text-xs flex-1"
-                    />
-                    <button type="button" @click="saveAvatarUrl" class="v2-btn v2-btn-sm shrink-0">应用链接</button>
-                  </div>
-                </div>
-
-                <p v-if="avatarError" class="text-xs text-red-400 bg-red-500/10 border border-red-500/25 p-2.5 rounded-lg">{{ avatarError }}</p>
-                <p v-if="avatarSuccess" class="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 p-2.5 rounded-lg">{{ avatarSuccess }}</p>
-              </div>
-            </div>
-          </div>
-
-          <div class="v2-panel p-5 sm:p-6 space-y-4">
-            <div>
-              <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.account.title') }}</h3>
-              <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.account.desc') }}</p>
-            </div>
-
-            <form autocomplete="off" @submit.prevent="changePassword" class="max-w-md space-y-3.5">
-              <input type="text" name="username" value="admin" autocomplete="username" readonly tabindex="-1" class="hidden" />
-
-              <div>
-                <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.account.oldPass') }}</label>
-                <input v-model="oldPassword" type="password" autocomplete="current-password" :placeholder="$t('settings.account.oldPassPlaceholder')" class="v2-input" />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.account.newPass') }}</label>
-                <input v-model="newPassword" type="password" autocomplete="new-password" :placeholder="$t('settings.account.newPassPlaceholder')" class="v2-input" />
-              </div>
-              <div>
-                <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.account.confirmPass') }}</label>
-                <input v-model="confirmPassword" type="password" autocomplete="new-password" :placeholder="$t('settings.account.confirmPassPlaceholder')" class="v2-input" />
-              </div>
-
-              <button type="submit" :disabled="changingPassword" class="v2-btn v2-btn-primary">
-                <Lock :size="14" />
-                <span>{{ changingPassword ? $t('settings.account.submitting') : $t('settings.account.submit') }}</span>
-              </button>
-
-              <p v-if="passwordMsg" class="text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 p-2.5 rounded-lg">{{ passwordMsg }}</p>
-              <p v-if="passwordError" class="text-xs text-red-400 bg-red-500/10 border border-red-500/25 p-2.5 rounded-lg">{{ passwordError }}</p>
-            </form>
-          </div>
-
-          <div class="v2-panel p-5 sm:p-6 space-y-4">
-            <div class="flex items-center justify-between gap-3">
-              <div>
-                <h3 class="text-sm font-bold flex items-center gap-2 text-[var(--v2-ink)]">
-                  <Zap class="text-[var(--v2-accent)]" :size="16" />
-                  <span>系统版本与在线更新</span>
-                </h3>
-                <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">检测 Ani-Go GitHub Releases 最新版本</p>
-              </div>
-              <span v-if="currentVersion" class="v2-pill font-mono text-xs">{{ currentVersion }}</span>
-            </div>
-
-            <div class="v2-panel-muted p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div class="text-xs space-y-1">
-                <div>
-                  <span class="font-semibold">当前版本：</span>
-                  <span class="font-mono text-[var(--v2-accent)]">{{ currentVersion || '—' }}</span>
-                </div>
-                <div class="text-[11px] text-[var(--v2-ink-muted)]">
-                  仓库：<a href="https://github.com/xiaoyueRX/Ani-Go/releases" target="_blank" rel="noopener noreferrer" class="text-[var(--v2-accent)] hover:underline">github.com/xiaoyueRX/Ani-Go</a>
-                </div>
-              </div>
-              <div class="flex items-center gap-2">
-                <button v-if="hasNewVersion && canSelfUpdate" type="button" @click="triggerUpdate" :disabled="updating" class="v2-btn v2-btn-primary v2-btn-sm">
-                  <Download :size="13" />
-                  <span>{{ updating ? '正在升级...' : `升级至 ${latestVersion}` }}</span>
-                </button>
-                <button type="button" @click="triggerManualCheckUpdate" :disabled="checkingUpdate" class="v2-btn v2-btn-sm">
-                  <RefreshCw :size="13" :class="{ 'animate-spin': checkingUpdate }" />
-                  <span>{{ checkingUpdate ? '正在检测...' : '检查新版本' }}</span>
-                </button>
-              </div>
-            </div>
-
-            <p v-if="manualCheckMsg" class="text-xs p-2.5 rounded-lg border" :class="manualCheckMsgType === 'success' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-red-500/10 text-red-400 border-red-500/25'">
-              {{ manualCheckMsg }}
-            </p>
-
-            <div class="v2-panel-muted p-3.5 flex items-center justify-between gap-4">
-              <div>
-                <div class="text-xs font-semibold">自动检测最新版本 (AUTO_CHECK_UPDATE)</div>
-                <p class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">开启后在页面打开时静默探测 GitHub Releases</p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                class="v2-switch"
-                :aria-checked="getVal('AUTO_CHECK_UPDATE') !== 'false'"
-                @click="toggleAutoCheckUpdate"
-              >
-                <span class="v2-switch-thumb"></span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 新增 / 导入插件弹窗 -->
-    <div v-if="showPluginModal" class="modal modal-open">
-      <fieldset :disabled="pluginSaving" class="modal-box max-w-2xl space-y-5">
-        <div class="flex items-center justify-between gap-3">
-          <div>
-            <h3 class="text-base font-bold flex items-center gap-2 text-[var(--v2-ink)]">
-              <Sparkles class="text-[var(--v2-accent)]" :size="18" />
-              <span>{{ $t('settings.plugins.modalTitle') }}</span>
-            </h3>
-            <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.plugins.modalDesc') }}</p>
-          </div>
-          <button type="button" @click="showPluginModal = false" :aria-label="$t('settings.plugins.cancel')" class="v2-btn v2-btn-ghost v2-btn-sm px-2">
-            <X :size="16" />
-          </button>
-        </div>
-
-        <div class="app-segmented w-full grid grid-cols-2">
-          <button
-            type="button"
-            class="app-segmented-btn justify-center"
-            :data-active="pluginModalTab === 'webhook'"
-            @click="pluginModalTab = 'webhook'"
-          >
-            {{ $t('settings.plugins.tabWebhook') }}
-          </button>
-          <button
-            type="button"
-            class="app-segmented-btn justify-center"
-            :data-active="pluginModalTab === 'json'"
-            @click="pluginModalTab = 'json'"
-          >
-            {{ $t('settings.plugins.tabJson') }}
-          </button>
-        </div>
-
-        <div v-if="pluginModalTab === 'webhook'" class="space-y-3.5">
-          <div class="space-y-1">
-            <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.nameLabel') }}</label>
-            <input v-model="pluginForm.name" type="text" :placeholder="$t('settings.plugins.namePlaceholder')" class="v2-input text-xs" />
-          </div>
-          <div class="space-y-1">
-            <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.urlLabel') }}</label>
-            <input v-model="pluginForm.url" type="url" :placeholder="$t('settings.plugins.urlPlaceholder')" class="v2-input font-mono text-xs" />
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="space-y-1">
-              <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.secretLabel') }}</label>
-              <input v-model="pluginForm.secret" type="password" :placeholder="$t('settings.plugins.secretPlaceholder')" class="v2-input font-mono text-xs" />
-            </div>
-            <div class="space-y-1">
-              <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.descLabel') }}</label>
-              <input v-model="pluginForm.description" type="text" :placeholder="$t('settings.plugins.descPlaceholder')" class="v2-input text-xs" />
-            </div>
-          </div>
-          <div class="space-y-1.5">
-            <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.eventsLabel') }}</label>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 v2-panel-muted p-3">
-              <label v-for="ev in availablePluginEvents" :key="ev.id" class="flex items-center gap-2 cursor-pointer text-xs">
-                <input type="checkbox" :value="ev.id" v-model="pluginForm.events" class="checkbox" />
-                <span>{{ $t('settings.plugins.events.' + ev.label) }} ({{ ev.id }})</span>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <div v-else class="space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.jsonLabel') }}</label>
-            <label class="v2-btn v2-btn-sm cursor-pointer">
-              <Upload :size="12" />
-              <span>{{ $t('settings.plugins.selectFile') }}</span>
-              <input type="file" accept=".json,application/json" class="hidden" @change="handlePluginFileImport" />
-            </label>
-          </div>
-          <textarea
-            :disabled="pluginFileReading"
-            v-model="pluginJsonText"
-            rows="9"
-            class="textarea font-mono text-xs leading-relaxed"
-            :placeholder="$t('settings.plugins.jsonPlaceholder')"
-          ></textarea>
-        </div>
-
-        <p v-if="pluginJsonError" class="text-xs text-red-400 bg-red-500/10 border border-red-500/25 p-3 rounded-lg">{{ pluginJsonError }}</p>
-
-        <div class="modal-action">
-          <button type="button" @click="showPluginModal = false" class="v2-btn v2-btn-ghost">{{ $t('settings.plugins.cancel') }}</button>
-          <button type="button" @click="submitPluginForm" :disabled="pluginSaving || pluginFileReading" class="v2-btn v2-btn-primary">
-            <span v-if="pluginSaving" class="loading loading-spinner loading-xs"></span>
-            <span v-else>{{ $t('settings.plugins.confirmImport') }}</span>
-          </button>
-        </div>
-      </fieldset>
-    </div>
-
-    <!-- 数据导入与迁移弹窗 -->
-    <div v-if="showMigrateModal" class="modal modal-open">
-      <div class="modal-box max-w-xl space-y-5">
-        <div class="flex items-center justify-between gap-3">
-          <div>
-            <h3 class="text-base font-bold flex items-center gap-2 text-[var(--v2-ink)]">
-              <Database class="text-[var(--v2-accent)]" :size="18" />
-              <span>{{ $t('settings.migrate.title') }}</span>
-            </h3>
-            <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.migrate.desc') }}</p>
-          </div>
-          <button type="button" @click="showMigrateModal = false" class="v2-btn v2-btn-ghost v2-btn-sm px-2">
-            <X :size="16" />
-          </button>
-        </div>
-
-        <div class="app-segmented w-full grid grid-cols-2">
-          <button type="button" class="app-segmented-btn justify-center" :data-active="migrateMode === 'upload'" @click="migrateMode = 'upload'">
-            {{ $t('settings.migrate.tabUpload') }}
-          </button>
-          <button type="button" class="app-segmented-btn justify-center" :data-active="migrateMode === 'path'" @click="migrateMode = 'path'">
-            {{ $t('settings.migrate.tabPath') }}
-          </button>
-        </div>
-
-        <div v-if="migrateMode === 'upload'" class="border border-dashed border-[var(--v2-border-strong)] rounded-xl p-6 text-center bg-[var(--v2-surface-2)] cursor-pointer relative hover:border-[var(--v2-accent)]/60 transition-colors">
-          <input type="file" accept=".db,.sqlite,.sqlite3,.json,.zip" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" @change="onMigrateFileSelect" />
-          <div class="flex flex-col items-center gap-2 pointer-events-none">
-            <div class="w-11 h-11 rounded-xl bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] flex items-center justify-center">
-              <Upload :size="20" />
-            </div>
-            <p class="text-xs font-semibold">{{ migrateFile ? migrateFile.name : $t('settings.migrate.selectFile') }}</p>
-            <p class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.migrate.fileHint') }}</p>
-          </div>
-        </div>
-
-        <div v-else class="space-y-1.5">
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.migrate.pathLabel') }}</label>
-          <input v-model="migratePath" type="text" :placeholder="$t('settings.migrate.pathPlaceholder')" class="v2-input font-mono text-xs" />
-        </div>
-
-        <div class="v2-panel-muted p-3 text-xs text-[var(--v2-ink-muted)] leading-relaxed">{{ $t('settings.migrate.notice') }}</div>
-
-        <div v-if="migrateResult" class="v2-panel border-emerald-500/30 bg-emerald-500/10 p-4 space-y-2.5">
-          <div class="flex items-center gap-2 text-emerald-400 font-bold text-xs">
-            <Check :size="15" />
-            <span>{{ $t('settings.migrate.resultTitle') }}</span>
-          </div>
-          <div class="grid grid-cols-3 gap-2 text-center font-mono">
-            <div class="p-2 rounded-lg bg-[var(--v2-surface)]">
-              <div class="text-base font-bold text-[var(--v2-accent)]">+{{ migrateResult.Subscriptions || 0 }}</div>
-              <div class="text-[10px] text-[var(--v2-ink-subtle)]">{{ $t('settings.migrate.subsCount') }}</div>
-            </div>
-            <div class="p-2 rounded-lg bg-[var(--v2-surface)]">
-              <div class="text-base font-bold text-emerald-400">+{{ migrateResult.Episodes || 0 }}</div>
-              <div class="text-[10px] text-[var(--v2-ink-subtle)]">{{ $t('settings.migrate.epsCount') }}</div>
-            </div>
-            <div class="p-2 rounded-lg bg-[var(--v2-surface)]">
-              <div class="text-base font-bold">+{{ migrateResult.Downloads || 0 }}</div>
-              <div class="text-[10px] text-[var(--v2-ink-subtle)]">{{ $t('settings.migrate.dlsCount') }}</div>
-            </div>
-          </div>
-          <p v-if="migrateResult.Skipped" class="text-xs text-[var(--v2-ink-muted)]">{{ migrateResult.Skipped }} {{ $t('settings.migrate.skippedCount') }}</p>
-          <div v-if="migrateResult.Errors && migrateResult.Errors.length" class="text-[11px] text-red-400">
-            <div class="font-semibold mb-1">{{ $t('settings.migrate.errorsTitle') }}:</div>
-            <ul class="list-disc list-inside space-y-0.5 font-mono">
-              <li v-for="err in migrateResult.Errors" :key="err">{{ err }}</li>
-            </ul>
-          </div>
-        </div>
-
-        <p v-if="migrateError" class="text-xs text-red-400 bg-red-500/10 border border-red-500/25 p-3 rounded-lg">{{ migrateError }}</p>
-
-        <div class="modal-action">
-          <button type="button" @click="showMigrateModal = false" class="v2-btn v2-btn-ghost">{{ migrateResult ? $t('settings.migrate.closeBtn') : '取消' }}</button>
-          <button
-            v-if="!migrateResult"
-            type="button"
-            @click="executeMigration"
-            :disabled="migrating || (migrateMode === 'upload' && !migrateFile)"
-            class="v2-btn v2-btn-primary"
-          >
-            <span v-if="migrating" class="loading loading-spinner loading-xs"></span>
-            <Upload v-else :size="13" />
-            <span>{{ migrating ? $t('settings.migrate.importing') : $t('settings.migrate.startBtn') }}</span>
-          </button>
-        </div>
+        <SettingsLogsTab :ctx="settingsCtx" />
+        <SettingsAccountTab :ctx="settingsCtx" />
       </div>
     </div>
   </div>

@@ -171,9 +171,8 @@ func (p *MetadataMappingPlugin) releaseInFlight(subID uint) {
 func resolveTMDBConfig(gormDB *gorm.DB) (apiKey, language string, mirrors []string) {
 	readValue := func(key string) string {
 		if gormDB != nil {
-			var s database.Setting
-			if err := gormDB.Where("key = ?", key).First(&s).Error; err == nil {
-				if v := strings.TrimSpace(s.Value); v != "" {
+			if raw, ok, err := database.GetSettingOptional(gormDB, key); err == nil && ok {
+				if v := strings.TrimSpace(raw); v != "" {
 					return v
 				}
 			}

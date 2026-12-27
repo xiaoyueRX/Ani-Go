@@ -3,6 +3,7 @@ package database
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -187,4 +188,24 @@ func InitDefaultUser(hashFunc func(string) (string, error)) error {
 	}
 	log.Println("已创建管理员账号 admin")
 	return nil
+}
+
+// GetSettingOptional 静默读取单个 settings 键值，未配置（ErrRecordNotFound）不输出红字 GORM 错误日志。
+func GetSettingOptional(db *gorm.DB, key string) (string, bool, error) {
+	if db == nil {
+		return "", false, nil
+	}
+	silentLogger := logger.Default.LogMode(logger.Silent)
+	if db.Logger != nil {
+		silentLogger = db.Logger.LogMode(logger.Silent)
+	}
+	var s Setting
+	err := db.Session(&gorm.Session{Logger: silentLogger}).Where("key = ?", key).First(&s).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return s.Value, true, nil
 }

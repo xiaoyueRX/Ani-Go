@@ -497,23 +497,17 @@ func (tm *TemplateManager) LoadFromDB() error {
 		return nil
 	}
 
-	var setting database.Setting
-	err := db.Where("key = ?", NotifyTemplatesSettingKey).First(&setting).Error
+	val, found, err := database.GetSettingOptional(db, NotifyTemplatesSettingKey)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			tm.custom = make(map[string]map[string]*parsedTemplate)
-			return nil
-		}
 		return fmt.Errorf("读取通知模板配置失败: %w", err)
 	}
-
-	if strings.TrimSpace(setting.Value) == "" {
+	if !found || strings.TrimSpace(val) == "" {
 		tm.custom = make(map[string]map[string]*parsedTemplate)
 		return nil
 	}
 
 	var rawMap map[string]map[string]string
-	if err := json.Unmarshal([]byte(setting.Value), &rawMap); err != nil {
+	if err := json.Unmarshal([]byte(val), &rawMap); err != nil {
 		return fmt.Errorf("解析 NOTIFY_TEMPLATES_JSON 失败: %w", err)
 	}
 
