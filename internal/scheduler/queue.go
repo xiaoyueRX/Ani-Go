@@ -43,6 +43,7 @@ func (s *Scheduler) enqueue(ctx context.Context, sub database.Subscription, item
 	now := time.Now()
 	ep := database.Episode{SubscriptionID: sub.ID, Season: season, Number: number, Title: item.Title, OriginalName: item.Title, Status: "submitting", TorrentHash: strings.TrimSpace(item.InfoHash), TorrentURL: item.URL, MagnetURL: item.MagnetURL, OriginKey: origin, ReservationKey: &key, GroupName: item.GroupName, Resolution: item.Resolution, FileSize: item.Size, DownloadStartedAt: &now}
 	var reserved bool
+	var slotOccupied bool
 	err := database.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var current database.Subscription
 		r := tx.Where("id = ? AND enabled = ?", sub.ID, true).Limit(1).Find(&current)
@@ -54,16 +55,25 @@ func (s *Scheduler) enqueue(ctx context.Context, sub database.Subscription, item
 		if magnet.IsHexInfoHash(origin) {
 			hashCondition = "origin_key = ? OR torrent_hash = ? COLLATE NOCASE"
 		}
-		query := tx.Model(&database.Episode{}).Where(hashCondition, origin, origin)
+		dupQuery := tx.Model(&database.Episode{}).Where(hashCondition, origin, origin)
 		if item.URL != "" {
-			query = query.Or("torrent_url = ?", item.URL)
+			dupQuery = dupQuery.Or("torrent_url = ?", item.URL)
+		}
+		var dupCount int64
+		if err := dupQuery.Count(&dupCount).Error; err != nil || dupCount > 0 {
+			return err
 		}
 		if number > 0 {
-			query = query.Or("(subscription_id = ? AND season = ? AND number = ?)", sub.ID, season, number)
-		}
-		var count int64
-		if err := query.Count(&count).Error; err != nil || count > 0 {
-			return err
+			var slotCount int64
+			if err := tx.Model(&database.Episode{}).
+				Where("subscription_id = ? AND season = ? AND number = ?", sub.ID, season, number).
+				Count(&slotCount).Error; err != nil {
+				return err
+			}
+			if slotCount > 0 {
+				slotOccupied = true
+				return nil
+			}
 		}
 		if err := tx.Create(&ep).Error; err != nil {
 			return err
@@ -71,8 +81,14 @@ func (s *Scheduler) enqueue(ctx context.Context, sub database.Subscription, item
 		reserved = true
 		return nil
 	})
-	if err != nil || !reserved {
+	if err != nil {
 		return false, err
+	}
+	if !reserved {
+		if slotOccupied && number > 0 {
+			return s.tryEnqueueWashUpgrade(ctx, sub, item, season, number, origin)
+		}
+		return false, nil
 	}
 	err = s.submitEpisode(ctx, sub, ep, item)
 	if errors.Is(err, errSubscriptionRemoved) {

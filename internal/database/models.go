@@ -38,6 +38,7 @@ type Subscription struct {
 	TMDBID            string `gorm:"index"`
 	IMDBID            string `gorm:"index"`
 	StallTimeoutHours int    `gorm:"default:24"`
+	WashPolicyJSON    string `gorm:"type:text;default:''"`
 }
 
 // BGMSubjectID 只返回已经确认属于 Bangumi.tv 的条目标识。
@@ -50,36 +51,37 @@ func (s Subscription) BGMSubjectID() string {
 
 type Episode struct {
 	gorm.Model
-	SubscriptionID     uint `gorm:"not null;index"`
-	Season             int
-	Number             float32 `gorm:"not null"`
-	Title              string
-	Status             string  `gorm:"default:'pending'"`
-	ManualStatus       string  `json:"ManualStatus,omitempty"`
-	ReviewReason       string  `json:"ReviewReason,omitempty"`
-	ReviewKind         string  `json:"ReviewKind,omitempty"`
-	ConfirmedIdentity  string  `json:"ConfirmedIdentity,omitempty"`
-	MovieFeature       *bool   `gorm:"default:false"` // 旧备份缺少正片验证字段时为 nil。
-	TorrentHash        string  `gorm:"index:idx_episode_client_hash"`
-	OriginKey          string  `gorm:"index"`
-	ReservationKey     *string `gorm:"uniqueIndex:idx_episode_claim,where:deleted_at IS NULL"`
-	SourceFile         string
-	SourceModTime      int64 `json:"-"`
-	DownloadRoot       string
-	MagnetURL          string
-	TorrentURL         string `gorm:"index"`
-	OriginalName       string
-	MoveSourcePath     string `gorm:"index:idx_episode_move_pending,where:move_source_path <> ''" json:"-"`
-	MoveSourceModTime  int64  `json:"-"`
-	MoveVolumeRoot     string `json:"-"`
-	MoveVolumeID       string `json:"-"`
-	FinalPath          string
-	FileSize           int64
-	GroupName          string
-	Resolution         string
-	DownloadStartedAt  *time.Time
-	DownloadFinishedAt *time.Time
-	OrganizedAt        *time.Time
+	SubscriptionID      uint `gorm:"not null;index"`
+	Season              int
+	Number              float32 `gorm:"not null"`
+	Title               string
+	Status              string  `gorm:"default:'pending'"`
+	ManualStatus        string  `json:"ManualStatus,omitempty"`
+	ReviewReason        string  `json:"ReviewReason,omitempty"`
+	ReviewKind          string  `json:"ReviewKind,omitempty"`
+	ConfirmedIdentity   string  `json:"ConfirmedIdentity,omitempty"`
+	MovieFeature        *bool   `gorm:"default:false"` // 旧备份缺少正片验证字段时为 nil。
+	TorrentHash         string  `gorm:"index:idx_episode_client_hash"`
+	OriginKey           string  `gorm:"index"`
+	ReservationKey      *string `gorm:"uniqueIndex:idx_episode_claim,where:deleted_at IS NULL"`
+	SourceFile          string
+	SourceModTime       int64 `json:"-"`
+	DownloadRoot        string
+	MagnetURL           string
+	TorrentURL          string `gorm:"index"`
+	OriginalName        string
+	MoveSourcePath      string `gorm:"index:idx_episode_move_pending,where:move_source_path <> ''" json:"-"`
+	MoveSourceModTime   int64  `json:"-"`
+	MoveVolumeRoot      string `json:"-"`
+	MoveVolumeID        string `json:"-"`
+	FinalPath           string
+	FileSize            int64
+	GroupName           string
+	Resolution          string
+	DownloadStartedAt   *time.Time
+	DownloadFinishedAt  *time.Time
+	OrganizedAt         *time.Time
+	WashTargetEpisodeID uint `gorm:"index;default:0" json:"wash_target_episode_id,omitempty"`
 }
 
 type DownloadRecord struct {
@@ -153,4 +155,36 @@ type NotificationAlert struct {
 	IsRead       bool       `gorm:"index;not null;default:false" json:"is_read"`
 	ReadAt       *time.Time `json:"read_at,omitempty"`
 	CreatedAt    time.Time  `gorm:"index" json:"created_at"`
+}
+
+// WashAuditLog 自动洗版审计与待清理队列模型
+type WashAuditLog struct {
+	gorm.Model
+	SubscriptionID    uint       `gorm:"index;not null" json:"subscription_id"`
+	Season            int        `gorm:"index" json:"season"`
+	EpisodeNumber     float32    `gorm:"index" json:"episode_number"`
+	OldEpisodeID      uint       `gorm:"index" json:"old_episode_id"`
+	NewEpisodeID      uint       `gorm:"index" json:"new_episode_id"`
+	OldTitle          string     `gorm:"type:text" json:"old_title"`
+	NewTitle          string     `gorm:"type:text" json:"new_title"`
+	OldGroup          string     `gorm:"size:128" json:"old_group"`
+	NewGroup          string     `gorm:"size:128" json:"new_group"`
+	OldScore          int        `json:"old_score"`
+	NewScore          int        `json:"new_score"`
+	ScoreDelta        int        `json:"score_delta"`
+	OldBreakdownJSON  string     `gorm:"type:text" json:"old_breakdown_json,omitempty"`
+	NewBreakdownJSON  string     `gorm:"type:text" json:"new_breakdown_json,omitempty"`
+	OldFilePath       string     `gorm:"type:text" json:"old_file_path"`
+	NewFilePath       string     `gorm:"type:text" json:"new_file_path"`
+	BackupFilePath    string     `gorm:"type:text" json:"backup_file_path,omitempty"`
+	OldTorrentHash    string     `gorm:"index;size:128" json:"old_torrent_hash"`
+	NewTorrentHash    string     `gorm:"index;size:128" json:"new_torrent_hash"`
+	CleanupPolicy     string     `gorm:"size:32" json:"cleanup_policy"` // immediate | delayed
+	CleanupDelayHours int        `json:"cleanup_delay_hours"`
+	CleanupAfter      *time.Time `gorm:"index" json:"cleanup_after,omitempty"`
+	CleanedAt         *time.Time `json:"cleaned_at,omitempty"`
+	CleanupCancelled  bool       `gorm:"default:false" json:"cleanup_cancelled"`
+	Status            string     `gorm:"index;size:32;not null" json:"status"` // dry_run | upgraded | pending_cleanup | cleaned | failed
+	Reason            string     `gorm:"type:text" json:"reason,omitempty"`
+	ErrorMsg          string     `gorm:"type:text" json:"error_msg,omitempty"`
 }

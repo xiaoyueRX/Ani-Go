@@ -38,6 +38,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/search"
 	"github.com/xiaoyueRX/Ani-Go/internal/source"
 	"github.com/xiaoyueRX/Ani-Go/internal/update"
+	"github.com/xiaoyueRX/Ani-Go/internal/wash"
 	"gorm.io/gorm"
 )
 
@@ -73,6 +74,7 @@ type subscriptionResponse struct {
 	AllowedSubgroups  string  `json:"allowed_subgroups"`
 	SkipBulkUpdate    bool    `json:"skip_bulk_update"`
 	StallTimeoutHours int     `json:"stall_timeout_hours"`
+	WashPolicyJSON    string  `json:"wash_policy_json"`
 	StalledEpisodes   int     `json:"stalled_episodes"`
 	CreatedAt         string  `json:"created_at"`
 	UpdatedAt         string  `json:"updated_at"`
@@ -162,6 +164,7 @@ type updateSubscriptionRequest struct {
 	AllowedSubgroups  *string         `json:"allowed_subgroups"`
 	SkipBulkUpdate    *bool           `json:"skip_bulk_update"`
 	StallTimeoutHours *int            `json:"stall_timeout_hours"`
+	WashPolicyJSON    *string         `json:"wash_policy_json"`
 }
 
 type batchDeleteRequest struct {
@@ -235,6 +238,7 @@ func toSubscriptionResponse(sub database.Subscription) subscriptionResponse {
 		AllowedSubgroups:  sub.AllowedSubgroups,
 		SkipBulkUpdate:    sub.SkipBulkUpdate,
 		StallTimeoutHours: sub.StallTimeoutHours,
+		WashPolicyJSON:    sub.WashPolicyJSON,
 		CreatedAt:         sub.CreatedAt.Format(time.RFC3339),
 		UpdatedAt:         sub.UpdatedAt.Format(time.RFC3339),
 		DeletedAt: func() *string {
@@ -729,6 +733,16 @@ func (s *Server) handleUpdateSubscription(w http.ResponseWriter, r *http.Request
 	}
 	if req.StallTimeoutHours != nil {
 		updates["stall_timeout_hours"] = *req.StallTimeoutHours
+	}
+	if req.WashPolicyJSON != nil {
+		rawWash := strings.TrimSpace(*req.WashPolicyJSON)
+		if rawWash != "" {
+			if _, err := wash.ParseSubscriptionOverride(rawWash); err != nil {
+				writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+				return
+			}
+		}
+		updates["wash_policy_json"] = rawWash
 	}
 
 	if len(updates) == 0 {
@@ -1450,7 +1464,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log.Printf("✅ 已更新 %d 项设置", len(req.Settings))
-	for _, key := range []string{"RSS_INTERVAL", "ORGANIZER_INTERVAL", "SUPPLEMENT_INTERVAL", "BGMTV_SYNC_INTERVAL", "SEED_CLEANUP_INTERVAL"} {
+	for _, key := range []string{"RSS_INTERVAL", "ORGANIZER_INTERVAL", "SUPPLEMENT_INTERVAL", "BGMTV_SYNC_INTERVAL", "SEED_CLEANUP_INTERVAL", "WASH_CLEANUP_INTERVAL"} {
 		if _, ok := req.Settings[key]; ok && s.reloadIntervals != nil {
 			s.reloadIntervals()
 			break
