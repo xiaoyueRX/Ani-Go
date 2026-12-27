@@ -15,7 +15,7 @@ import (
 )
 
 func validatePollingIntervals(settings map[string]string) error {
-	for _, key := range []string{"RSS_INTERVAL", "ORGANIZER_INTERVAL", "SUPPLEMENT_INTERVAL", "BGMTV_SYNC_INTERVAL", "SEED_CLEANUP_INTERVAL", "WASH_CLEANUP_INTERVAL"} {
+	for _, key := range []string{"RSS_INTERVAL", "ORGANIZER_INTERVAL", "SUPPLEMENT_INTERVAL", "BGMTV_SYNC_INTERVAL", "SEED_CLEANUP_INTERVAL", "WASH_CLEANUP_INTERVAL", "MEDIA_SYNC_INTERVAL", "BGMTV_TOKEN_CHECK_INTERVAL", "SEED_AUTO_CLEANUP_INTERVAL"} {
 		raw, ok := settings[key]
 		if !ok {
 			continue

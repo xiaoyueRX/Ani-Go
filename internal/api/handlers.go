@@ -28,6 +28,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"github.com/xiaoyueRX/Ani-Go/internal/downloader"
 	"github.com/xiaoyueRX/Ani-Go/internal/httpx"
+	"github.com/xiaoyueRX/Ani-Go/internal/mediasync"
 	"github.com/xiaoyueRX/Ani-Go/internal/metadata"
 	"github.com/xiaoyueRX/Ani-Go/internal/migrate"
 	"github.com/xiaoyueRX/Ani-Go/internal/notifier"
@@ -1464,7 +1465,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log.Printf("✅ 已更新 %d 项设置", len(req.Settings))
-	for _, key := range []string{"RSS_INTERVAL", "ORGANIZER_INTERVAL", "SUPPLEMENT_INTERVAL", "BGMTV_SYNC_INTERVAL", "SEED_CLEANUP_INTERVAL", "WASH_CLEANUP_INTERVAL"} {
+	for _, key := range []string{"RSS_INTERVAL", "ORGANIZER_INTERVAL", "SUPPLEMENT_INTERVAL", "BGMTV_SYNC_INTERVAL", "SEED_CLEANUP_INTERVAL", "WASH_CLEANUP_INTERVAL", "MEDIA_SYNC_INTERVAL", "BGMTV_TOKEN_CHECK_INTERVAL", "SEED_AUTO_CLEANUP_INTERVAL"} {
 		if _, ok := req.Settings[key]; ok && s.reloadIntervals != nil {
 			s.reloadIntervals()
 			break
@@ -1491,6 +1492,23 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusServiceUnavailable, errorResponse{Error: "设置已保存，定时备份重载失败"})
 			return
 		}
+	}
+
+	// 若更新了 Bangumi Token 或镜像配置，立即热更新 BGM 客户端并触发 Token 健康校验
+	_, bgmTokenUpdated := req.Settings["BGMTV_USER_TOKEN"]
+	if bgmTokenUpdated {
+		provider := s.resolveLiveBGMProvider("")
+		if rawTok, ok := req.Settings["BGMTV_USER_TOKEN"]; ok && strings.TrimSpace(rawTok) != "" {
+			provider.SetUserToken(rawTok)
+		}
+		checkCtx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		bgmStatus := mediasync.CheckBGMToken(checkCtx, database.DB, provider, "settings_update")
+		cancel()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"message":          "设置已更新",
+			"bgm_token_status": bgmStatus,
+		})
+		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]string{"message": "设置已更新"})
@@ -3329,6 +3347,7 @@ func (s *Server) handleBangumiAuthCallback(w http.ResponseWriter, r *http.Reques
 	if p, ok := s.md.(*metadata.BGMTVProvider); ok {
 		p.SetUserToken(tokenResp.AccessToken)
 	}
+	_ = mediasync.RecordOAuthValidStatus(database.DB, me.Username, me.ID)
 	http.Redirect(w, r, "/settings?tab=bangumi&status=success", http.StatusFound)
 }
 func (s *Server) getPublicBaseURL(r *http.Request) string {
