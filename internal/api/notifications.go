@@ -81,7 +81,7 @@ func (s *Server) handleCreateNotificationChannel(w http.ResponseWriter, r *http.
 		return
 	}
 	var req notify.ChannelCreateInput
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "请求格式错误"})
 		return
 	}
@@ -108,7 +108,7 @@ func (s *Server) handleUpdateNotificationChannel(w http.ResponseWriter, r *http.
 		return
 	}
 	var req notify.ChannelUpdateInput
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "请求格式错误"})
 		return
 	}
@@ -160,7 +160,7 @@ func (s *Server) handleTestNotificationChannel(w http.ResponseWriter, r *http.Re
 		Message string `json:"message"`
 	}
 	if r.Body != nil {
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
 			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "请求格式错误"})
 			return
 		}
@@ -202,7 +202,7 @@ func (s *Server) handleUpdateNotificationConfig(w http.ResponseWriter, r *http.R
 	var req struct {
 		CooldownSeconds *int `json:"cooldown_seconds"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.CooldownSeconds == nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil || req.CooldownSeconds == nil {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "请提供有效的 cooldown_seconds 整数"})
 		return
 	}

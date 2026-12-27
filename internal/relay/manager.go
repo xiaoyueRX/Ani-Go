@@ -851,7 +851,7 @@ func (m *Manager) existingTasksByHash(db *gorm.DB) (map[string]database.RelayTas
 func (m *Manager) loadEpisodesByHash(db *gorm.DB) map[string]database.Episode {
 	res := make(map[string]database.Episode)
 	var eps []database.Episode
-	if err := db.Where("torrent_hash <> ").Find(&eps).Error; err != nil {
+	if err := db.Where("torrent_hash <> ''").Find(&eps).Error; err != nil {
 		return res
 	}
 	for _, ep := range eps {
@@ -1143,12 +1143,23 @@ func (m *Manager) advanceOneTask(
 			LocalStageDir:      stageDir,
 			Files:              remoteFiles,
 			BandwidthLimitKBps: cfg.BandwidthLimitKBps,
-			OnProgress: func(transferredBytes int64, speedBps int64) {
-				_ = db.Model(&database.RelayTask{}).Where("id = ?", row.ID).Updates(map[string]any{
-					"transferred_bytes":  transferredBytes,
-					"transfer_speed_bps": speedBps,
-				}).Error
-			},
+			OnProgress: func() func(int64, int64) {
+				var lastWrite time.Time
+				var lastBytes int64
+				return func(transferredBytes int64, speedBps int64) {
+					now := time.Now()
+					finished := row.TotalBytes > 0 && transferredBytes >= row.TotalBytes
+					if !finished && !lastWrite.IsZero() && now.Sub(lastWrite) < 1500*time.Millisecond && transferredBytes-lastBytes < 8<<20 {
+						return
+					}
+					lastWrite = now
+					lastBytes = transferredBytes
+					_ = db.Model(&database.RelayTask{}).Where("id = ?", row.ID).Updates(map[string]any{
+						"transferred_bytes":  transferredBytes,
+						"transfer_speed_bps": speedBps,
+					}).Error
+				}
+			}(),
 		})
 		if err != nil {
 			m.cleanupStageDir(row.LocalSavePath, row.ID)

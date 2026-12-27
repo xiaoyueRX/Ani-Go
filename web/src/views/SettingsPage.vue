@@ -2452,7 +2452,7 @@ onUnmounted(() => {
                 </div>
                 <div v-else-if="plugin.id === 'metadata-mapping'" class="flex items-center justify-between gap-2">
                   <span class="text-[11px] text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.metaMappingDesc') }}</span>
-                  <button type="button" class="v2-btn v2-btn-sm shrink-0" @click="activeTab = 'metadata'">
+                  <button type="button" class="v2-btn v2-btn-sm shrink-0" @click="activeTab = 'bangumi'">
                     <Link2 :size="12" />
                     <span>{{ $t('settings.plugins.goMetadataSettings') }}</span>
                   </button>

@@ -111,7 +111,7 @@ func (s *Scheduler) pollMediaSync(ctx context.Context) {
 	report, err := mediasync.RunSync(runCtx, database.DB, cfg, adapter, s.resolveBGMProvider())
 	if report.BGMTokenStatus == mediasync.BGMTokenStatusExpired {
 		st := mediasync.LoadBGMTokenStatus(database.DB, true)
-		if isBGMToken401Status(st) || st.Status == mediasync.BGMTokenStatusExpired {
+		if isBGMToken401Status(st) {
 			s.emitBGMToken401("media_sync", st, strings.Join(report.Errors, "; "))
 		}
 	}

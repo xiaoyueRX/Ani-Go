@@ -61,7 +61,7 @@ type Scheduler struct {
 	pollDownloadsRunning       atomic.Bool
 	pollSupplementRunning      atomic.Bool
 	pollSyncBangumiRunning     atomic.Bool
-	relayManager               *relay.Manager
+	relayManager               atomic.Pointer[relay.Manager]
 	pollSeedCleanupRunning     atomic.Bool
 	pollWashCleanupRunning     atomic.Bool
 	pollBGMGuardRunning        atomic.Bool
@@ -116,7 +116,7 @@ func (s *Scheduler) GetBackupManager() *backup.BackupManager {
 
 // SetRelayManager 绑定远程中转下载管理器（支持运行期热开关调度）。
 func (s *Scheduler) SetRelayManager(mgr *relay.Manager) {
-	s.relayManager = mgr
+	s.relayManager.Store(mgr)
 }
 
 // TriggerOrganizer 立即触发一轮文件整理扫描（供远程中转校验落盘后即时入库使用）。
@@ -125,14 +125,15 @@ func (s *Scheduler) TriggerOrganizer(ctx context.Context) {
 }
 
 func (s *Scheduler) pollRelay(ctx context.Context) {
-	if s.relayManager == nil {
+	mgr := s.relayManager.Load()
+	if mgr == nil {
 		return
 	}
 	if !s.pollRelayRunning.CompareAndSwap(false, true) {
 		return
 	}
 	defer s.pollRelayRunning.Store(false)
-	s.relayManager.Tick(ctx)
+	mgr.Tick(ctx)
 }
 
 // jitteredTicker 创建带随机抖动（±20%）的定时器

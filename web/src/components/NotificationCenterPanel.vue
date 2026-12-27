@@ -145,7 +145,12 @@ async function loadAll() {
 }
 
 async function saveCooldown() {
-  const val = Number(cooldownSeconds.value)
+  const raw = cooldownSeconds.value as unknown
+  if (raw === '' || raw === null || raw === undefined) {
+    notifyToast(t('notifyCenter.cooldownInvalid'), 'error')
+    return
+  }
+  const val = Number(raw)
   if (!Number.isInteger(val) || val < 0 || val > 604800) {
     notifyToast(t('notifyCenter.cooldownInvalid'), 'error')
     return

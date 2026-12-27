@@ -363,7 +363,7 @@ func (m *MikanSource) SearchAnime(ctx context.Context, title string) ([]core.Tor
 	resp, err := m.tryMirrors(ctx, path)
 	if err == nil {
 		defer resp.Body.Close()
-		body, err := io.ReadAll(resp.Body)
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 		if err == nil {
 			successfulPage = true
 			items := parseMikanSearchHTML(string(body), resp.Request.URL.Host)
@@ -384,7 +384,7 @@ func (m *MikanSource) SearchAnime(ctx context.Context, title string) ([]core.Tor
 		resp, err = m.tryMirrors(ctx, path)
 		if err == nil {
 			defer resp.Body.Close()
-			body, err := io.ReadAll(resp.Body)
+			body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 			if err == nil {
 				successfulPage = true
 				items := parseMikanSearchHTML(string(body), resp.Request.URL.Host)
@@ -437,7 +437,7 @@ func (m *MikanSource) searchBySeason(ctx context.Context, title string) ([]core.
 			continue
 		}
 
-		body, err := io.ReadAll(resp.Body)
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 		resp.Body.Close()
 		if err != nil {
 			lastErr = err
@@ -480,7 +480,7 @@ func (m *MikanSource) FetchHistory(ctx context.Context, bangumiID string, filter
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
 		return nil, fmt.Errorf("读取详情页响应失败: %w", err)
 	}
@@ -618,7 +618,7 @@ func (m *MikanSource) fetchPath(ctx context.Context, path string, weekLabel map[
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
 		return nil, err
 	}
@@ -726,7 +726,7 @@ func (m *MikanSource) FetchSubgroups(ctx context.Context, bangumiID string) ([]S
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
 		return nil, fmt.Errorf("读取 Mikan 详情页失败: %w", err)
 	}

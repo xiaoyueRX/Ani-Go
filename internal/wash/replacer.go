@@ -160,12 +160,24 @@ func ExecuteUpgrade(ctx context.Context, req UpgradeRequest) (*database.WashAudi
 	oldPath := strings.TrimSpace(req.OldEpisode.FinalPath)
 	sameTarget := oldPath != "" && pathsReferSameLocation(oldPath, targetPath)
 	backupPath := ""
+	targetBackupPath := ""
 	if sameTarget && fileExists(oldPath) {
 		backupPath = filepath.Join(targetDir, fmt.Sprintf(".anigo-wash-bak-%d-%s", now.UnixNano(), filepath.Base(oldPath)))
 		if err := stageMediaFile(ctx, oldPath, backupPath); err != nil {
 			return recordFailureAudit(ctx, req.DB, req, policy, fmt.Errorf("备份旧版文件失败，已中止替换: %w", err))
 		}
+	} else if !sameTarget && fileExists(targetPath) {
+		// 目标路径已存在其他文件时，同样先创建临时备份，确保回滚无损恢复原文件而非误删
+		targetBackupPath = filepath.Join(targetDir, fmt.Sprintf(".anigo-wash-target-bak-%d-%s", now.UnixNano(), filepath.Base(targetPath)))
+		if err := stageMediaFile(ctx, targetPath, targetBackupPath); err != nil {
+			return recordFailureAudit(ctx, req.DB, req, policy, fmt.Errorf("备份既有目标文件失败，已中止替换: %w", err))
+		}
 	}
+	defer func() {
+		if targetBackupPath != "" && fileExists(targetBackupPath) {
+			_ = os.Remove(targetBackupPath)
+		}
+	}()
 
 	rollbackFilesystem := func() {
 		if sameTarget && backupPath != "" {
@@ -173,6 +185,12 @@ func ExecuteUpgrade(ctx context.Context, req UpgradeRequest) (*database.WashAudi
 				// 极端情况回退复制恢复
 				_ = copyFileWithSync(context.Background(), backupPath, oldPath)
 			}
+			_ = syncDir(targetDir)
+		} else if !sameTarget && targetBackupPath != "" {
+			if err := os.Rename(targetBackupPath, targetPath); err != nil {
+				_ = copyFileWithSync(context.Background(), targetBackupPath, targetPath)
+			}
+			targetBackupPath = ""
 			_ = syncDir(targetDir)
 		} else if !sameTarget {
 			_ = os.Remove(targetPath)
@@ -375,9 +393,20 @@ func ProcessDueCleanups(ctx context.Context, db *gorm.DB, dl core.Downloader, no
 			if firstErr == nil {
 				firstErr = err
 			}
+			retryCount := parseCleanupRetryCount(due[i].ErrorMsg) + 1
+			updates := map[string]any{
+				"error_msg": fmt.Sprintf("[retry %d/5] %s", retryCount, err.Error()),
+			}
+			if retryCount >= 5 {
+				updates["cleanup_cancelled"] = true
+			} else {
+				backoff := []time.Duration{30 * time.Minute, 2 * time.Hour, 6 * time.Hour, 12 * time.Hour}[retryCount-1]
+				nextTry := now.Add(backoff)
+				updates["cleanup_after"] = &nextTry
+			}
 			_ = db.WithContext(ctx).Model(&database.WashAuditLog{}).
 				Where("id = ?", due[i].ID).
-				Update("error_msg", err.Error()).Error
+				Updates(updates).Error
 			continue
 		}
 		cleanedCount++
@@ -647,4 +676,16 @@ func syncDir(dir string) error {
 	}
 	defer f.Close()
 	return f.Sync()
+}
+
+func parseCleanupRetryCount(msg string) int {
+	msg = strings.TrimSpace(msg)
+	if !strings.HasPrefix(msg, "[retry ") {
+		return 0
+	}
+	var n int
+	if _, err := fmt.Sscanf(msg, "[retry %d/", &n); err == nil && n > 0 {
+		return n
+	}
+	return 0
 }

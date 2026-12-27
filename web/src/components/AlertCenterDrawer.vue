@@ -128,7 +128,9 @@ async function markRead(alert: NotificationAlertItem) {
       broadcastUnreadCount(Math.max(0, unreadCount.value - 1))
     }
   } catch {
-    // 忽略瞬时失败
+    if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
+      window.showToast(t('notifyCenter.saveFailed'), 'error')
+    }
   }
 }
 
@@ -148,7 +150,9 @@ async function markAllRead() {
       window.showToast(t('notifyCenter.drawer.markedAllRead'), 'success')
     }
   } catch {
-    // 忽略失败
+    if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
+      window.showToast(t('notifyCenter.saveFailed'), 'error')
+    }
   } finally {
     markingAll.value = false
   }

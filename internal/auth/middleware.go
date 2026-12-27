@@ -119,8 +119,8 @@ func AuthMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// ProxyHeadersMiddleware 处理 Lucky 反向代理转发的头信息
-// Lucky v2.27.2 通过 X-Forwarded-For / X-Forwarded-Proto / X-Forwarded-Host 传递原始请求信息
+// ProxyHeadersMiddleware 处理反向代理转发的头信息
+// 通过 X-Forwarded-For / X-Forwarded-Proto / X-Forwarded-Host 传递原始请求信息
 func ProxyHeadersMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 信任反代头

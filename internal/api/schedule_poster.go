@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
+	"github.com/xiaoyueRX/Ani-Go/internal/metadata"
 	"github.com/xiaoyueRX/Ani-Go/internal/httpx"
 	"github.com/xiaoyueRX/Ani-Go/internal/source"
 )
@@ -244,8 +245,9 @@ func (s *Server) handleScheduleHDCover(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) resolveHDCoverAcrossPlatforms(ctx context.Context, title, bgmID string) (string, string) {
-	// 1. 优先尝试已配置的元数据提供者（TMDB w780 高清竖版海报画质最佳）
-	if s.md != nil && title != "" {
+	// 1. 优先尝试已配置的元数据提供者（若为 TMDB 则 w780 竖版海报画质最佳）
+	_, mdIsBGM := s.md.(*metadata.BGMTVProvider)
+	if s.md != nil && !mdIsBGM && title != "" {
 		tCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 		animes, err := s.md.SearchAnime(tCtx, title)
 		cancel()

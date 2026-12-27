@@ -456,14 +456,21 @@ function proxyImage(url: string | undefined): string {
   return `/api/proxy/image?url=${encodeURIComponent(target)}`
 }
 
+function coverCacheKey(item: TorrentItem): string {
+  return `${item.source || ''}|${item.bangumi_id || ''}|${item.title}`
+}
+
 function getItemCover(item: TorrentItem): string {
-  const url = hdCoverMap.value[item.title] || item.cover_url
+  const key = coverCacheKey(item)
+  const url = hdCoverMap.value[key] || item.cover_url
   return proxyImage(url)
 }
 
 async function resolveHDCover(item: TorrentItem): Promise<string> {
-  if (!item?.title || hdCoverTried.has(item.title)) return ''
-  hdCoverTried.add(item.title)
+  if (!item?.title) return ''
+  const key = coverCacheKey(item)
+  if (hdCoverTried.has(key)) return ''
+  hdCoverTried.add(key)
   try {
     const params: Record<string, string> = { title: item.title }
     if (item.source === 'BGM.tv' && item.bangumi_id) {
@@ -472,17 +479,20 @@ async function resolveHDCover(item: TorrentItem): Promise<string> {
     const { data } = await request.get('/schedule/hd-cover', { params, timeout: 12000 })
     const cover = String(data?.cover_url || '').trim()
     if (cover) {
-      hdCoverMap.value = { ...hdCoverMap.value, [item.title]: cover }
+      hdCoverMap.value = { ...hdCoverMap.value, [key]: cover }
       return cover
     }
-  } catch {}
+  } catch {
+    hdCoverTried.delete(key)
+  }
   return ''
 }
 
 async function handleCoverError(item: TorrentItem, e: Event) {
   const img = e.target as HTMLImageElement | null
   if (!img) return
-  if (!hdCoverTried.has(item.title)) {
+  const key = coverCacheKey(item)
+  if (!hdCoverTried.has(key)) {
     const fallback = await resolveHDCover(item)
     if (fallback) {
       img.style.opacity = '1'
@@ -496,7 +506,8 @@ async function hydrateMissingCovers(days: WeekDay[]) {
   const missing: TorrentItem[] = []
   for (const day of days) {
     for (const item of day.items || []) {
-      if (!item.cover_url && !hdCoverMap.value[item.title] && !hdCoverTried.has(item.title)) {
+      const key = coverCacheKey(item)
+      if (!item.cover_url && !hdCoverMap.value[key] && !hdCoverTried.has(key)) {
         missing.push(item)
       }
     }
@@ -557,13 +568,13 @@ function gotoPreviousSeason() {
 async function fetchSchedule(allowMikanFallback = false) {
   loading.value = true
   error.value = ''
-  try {
-    let endpoint = '/schedule'
-    const params: Record<string, any> = { year: selectedYear.value, season: selectedSeason.value }
-    if (scheduleSource.value === 'bangumi') endpoint = '/schedule/bangumi'
-    else if (scheduleSource.value === 'yuc') params.source = 'yuc'
-    else params.source = 'mikan'
+  let endpoint = '/schedule'
+  const params: Record<string, any> = { year: selectedYear.value, season: selectedSeason.value }
+  if (scheduleSource.value === 'bangumi') endpoint = '/schedule/bangumi'
+  else if (scheduleSource.value === 'yuc') params.source = 'yuc'
+  else params.source = 'mikan'
 
+  try {
     const { data } = await request.get(endpoint, { params, timeout: 30000 })
     applyScheduleData(data)
   } catch (e: any) {
@@ -571,7 +582,7 @@ async function fetchSchedule(allowMikanFallback = false) {
       await checkAuth()
       if (isAuthenticated.value) {
         try {
-          const { data } = await request.get('/schedule', { params: { year: selectedYear.value, season: selectedSeason.value }, timeout: 30000 })
+          const { data } = await request.get(endpoint, { params, timeout: 30000 })
           applyScheduleData(data)
           return
         } catch {}
@@ -1192,8 +1203,8 @@ onUnmounted(() => {
         <!-- 桌面端左侧竖版海报栏 -->
         <div class="hidden md:block md:w-[270px] lg:w-[290px] shrink-0 relative bg-[var(--v2-surface-2)] border-r border-[var(--v2-border)] min-h-[420px]">
           <img
-            v-if="selectedItem.cover_url"
-            :src="proxyImage(selectedItem.cover_url)"
+            v-if="getItemCover(selectedItem)"
+            :src="getItemCover(selectedItem)"
             :alt="selectedMetadata?.anime?.title_cn || selectedItem.title"
             class="w-full h-full object-cover"
             decoding="async"
@@ -1221,8 +1232,8 @@ onUnmounted(() => {
             <!-- 手机端紧凑缩略海报 -->
             <div class="md:hidden w-20 aspect-[2/3] rounded-xl overflow-hidden shrink-0 border border-[var(--v2-border)] bg-[var(--v2-surface-2)] relative">
               <img
-                v-if="selectedItem.cover_url"
-                :src="proxyImage(selectedItem.cover_url)"
+                v-if="getItemCover(selectedItem)"
+                :src="getItemCover(selectedItem)"
                 :alt="selectedMetadata?.anime?.title_cn || selectedItem.title"
                 class="w-full h-full object-cover"
                 decoding="async"

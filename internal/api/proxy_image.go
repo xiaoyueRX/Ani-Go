@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -60,4 +61,36 @@ func serveRasterImage(w http.ResponseWriter, resp *http.Response) {
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Cache-Control", "public, max-age=604800")
 	io.Copy(w, io.LimitReader(body, maxSize))
+}
+
+// validatePublicRSSURL 校验 RSS 预览目标地址，阻断非 http(s)、回环、私网与云元数据 IP（SSRF 防护）。
+func validatePublicRSSURL(raw string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+		return errors.New("仅允许有效的 http/https RSS 地址")
+	}
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || host == "metadata.google.internal" {
+		return errors.New("禁止访问本地或内网地址")
+	}
+	checkIP := func(ip net.IP) error {
+		if ip == nil {
+			return nil
+		}
+		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() {
+			return errors.New("禁止访问回环、私网或元数据地址")
+		}
+		return nil
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return checkIP(ip)
+	}
+	if ips, err := net.LookupIP(host); err == nil {
+		for _, ip := range ips {
+			if err := checkIP(ip); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

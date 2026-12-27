@@ -715,6 +715,7 @@ func listSQLiteTables(ctx context.Context, db *sql.DB) (map[string]map[string]bo
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	_ = rows.Close()
 
 	out := make(map[string]map[string]bool, len(names))
 	for _, name := range names {

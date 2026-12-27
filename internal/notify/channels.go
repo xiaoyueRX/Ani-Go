@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -156,6 +157,13 @@ func validateHTTPURL(raw, fieldName string) error {
 	scheme := strings.ToLower(u.Scheme)
 	if (scheme != "http" && scheme != "https") || u.Host == "" {
 		return fmt.Errorf("%s 必须为有效的 http 或 https 地址", fieldName)
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "metadata.google.internal" {
+		return fmt.Errorf("%s 禁止指向云元数据地址", fieldName)
+	}
+	if ip := net.ParseIP(host); ip != nil && (ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast()) {
+		return fmt.Errorf("%s 禁止指向链路本地/云元数据地址", fieldName)
 	}
 	return nil
 }
@@ -359,7 +367,26 @@ func formatPlainMessage(ev Event) string {
 
 func doJSONPost(ctx context.Context, client *http.Client, targetURL string, body []byte, headers map[string]string, secrets ...string) (int, []byte, error) {
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+		client = &http.Client{
+			Timeout: 10 * time.Second,
+			CheckRedirect: func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 5 {
+					return errors.New("重定向次数过多")
+				}
+				if err := validateHTTPURL(req.URL.String(), "redirect"); err != nil {
+					return err
+				}
+				if len(via) > 0 && !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
+					req.Header.Del("X-Ani-Go-Signature")
+					for k := range req.Header {
+						if isSensitiveHeaderKey(k) {
+							req.Header.Del(k)
+						}
+					}
+				}
+				return nil
+			},
+		}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(body))
 	if err != nil {

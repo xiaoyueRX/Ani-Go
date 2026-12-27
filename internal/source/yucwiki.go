@@ -91,7 +91,8 @@ func (y *YucWikiSource) seasonPath(year, season int) string {
 }
 
 func (y *YucWikiSource) FetchWeekSchedule(ctx context.Context, year, season int) ([]WeekDayItem, error) {
-	cacheKey := fmt.Sprintf("schedule:%d:%d", year, season)
+	path := y.seasonPath(year, season)
+	cacheKey := "schedule:" + path
 	if val, ok := y.cache.Load(cacheKey); ok {
 		if item, ok := val.(yucCacheItem); ok {
 			if time.Since(item.timestamp) < 6*time.Hour {
@@ -100,7 +101,7 @@ func (y *YucWikiSource) FetchWeekSchedule(ctx context.Context, year, season int)
 		}
 	}
 
-	url := y.baseURL + y.seasonPath(year, season)
+	url := y.baseURL + path
 
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
@@ -113,8 +114,11 @@ func (y *YucWikiSource) FetchWeekSchedule(ctx context.Context, year, season int)
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("yucwiki 返回异常状态码: %d", resp.StatusCode)
+	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +295,7 @@ func (y *YucWikiSource) FetchSPItems(ctx context.Context, year, season int) ([]c
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
 		return nil, err
 	}

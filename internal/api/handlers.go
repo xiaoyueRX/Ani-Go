@@ -2112,11 +2112,14 @@ func (s *Server) handleProxyImage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, err := client.Do(req)
-	if (err != nil || (resp != nil && resp.StatusCode != http.StatusOK)) && (strings.Contains(imageURL, "mikanani.me") || strings.Contains(imageURL, "mikanime.tv")) {
+	hostLower := strings.ToLower(parsedURL.Hostname())
+	if (err != nil || (resp != nil && resp.StatusCode != http.StatusOK)) && (hostLower == "mikanani.me" || strings.HasSuffix(hostLower, ".mikanani.me") || hostLower == "mikanime.tv" || strings.HasSuffix(hostLower, ".mikanime.tv")) {
 		if resp != nil {
 			resp.Body.Close()
 		}
-		altURL := strings.Replace(strings.Replace(imageURL, "mikanani.me", "mikanani.kas.pub", 1), "mikanime.tv", "mikanani.kas.pub", 1)
+		altCopy := *parsedURL
+		altCopy.Host = "mikanani.kas.pub"
+		altURL := altCopy.String()
 		if altParsed, aErr := url.Parse(altURL); aErr == nil && allowedImageURL(altParsed) {
 			if altReq, rErr := http.NewRequestWithContext(r.Context(), http.MethodGet, altURL, nil); rErr == nil {
 				altReq.Header.Set("User-Agent", req.Header.Get("User-Agent"))
@@ -3544,12 +3547,16 @@ func (s *Server) handlePreviewRSS(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		URL string `json:"url"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.URL) == "" {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil || strings.TrimSpace(req.URL) == "" {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "必须提供有效的 RSS URL"})
 		return
 	}
 
 	targetURL := strings.TrimSpace(req.URL)
+	if err := validatePublicRSSURL(targetURL); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 
@@ -3567,6 +3574,12 @@ func (s *Server) handlePreviewRSS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	client := httpx.New(8 * time.Second)
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return errors.New("重定向次数过多")
+		}
+		return validatePublicRSSURL(req.URL.String())
+	}
 	var resp *http.Response
 	var lastErr error
 

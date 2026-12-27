@@ -67,7 +67,13 @@ const washSubgroupOrder = ref<string>(
 )
 
 function buildWashPolicyJSON(): string {
-  const ov: Record<string, any> = {}
+  const ov: Record<string, any> = { ...initialWashObj }
+  delete ov.enabled
+  delete ov.dry_run
+  delete ov.min_score_delta
+  delete ov.cleanup_policy
+  delete ov.cleanup_delay_hours
+  delete ov.subgroup_weights
   if (washEnabledMode.value === 'enabled') ov.enabled = true
   else if (washEnabledMode.value === 'disabled') ov.enabled = false
 
