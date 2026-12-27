@@ -905,6 +905,9 @@ func (s *Server) handleListDownloads(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "无法取得下载任务，请检查下载器连接"})
 		return
 	}
+	if !strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("scope")), "all") {
+		tasks = downloader.FilterManagedTasks(r.Context(), s.downloader, database.DB, tasks)
+	}
 
 	type downloadResponse struct {
 		Hash          string  `json:"hash"`

@@ -68,13 +68,14 @@ func TestQBittorrentHealthMockServerBoundaries(t *testing.T) {
 		case "/api/v2/torrents/info":
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode([]map[string]interface{}{
-				{"hash": strings.Repeat("1", 40), "name": "err-t", "state": "error", "dlspeed": 0, "upspeed": 0},
-				{"hash": strings.Repeat("2", 40), "name": "miss-t", "state": "missingFiles", "dlspeed": 0, "upspeed": 0},
-				{"hash": strings.Repeat("3", 40), "name": "stall-dl", "state": "stalledDL", "dlspeed": 0, "upspeed": 0},
-				{"hash": strings.Repeat("4", 40), "name": "stall-up", "state": "stalledUP", "dlspeed": 0, "upspeed": 0},
-				{"hash": strings.Repeat("5", 40), "name": "chk", "state": "checkingDL", "dlspeed": 0, "upspeed": 0},
-				{"hash": strings.Repeat("6", 40), "name": "mov", "state": "moving", "dlspeed": 0, "upspeed": 0},
-				{"hash": strings.Repeat("7", 40), "name": "custom", "state": "unknownCustom", "dlspeed": 256, "upspeed": 0},
+				{"hash": strings.Repeat("1", 40), "name": "err-t", "category": "ani-go", "state": "error", "dlspeed": 0, "upspeed": 0},
+				{"hash": strings.Repeat("2", 40), "name": "miss-t", "category": "ani-go", "state": "missingFiles", "dlspeed": 0, "upspeed": 0},
+				{"hash": strings.Repeat("3", 40), "name": "stall-dl", "category": "ani-go", "state": "stalledDL", "dlspeed": 0, "upspeed": 0},
+				{"hash": strings.Repeat("4", 40), "name": "stall-up", "category": "ani-go", "state": "stalledUP", "dlspeed": 0, "upspeed": 0},
+				{"hash": strings.Repeat("5", 40), "name": "chk", "category": "ani-go", "state": "checkingDL", "dlspeed": 0, "upspeed": 0},
+				{"hash": strings.Repeat("6", 40), "name": "mov", "category": "ani-go", "state": "moving", "dlspeed": 0, "upspeed": 0},
+				{"hash": strings.Repeat("7", 40), "name": "custom", "category": "ani-go", "state": "unknownCustom", "dlspeed": 256, "upspeed": 0},
+				{"hash": strings.Repeat("8", 40), "name": "GTA6.Xbox", "category": "", "state": "missingFiles", "dlspeed": 0, "upspeed": 0},
 			})
 		default:
 			http.NotFound(w, r)
@@ -114,16 +115,16 @@ func TestQBittorrentHealthMockServerBoundaries(t *testing.T) {
 				DHTNodes:         DefaultMinDHTNodes,
 			},
 			tasks: []core.DownloadTask{
-				{Hash: strings.Repeat("1", 40), Status: "allocating"},
-				{Hash: strings.Repeat("2", 40), Status: "queuedDL"},
-				{Hash: strings.Repeat("3", 40), Status: "checkingDL"},
-				{Hash: strings.Repeat("4", 40), Status: "moving"},
-				{Hash: strings.Repeat("5", 40), Status: "stalledUP"},
-				{Hash: strings.Repeat("6", 40), Status: "forcedUP"},
-				{Hash: strings.Repeat("7", 40), Status: "pausedDL"},
-				{Hash: strings.Repeat("8", 40), Status: "stoppedUP"},
-				{Hash: strings.Repeat("9", 40), Status: "customActive", SpeedDown: 128},
-				{Hash: strings.Repeat("a", 40), Status: "customIdle"},
+				{Hash: strings.Repeat("1", 40), Status: "allocating", Category: "ani-go"},
+				{Hash: strings.Repeat("2", 40), Status: "queuedDL", Category: "ani-go"},
+				{Hash: strings.Repeat("3", 40), Status: "checkingDL", Category: "ani-go"},
+				{Hash: strings.Repeat("4", 40), Status: "moving", Category: "ani-go"},
+				{Hash: strings.Repeat("5", 40), Status: "stalledUP", Category: "ani-go"},
+				{Hash: strings.Repeat("6", 40), Status: "forcedUP", Category: "ani-go"},
+				{Hash: strings.Repeat("7", 40), Status: "pausedDL", Category: "ani-go"},
+				{Hash: strings.Repeat("8", 40), Status: "stoppedUP", Category: "ani-go"},
+				{Hash: strings.Repeat("9", 40), Status: "customActive", Category: "ani-go", SpeedDown: 128},
+				{Hash: strings.Repeat("a", 40), Status: "customIdle", Category: "ani-go"},
 			},
 		}
 		rep := InspectQBHealth(context.Background(), fd, t.TempDir())
@@ -149,8 +150,8 @@ func TestQBittorrentHealthMockServerBoundaries(t *testing.T) {
 		case "/api/v2/torrents/info":
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode([]map[string]interface{}{
-				{"hash": strings.Repeat("a", 40), "name": "dl1", "state": "downloading", "dlspeed": 300, "upspeed": 50},
-				{"hash": strings.Repeat("b", 40), "name": "dl2", "state": "uploading", "dlspeed": 100, "upspeed": 250},
+				{"hash": strings.Repeat("a", 40), "name": "dl1", "category": "ani-go", "state": "downloading", "dlspeed": 300, "upspeed": 50},
+				{"hash": strings.Repeat("b", 40), "name": "dl2", "category": "ani-go", "state": "uploading", "dlspeed": 100, "upspeed": 250},
 			})
 		default:
 			http.NotFound(w, r)
@@ -192,6 +193,9 @@ func TestQBittorrentHealthMockServerBoundaries(t *testing.T) {
 	}
 
 	// 5. Non-QBHealthInspector downloader -> ConnectionStatus=unsupported and sums both speeds
+	origDB := database.DB
+	database.DB = nil
+	t.Cleanup(func() { database.DB = origDB })
 	ni := &nonInspectorDownloader{
 		tasks: []core.DownloadTask{{Hash: strings.Repeat("f", 40), Status: "downloading", SpeedDown: 500, SpeedUp: 300}},
 	}

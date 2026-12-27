@@ -64,6 +64,7 @@ func TestQBHealthAndOrphanEndpoints(t *testing.T) {
 		tasks: []core.DownloadTask{
 			{Hash: hTracked, Name: "tracked", Status: "downloading", Category: "ani-go", SpeedDown: 2048, AddedAt: &oldTime},
 			{Hash: hOrphan, Name: "orphan", Status: "stoppedDL", Category: "ani-go", Progress: 0.1, AddedAt: &oldTime},
+			{Hash: strings.Repeat("c", 40), Name: "GTA6.Xbox", Status: "missingFiles", Category: "", Progress: 0, AddedAt: &oldTime},
 		},
 	}
 	srv := &Server{downloader: downloader.NewDynamicDownloader(stub)}
@@ -146,5 +147,41 @@ func TestQBHealthAndOrphanEndpoints(t *testing.T) {
 	srv.downloader = nil
 	if w = webRequest(srv, http.MethodGet, "/api/downloads/qb/health", ""); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("nil 下载器应返回 503，实际 %d", w.Code)
+	}
+}
+
+func TestDownloadQueueFiltersUnmanagedTorrentsByDefault(t *testing.T) {
+	setupTestDB(t)
+	oldTime := time.Now().Add(-2 * time.Hour).UTC()
+	hManaged := strings.Repeat("d", 40)
+	hUnmanaged := strings.Repeat("e", 40)
+	stub := &qbHealthAPIStub{
+		category: "ani-go",
+		tasks: []core.DownloadTask{
+			{Hash: hManaged, Name: "Frieren EP01", Status: "downloading", Category: "ani-go", AddedAt: &oldTime},
+			{Hash: hUnmanaged, Name: "GTA6.Xbox", Status: "missingFiles", Category: "", AddedAt: &oldTime},
+		},
+	}
+	srv := &Server{downloader: downloader.NewDynamicDownloader(stub)}
+
+	w := webRequest(srv, http.MethodGet, "/api/downloads", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /api/downloads failed: %d %s", w.Code, w.Body.String())
+	}
+	var managedList []struct{ Hash string }
+	if err := json.Unmarshal(w.Body.Bytes(), &managedList); err != nil {
+		t.Fatal(err)
+	}
+	if len(managedList) != 1 || managedList[0].Hash != hManaged {
+		t.Fatalf("expected only Ani-Go managed torrent, got %+v", managedList)
+	}
+
+	wAll := webRequest(srv, http.MethodGet, "/api/downloads?scope=all", "")
+	var allList []struct{ Hash string }
+	if err := json.Unmarshal(wAll.Body.Bytes(), &allList); err != nil {
+		t.Fatal(err)
+	}
+	if len(allList) != 2 {
+		t.Fatalf("expected 2 torrents with scope=all, got %+v", allList)
 	}
 }

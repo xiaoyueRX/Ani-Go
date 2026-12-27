@@ -126,7 +126,8 @@ func TestQBittorrentHealthEndpoints(t *testing.T) {
 			{"hash": strings.Repeat("e", 40), "name": "ep5", "state": "uploading", "progress": 1, "upspeed": 20480, "category": "ani-go", "added_on": nowUnix},
 			{"hash": strings.Repeat("f", 40), "name": "ep6", "state": "stoppedDL", "progress": 0.3, "category": "ani-go", "added_on": nowUnix},
 			{"hash": strings.Repeat("1", 40), "name": "ep7", "state": "pausedUP", "progress": 1, "category": "ani-go", "added_on": nowUnix},
-			{"hash": strings.Repeat("2", 40), "name": "ep8", "state": "missingFiles", "progress": 1, "category": "", "added_on": nowUnix},
+			{"hash": strings.Repeat("2", 40), "name": "ep8", "state": "missingFiles", "progress": 1, "category": "ani-go", "added_on": nowUnix},
+			{"hash": strings.Repeat("9", 40), "name": "GTA6.Xbox", "state": "missingFiles", "progress": 0, "category": "", "added_on": nowUnix},
 			{"hash": strings.Repeat("3", 40), "name": "ep9", "state": "error", "progress": 0.4, "category": "ani-go", "added_on": nowUnix},
 		})
 	})
@@ -263,8 +264,8 @@ func TestScanAndCleanupOrphanTorrents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ScanOrphanTorrents 失败: %v", err)
 	}
-	if scan.TotalTorrents != 11 || scan.OrphanCount != 9 {
-		t.Fatalf("期望 total=11 orphan=9，实际 total=%d orphan=%d", scan.TotalTorrents, scan.OrphanCount)
+	if scan.TotalTorrents != 10 || scan.OrphanCount != 8 {
+		t.Fatalf("期望 total=10 orphan=8（排除非 Ani-Go 种子），实际 total=%d orphan=%d", scan.TotalTorrents, scan.OrphanCount)
 	}
 	foundLocalMissing := false
 	for _, o := range scan.Orphans {
@@ -338,13 +339,13 @@ func TestScanAndCleanupOrphanTorrents(t *testing.T) {
 		t.Fatalf("应拦截对关联剧集物理文件的删除，实际 res=%+v err=%v", resTracked, err)
 	}
 
-	// 7. 显式 confirm_unmanaged=true 允许清理非纳管孤儿
+	// 7. 非 Ani-Go 创建的种子不在托管范围内，即使显式传 confirm_unmanaged=true 也不得删除
 	resUnmanaged, err := CleanupOrphanTorrents(context.Background(), fd, db, core.OrphanCleanupRequest{
 		DryRun:           &f,
 		Hashes:           []string{hUnmanaged},
 		ConfirmUnmanaged: true,
 	})
-	if err != nil || len(resUnmanaged.Deleted) != 1 || resUnmanaged.Deleted[0].Hash != hUnmanaged {
-		t.Fatalf("confirm_unmanaged=true 应允许清理非纳管孤儿，实际 res=%+v err=%v", resUnmanaged, err)
+	if err != nil || len(resUnmanaged.Deleted) != 0 || len(resUnmanaged.Skipped) != 1 {
+		t.Fatalf("非 Ani-Go 种子不应被孤儿清理删除，实际 res=%+v err=%v", resUnmanaged, err)
 	}
 }

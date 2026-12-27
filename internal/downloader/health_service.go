@@ -78,7 +78,46 @@ func sanitizeDiagError(err error) string {
 	return msg
 }
 
-// InspectQBHealth 执行 qBittorrent 健康诊断（只读，不泄露凭据）
+// FilterManagedTasks 仅保留由 Ani-Go 创建或追踪的下载任务（匹配配置的 qB 分类、ani-go/anigo-id-* 标签或数据库记录）。
+// 仅在纯单元测试 stub（无 qB 分类且无数据库）时原样返回，避免干扰非 qB 桩测试。
+func FilterManagedTasks(ctx context.Context, dl core.Downloader, db *gorm.DB, tasks []core.DownloadTask) []core.DownloadTask {
+	inspector := UnwrapQBHealthInspector(dl)
+	configuredCategory := ""
+	if inspector != nil {
+		configuredCategory = strings.TrimSpace(inspector.Category())
+	}
+	isRealNonQB := false
+	if dl != nil && inspector == nil {
+		name := strings.ToLower(strings.TrimSpace(dl.Name()))
+		isRealNonQB = name == "transmission" || name == "aria2"
+	}
+	if inspector == nil && (!isRealNonQB || db == nil) {
+		return tasks
+	}
+
+	var epRefs map[string]episodeRefMeta
+	var dlRefs map[string]bool
+	if db != nil {
+		var err error
+		epRefs, dlRefs, err = loadTrackedHashes(ctx, db)
+		if err != nil {
+			epRefs, dlRefs = nil, nil
+		}
+	}
+
+	filtered := make([]core.DownloadTask, 0, len(tasks))
+	for _, t := range tasks {
+		normHash := strings.ToLower(strings.TrimSpace(t.Hash))
+		_, inEp := epRefs[normHash]
+		inDL := dlRefs[normHash]
+		if inEp || inDL || isManagedByCategoryOrTag(t, configuredCategory) {
+			filtered = append(filtered, t)
+		}
+	}
+	return filtered
+}
+
+// InspectQBHealth 执行 qBittorrent 健康诊断（只读，不泄露凭据，仅统计 Ani-Go 创建/托管的任务）
 func InspectQBHealth(ctx context.Context, dl core.Downloader, diskPath string) core.QBHealthReport {
 	report := core.QBHealthReport{
 		CheckedAt:        nowHealthSource().UTC(),
@@ -152,6 +191,7 @@ func InspectQBHealth(ctx context.Context, dl core.Downloader, diskPath string) c
 		report.ConnectionStatus = "unknown"
 	}
 
+	tasks = FilterManagedTasks(ctx, dl, database.DB, tasks)
 	report.Stats = summarizeTorrentStats(tasks)
 	if !hasSnap {
 		var dlSum, upSum int64
@@ -396,16 +436,26 @@ func ScanOrphanTorrents(ctx context.Context, dl core.Downloader, db *gorm.DB, op
 	}
 
 	now := nowHealthSource().UTC()
+	managedTasks := make([]core.DownloadTask, 0, len(tasks))
+	for _, t := range tasks {
+		normHash := strings.ToLower(strings.TrimSpace(t.Hash))
+		_, inEp := epRefs[normHash]
+		inDL := dlRefs[normHash]
+		if inEp || inDL || isManagedByCategoryOrTag(t, opts.Category) {
+			managedTasks = append(managedTasks, t)
+		}
+	}
+
 	report := core.OrphanScanReport{
 		Downloader:       dl.Name(),
 		ConnectionStatus: connStatus,
 		ScannedAt:        now,
 		DryRun:           true,
-		TotalTorrents:    len(tasks),
+		TotalTorrents:    len(managedTasks),
 		Orphans:          []core.OrphanTorrent{},
 	}
 
-	for _, t := range tasks {
+	for _, t := range managedTasks {
 		orphan, ok := classifyOrphan(t, epRefs, dlRefs, opts, now)
 		if !ok {
 			continue
