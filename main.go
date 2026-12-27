@@ -24,6 +24,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/event"
 	"github.com/xiaoyueRX/Ani-Go/internal/notifier"
 	"github.com/xiaoyueRX/Ani-Go/internal/notifier/v2"
+	"github.com/xiaoyueRX/Ani-Go/internal/notify"
 	"github.com/xiaoyueRX/Ani-Go/internal/organizer"
 	parsepkg "github.com/xiaoyueRX/Ani-Go/internal/parser"
 	"github.com/xiaoyueRX/Ani-Go/internal/plugin"
@@ -171,6 +172,10 @@ func main() {
 	plugin.DefaultExtendedNotifiersPlugin.SetController(notifyMgr)
 	defer notifyMgr.Stop()
 
+	// 初始化统一事件推送总线与站内告警中心（全热切换）
+	eventNotifyBus := notify.NewBus(database.DB, notify.WithCoreBus(bus))
+	defer eventNotifyBus.DetachCoreBus()
+
 	dynamicDL := downloader.NewDynamicDownloader(dl)
 
 	// 启动调度器
@@ -226,6 +231,7 @@ func main() {
 		AIChat:             aiClient,
 		BackupManager:      sched.GetBackupManager(),
 		Organizer:          org,
+		EventNotify:        eventNotifyBus,
 	})
 
 	fmt.Println("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")

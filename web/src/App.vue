@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { loginDestination } from './utils/loginRedirect'
 import CommandPalette from './components/v2/CommandPalette.vue'
 import ThemeStudioDrawer from './components/v2/ThemeStudioDrawer.vue'
+import AlertCenterDrawer from './components/AlertCenterDrawer.vue'
 import { useTheme } from './composables/useTheme'
 import request from './utils/request'
 
@@ -11,6 +12,7 @@ const route = useRoute()
 const router = useRouter()
 const commandPaletteOpen = ref(false)
 const themeStudioOpen = ref(false)
+const alertCenterOpen = ref(false)
 const { toggleTheme, hydrateFromServerSettings, getServerSettingsPayload } = useTheme()
 
 function openPalette() {
@@ -19,6 +21,10 @@ function openPalette() {
 
 function openThemeStudio() {
   themeStudioOpen.value = true
+}
+
+function openAlertCenter() {
+  alertCenterOpen.value = true
 }
 
 async function handleToggleThemeMode() {
@@ -60,6 +66,7 @@ onMounted(() => {
   window.addEventListener('keydown', handleGlobalShortcut)
   window.addEventListener('anigo-open-command-palette', openPalette)
   window.addEventListener('anigo-open-theme-studio', openThemeStudio)
+  window.addEventListener('anigo-open-alert-center', openAlertCenter)
   window.addEventListener('anigo-toggle-theme-mode', handleToggleThemeMode)
   window.addEventListener('anigo-hydrate-theme-settings', handleHydrateThemeSettings)
 })
@@ -68,6 +75,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalShortcut)
   window.removeEventListener('anigo-open-command-palette', openPalette)
   window.removeEventListener('anigo-open-theme-studio', openThemeStudio)
+  window.removeEventListener('anigo-open-alert-center', openAlertCenter)
   window.removeEventListener('anigo-toggle-theme-mode', handleToggleThemeMode)
   window.removeEventListener('anigo-hydrate-theme-settings', handleHydrateThemeSettings)
 })
@@ -94,4 +102,5 @@ migrateRememberedUsername()
   <router-view />
   <CommandPalette :open="commandPaletteOpen" @close="commandPaletteOpen = false" />
   <ThemeStudioDrawer :open="themeStudioOpen" @close="themeStudioOpen = false" />
+  <AlertCenterDrawer :open="alertCenterOpen" @close="alertCenterOpen = false" />
 </template>

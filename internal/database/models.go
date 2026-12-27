@@ -128,3 +128,29 @@ type ParserCache struct {
 	Confidence float32 `gorm:"default:1.0"`
 	ResolvedBy string  `gorm:"size:32"` // regex, airdate, ai
 }
+
+// NotificationChannel 事件通知渠道配置（支持热切换，无需重启）
+type NotificationChannel struct {
+	ID         uint      `gorm:"primaryKey" json:"id"`
+	Name       string    `gorm:"size:128;not null" json:"name"`
+	Type       string    `gorm:"index;size:32;not null" json:"type"` // webhook | telegram | wecom | feishu | bark
+	Enabled    bool      `gorm:"index;not null" json:"enabled"`
+	ConfigJSON string    `gorm:"type:text;not null" json:"-"`
+	EventsJSON string    `gorm:"type:text;not null" json:"-"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// NotificationAlert 站内告警记录（保留最近 200 条）
+type NotificationAlert struct {
+	ID           uint       `gorm:"primaryKey" json:"id"`
+	EventType    string     `gorm:"index;size:64;not null" json:"event_type"`
+	Severity     string     `gorm:"index;size:16;not null;default:info" json:"severity"` // info | warning | error
+	Title        string     `gorm:"size:255;not null" json:"title"`
+	Message      string     `gorm:"type:text;not null" json:"message"`
+	MetadataJSON string     `gorm:"type:text" json:"metadata_json,omitempty"`
+	DedupeKey    string     `gorm:"index;size:128" json:"dedupe_key,omitempty"`
+	IsRead       bool       `gorm:"index;not null;default:false" json:"is_read"`
+	ReadAt       *time.Time `json:"read_at,omitempty"`
+	CreatedAt    time.Time  `gorm:"index" json:"created_at"`
+}

@@ -489,6 +489,19 @@ func (s *Scheduler) pollDownloads(ctx context.Context) {
 				if err := s.retryEpisode(ctx, ep); err != nil {
 					log.Printf("重试剧集 %d 失败: %v", ep.ID, err)
 				}
+			} else if s.bus != nil && ep.Status == "downloading" && strings.TrimSpace(ep.TorrentHash) != "" && time.Since(ep.UpdatedAt) > 10*time.Minute {
+				s.bus.Publish(core.Event{
+					Type: "fault.not_in_qb",
+					Time: time.Now(),
+					Payload: map[string]any{
+						"title":        "推送种子不在下载器队列中",
+						"message":      fmt.Sprintf("剧集 #%d（%s，Hash: %s）在数据库中仍为下载中，但下载器中未找到对应种子。", ep.ID, ep.Title, ep.TorrentHash),
+						"severity":     "warning",
+						"dedupe_key":   ep.TorrentHash,
+						"episode_id":   ep.ID,
+						"torrent_hash": ep.TorrentHash,
+					},
+				})
 			}
 			continue
 		}
@@ -497,6 +510,29 @@ func (s *Scheduler) pollDownloads(ctx context.Context) {
 			updates["torrent_hash"] = task.Hash
 		}
 		active := ep.Status == "downloading" || ep.Status == "submitting" || ep.Status == "retrying"
+		if s.bus != nil && active && !task.IsComplete() {
+			st := strings.ToLower(strings.TrimSpace(task.Status))
+			isBroken := st == "missingfiles" || st == "error"
+			isStalled := st == "stalleddl" && task.SpeedDown == 0 && task.AddedAt != nil && time.Since(*task.AddedAt) > 2*time.Hour
+			if isBroken || isStalled {
+				sev := "warning"
+				if isBroken {
+					sev = "error"
+				}
+				s.bus.Publish(core.Event{
+					Type: "fault.queue_stalled",
+					Time: time.Now(),
+					Payload: map[string]any{
+						"title":        "下载队列堵塞 / 异常死种",
+						"message":      fmt.Sprintf("任务 %s 当前处于 %s 状态（进度 %.1f%%），请检查下载器或更换资源。", task.Name, task.Status, task.Progress*100),
+						"severity":     sev,
+						"dedupe_key":   task.Hash,
+						"torrent_hash": task.Hash,
+						"status":       task.Status,
+					},
+				})
+			}
+		}
 		awaitingFile := (active || ep.Status == "downloaded") && ep.SourceFile == "" && ep.FinalPath == ""
 		if awaitingFile && len(task.FollowedBy) == 0 && task.Size > 0 && task.Size != ep.FileSize {
 			// RSS 可能只给出种子文件大小；绑定到合集成员之后则要保留该文件自己的大小。

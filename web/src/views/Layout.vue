@@ -6,7 +6,7 @@ import request from '../utils/request'
 import {
   Menu, LogOut, Antenna, Languages, ExternalLink,
   Calendar, LayoutGrid, Search, Download, Settings,
-  Sparkles, X, TriangleAlert, Sun, Moon, Command, Palette
+  Sparkles, X, TriangleAlert, Sun, Moon, Command, Palette, Bell
 } from 'lucide-vue-next'
 import { loadCurrentVersion, useVersion } from '../composables/useVersion'
 import { setAppLocale } from '../i18n'
@@ -21,6 +21,7 @@ const isDrawerOpen = ref(false)
 const isUserMenuOpen = ref(false)
 const isDefaultPassword = ref(false)
 const dismissDefaultPasswordAlert = ref(false)
+const unreadAlertCount = ref(0)
 
 // version.test.mjs 在仅注入有限模块的 VM 中运行 Layout，主题与头像校验在此内联
 type ThemeName = 'anigo-dark' | 'anigo-light'
@@ -119,6 +120,21 @@ function toggleLanguage() {
   void setAppLocale(locale.value === 'zh' ? 'en' : 'zh')
 }
 
+function openAlertCenter() {
+  isDrawerOpen.value = false
+  isUserMenuOpen.value = false
+  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+    window.dispatchEvent?.(new CustomEvent('anigo-open-alert-center'))
+  }
+}
+
+function onAlertsUnreadUpdated(event: Event) {
+  const count = Number((event as CustomEvent).detail)
+  if (!Number.isNaN(count) && count >= 0) {
+    unreadAlertCount.value = count
+  }
+}
+
 function openCommandPalette() {
   if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
     window.dispatchEvent?.(new CustomEvent('anigo-open-command-palette'))
@@ -143,6 +159,7 @@ function handleDocClick(event: MouseEvent) {
 onUnmounted(() => {
   window.removeEventListener?.('avatar-updated', updateAvatar)
   window.removeEventListener?.('anigo-theme-changed', onThemeChanged)
+  window.removeEventListener?.('anigo-alerts-unread-updated', onAlertsUnreadUpdated)
   if (typeof document !== 'undefined') {
     document.removeEventListener?.('click', handleDocClick)
   }
@@ -151,6 +168,7 @@ onUnmounted(() => {
 onMounted(async () => {
   window.addEventListener('avatar-updated', updateAvatar)
   window.addEventListener('anigo-theme-changed', onThemeChanged)
+  window.addEventListener('anigo-alerts-unread-updated', onAlertsUnreadUpdated)
   if (typeof document !== 'undefined') {
     document.addEventListener?.('click', handleDocClick)
     const domTheme = document.documentElement?.getAttribute('data-theme')
@@ -273,6 +291,22 @@ function closeDrawer() {
 
           <button
             type="button"
+            class="relative w-8 h-8 rounded-lg border border-[var(--v2-border)] bg-[var(--v2-surface)] hover:bg-[var(--v2-surface-2)] flex items-center justify-center text-[var(--v2-ink-muted)] hover:text-[var(--v2-accent)] transition-colors cursor-pointer"
+            :title="t('notifyCenter.drawer.title')"
+            :aria-label="t('notifyCenter.drawer.title')"
+            @click="openAlertCenter"
+          >
+            <Bell :size="15" />
+            <span
+              v-if="unreadAlertCount > 0"
+              class="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center leading-none shadow-xs"
+            >
+              {{ unreadAlertCount > 99 ? '99+' : unreadAlertCount }}
+            </span>
+          </button>
+
+          <button
+            type="button"
             class="w-8 h-8 rounded-lg border border-[var(--v2-border)] bg-[var(--v2-surface)] hover:bg-[var(--v2-surface-2)] flex items-center justify-center text-[var(--v2-ink-muted)] hover:text-[var(--v2-accent)] transition-colors cursor-pointer"
             :title="locale === 'zh' ? '主题与配色' : 'Themes & Colors'"
             aria-label="主题与配色"
@@ -374,7 +408,20 @@ function closeDrawer() {
         </span>
       </div>
 
-      <div class="relative shrink-0" data-user-menu>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          class="relative w-8 h-8 rounded-lg flex items-center justify-center text-[var(--v2-ink-muted)] hover:text-[var(--v2-accent)] hover:bg-[var(--v2-surface-2)]"
+          :aria-label="t('notifyCenter.drawer.title')"
+          @click="openAlertCenter"
+        >
+          <Bell :size="17" />
+          <span
+            v-if="unreadAlertCount > 0"
+            class="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[var(--v2-dock-bg)]"
+          ></span>
+        </button>
+        <div class="relative shrink-0" data-user-menu>
         <button
           type="button"
           class="avatar w-8 h-8 rounded-full overflow-hidden flex items-center justify-center text-xs font-bold border border-[var(--v2-border-strong)]"
@@ -416,6 +463,7 @@ function closeDrawer() {
             <LogOut :size="14" />
             <span>{{ $t('nav.logout') }}</span>
           </button>
+        </div>
         </div>
       </div>
     </header>
@@ -525,6 +573,22 @@ function closeDrawer() {
               <component :is="item.icon" :size="18" />
               <span>{{ item.label }}</span>
             </router-link>
+            <button
+              type="button"
+              class="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm text-[var(--v2-ink-muted)] hover:bg-[var(--v2-surface-2)] hover:text-[var(--v2-ink)] font-medium cursor-pointer"
+              @click="openAlertCenter"
+            >
+              <span class="flex items-center gap-3">
+                <Bell :size="18" />
+                <span>{{ t('nav.alerts') }}</span>
+              </span>
+              <span
+                v-if="unreadAlertCount > 0"
+                class="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none"
+              >
+                {{ unreadAlertCount > 99 ? '99+' : unreadAlertCount }}
+              </span>
+            </button>
           </div>
 
           <div class="p-3 m-2.5 rounded-xl bg-[var(--v2-surface-2)] border border-[var(--v2-border)] space-y-2.5">

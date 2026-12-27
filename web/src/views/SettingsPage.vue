@@ -7,9 +7,10 @@ import { downloaderForms, downloaderProbe, type DownloaderType } from '../utils/
 import PluginPanel from '../components/PluginPanel.vue'
 import UserAvatar from '../components/v2/UserAvatar.vue'
 import ThemeAppearancePanel from '../components/v2/ThemeAppearancePanel.vue'
+import NotificationCenterPanel from '../components/NotificationCenterPanel.vue'
 import {
   Check, Antenna, Download,
-  Folder, Bell, Cpu,
+  Folder, Bell, BellRing, Cpu,
   Timer, Lock, FileText,
   Eye, EyeOff, RefreshCw,
   Database, Upload, Trash2,
@@ -209,6 +210,7 @@ const tabGroups = computed(() => {
         { key: 'plugins', label: t('settings.tabs.plugins'), icon: Sparkles },
         { key: 'ai', label: t('settings.tabs.ai'), icon: Cpu },
         { key: 'customRegex', label: t('settings.sections.customRegex'), icon: FileText },
+        { key: 'notifications', label: t('settings.tabs.notifications'), icon: BellRing },
         { key: 'notify', label: t('settings.tabs.notify'), icon: Bell, pluginRequired: 'extended-notifiers' },
       ]
     },
@@ -1705,6 +1707,9 @@ onUnmounted(() => {
       <div class="flex-1 min-w-0 w-full space-y-5">
         <!-- 外观与多套主题工坊 -->
         <ThemeAppearancePanel v-if="activeTab === 'appearance'" />
+
+        <!-- 统一事件推送与多渠道热切换配置面板 -->
+        <NotificationCenterPanel v-if="activeTab === 'notifications'" />
 
         <!-- Mikan / Bangumi 镜像测速与授权卡片 -->
         <div v-if="activeTab === 'mikan' || activeTab === 'bangumi'" class="v2-panel p-5 sm:p-6 space-y-4">

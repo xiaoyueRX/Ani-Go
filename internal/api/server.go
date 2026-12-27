@@ -25,6 +25,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"github.com/xiaoyueRX/Ani-Go/internal/mcp"
 	"github.com/xiaoyueRX/Ani-Go/internal/notifier/v2"
+	"github.com/xiaoyueRX/Ani-Go/internal/notify"
 	"github.com/xiaoyueRX/Ani-Go/internal/organizer"
 	"github.com/xiaoyueRX/Ani-Go/internal/plugin"
 	"github.com/xiaoyueRX/Ani-Go/internal/search"
@@ -51,6 +52,8 @@ type Server struct {
 	logPath           string
 	eventBus          core.EventBus
 	notifyMgr         *v2.NotifyManager
+	notifyBusMu       sync.Mutex
+	eventNotify       *notify.Bus
 	backupManager     *backup.BackupManager // 备份管理器
 	md                core.MetadataProvider
 	mcpServer         *mcp.Server            // MCP 服务端
@@ -74,6 +77,7 @@ type ServerOptions struct {
 	AIChat             ai.Classifier
 	BackupManager      *backup.BackupManager
 	Organizer          *organizer.TVOrganizer
+	EventNotify        *notify.Bus
 }
 
 func StartServer(ctx context.Context, host string, port int, version string, allowedOrigins []string, dl core.Downloader, triggerSupp func(ctx context.Context, subID uint) error, pluginMgr *plugin.Manager, parser core.TaskParser, mikan *source.MikanSource, yuc *source.YucWikiSource, multi core.Source, staticHandler http.Handler, logPath string, notifyMgr *v2.NotifyManager, md core.MetadataProvider, bus core.EventBus, options ...ServerOptions) *http.Server {
@@ -141,6 +145,7 @@ func StartServer(ctx context.Context, host string, port int, version string, all
 		smartAggregator:   search.NewAggregator(multi),
 		logPath:           logPath,
 		notifyMgr:         notifyMgr,
+		eventNotify:       opts.EventNotify,
 		backupManager:     bm,
 		md:                md,
 		mcpServer:         mcpServer,
@@ -322,6 +327,20 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/notifications/logs", s.handleListNotificationLogs)
 	mux.HandleFunc("DELETE /api/notifications/logs", s.handleClearNotificationLogs)
 	mux.HandleFunc("GET /api/notifications/stats", s.handleGetNotificationStats)
+
+	// 统一事件推送多渠道热切换与站内告警中心
+	mux.HandleFunc("GET /api/notifications/channels", s.handleListNotificationChannels)
+	mux.HandleFunc("POST /api/notifications/channels", s.handleCreateNotificationChannel)
+	mux.HandleFunc("PUT /api/notifications/channels/{id}", s.handleUpdateNotificationChannel)
+	mux.HandleFunc("PATCH /api/notifications/channels/{id}", s.handleUpdateNotificationChannel)
+	mux.HandleFunc("DELETE /api/notifications/channels/{id}", s.handleDeleteNotificationChannel)
+	mux.HandleFunc("POST /api/notifications/channels/{id}/test", s.handleTestNotificationChannel)
+	mux.HandleFunc("GET /api/notifications/config", s.handleGetNotificationConfig)
+	mux.HandleFunc("PUT /api/notifications/config", s.handleUpdateNotificationConfig)
+	mux.HandleFunc("GET /api/notifications/alerts", s.handleListNotificationAlerts)
+	mux.HandleFunc("GET /api/notifications/alerts/unread-count", s.handleGetUnreadAlertCount)
+	mux.HandleFunc("POST /api/notifications/alerts/read-all", s.handleMarkAllAlertsRead)
+	mux.HandleFunc("POST /api/notifications/alerts/{id}/read", s.handleMarkAlertRead)
 
 	// 通知模板系统 (Notification Templates)
 	mux.HandleFunc("GET /api/notifications/templates", s.handleListNotificationTemplates)

@@ -2950,6 +2950,7 @@ func (s *Server) handleEventStream(w http.ResponseWriter, r *http.Request) {
 		core.EventSupplementTriggered,
 		core.EventSupplementCompleted,
 		"supplement.progress", // 新增进度事件
+		"alert.created",       // 站内告警实时红点更新
 	}
 
 	ids := make([]core.SubscriptionID, 0, len(types))

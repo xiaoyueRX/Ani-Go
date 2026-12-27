@@ -70,6 +70,8 @@ func Init(dbPath string) error {
 			&Setting{},
 			&User{},
 			&NotificationLog{},
+			&NotificationChannel{},
+			&NotificationAlert{},
 			&ParserCache{},
 		); err != nil {
 			return err

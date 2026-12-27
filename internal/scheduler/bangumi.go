@@ -36,6 +36,19 @@ func (s *Scheduler) pollSyncBangumi(ctx context.Context) {
 	animes, err := s.metadataProvider.GetCollections(ctx, username)
 	if err != nil {
 		log.Printf("❌ 获取 Bangumi 收藏失败: %v", err)
+		errMsg := err.Error()
+		if s.bus != nil && (strings.Contains(errMsg, "401") || strings.Contains(strings.ToLower(errMsg), "unauthorized") || strings.Contains(errMsg, "Token 无效")) {
+			s.bus.Publish(core.Event{
+				Type: "fault.bgm_token_401",
+				Time: time.Now(),
+				Payload: map[string]any{
+					"title":    "Bangumi Token 失效 (401)",
+					"message":  fmt.Sprintf("同步用户 %s 的 Bangumi 收藏失败：%v，请重新授权或更新 UserToken。", username, err),
+					"severity": "error",
+					"username": username,
+				},
+			})
+		}
 		return
 	}
 
