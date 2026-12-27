@@ -54,6 +54,74 @@ func NewQBittorrent(host, username, password, category string) *QBittorrent {
 
 func (q *QBittorrent) Name() string { return "qBittorrent" }
 
+// Category 返回当前 qBittorrent 客户端配置的默认分类
+func (q *QBittorrent) Category() string { return strings.TrimSpace(q.category) }
+
+// GetAppVersion 获取 qBittorrent 版本字符串
+func (q *QBittorrent) GetAppVersion(ctx context.Context) (string, error) {
+	resp, err := q.getWithSession(ctx, "/api/v2/app/version")
+	if err != nil {
+		return "", fmt.Errorf("查询 qBittorrent 版本失败: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("查询 qBittorrent 版本返回状态码: %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 256))
+	if err != nil {
+		return "", fmt.Errorf("读取 qBittorrent 版本响应失败: %w", err)
+	}
+	return strings.TrimSpace(string(body)), nil
+}
+
+// GetTransferSnapshot 获取 qBittorrent 连通性、实时速率、DHT 节点及剩余磁盘空间（尽力读取）
+func (q *QBittorrent) GetTransferSnapshot(ctx context.Context) (core.QBTransferSnapshot, error) {
+	snap := core.QBTransferSnapshot{ConnectionStatus: "unknown"}
+	resp, err := q.getWithSession(ctx, "/api/v2/transfer/info")
+	if err != nil {
+		return snap, fmt.Errorf("查询 qBittorrent 传输状态失败: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return snap, fmt.Errorf("查询 qBittorrent 传输状态返回状态码: %d", resp.StatusCode)
+	}
+	var payload struct {
+		ConnectionStatus string `json:"connection_status"`
+		DHTNodes         int    `json:"dht_nodes"`
+		DLInfoSpeed      int64  `json:"dl_info_speed"`
+		UPInfoSpeed      int64  `json:"up_info_speed"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64*1024)).Decode(&payload); err != nil {
+		return snap, fmt.Errorf("解析 qBittorrent 传输状态失败: %w", err)
+	}
+	if status := strings.TrimSpace(payload.ConnectionStatus); status != "" {
+		snap.ConnectionStatus = strings.ToLower(status)
+	}
+	snap.DHTNodes = payload.DHTNodes
+	snap.DownloadSpeed = payload.DLInfoSpeed
+	snap.UploadSpeed = payload.UPInfoSpeed
+
+	// 尽力读取 qB 报告的剩余磁盘空间（适用于 Ani-Go 未挂载 qB 下载目录的场景）
+	mainResp, mainErr := q.getWithSession(ctx, "/api/v2/sync/maindata?rid=0")
+	if mainErr == nil {
+		defer mainResp.Body.Close()
+		if mainResp.StatusCode == http.StatusOK {
+			var mainPayload struct {
+				ServerState struct {
+					FreeSpaceOnDisk *int64 `json:"free_space_on_disk"`
+				} `json:"server_state"`
+			}
+			if err := json.NewDecoder(io.LimitReader(mainResp.Body, 8*1024*1024)).Decode(&mainPayload); err == nil {
+				if mainPayload.ServerState.FreeSpaceOnDisk != nil && *mainPayload.ServerState.FreeSpaceOnDisk >= 0 {
+					free := *mainPayload.ServerState.FreeSpaceOnDisk
+					snap.FreeSpaceBytes = &free
+				}
+			}
+		}
+	}
+	return snap, nil
+}
+
 // login 登录 qBittorrent Web UI，获取会话 Cookie
 func (q *QBittorrent) login(ctx context.Context) error {
 	q.loginMu.Lock()
@@ -484,21 +552,28 @@ func (q *QBittorrent) ensureLogin(ctx context.Context) error {
 
 // qbTorrentInfo qBittorrent API 返回的单个种子信息
 type qbTorrentInfo struct {
-	Tags        string  `json:"tags"`
-	Hash        string  `json:"hash"`
-	Name        string  `json:"name"`
-	SavePath    string  `json:"save_path"`
-	ContentPath string  `json:"content_path"`
-	State       string  `json:"state"`
-	Progress    float64 `json:"progress"`
-	AmountLeft  *int64  `json:"amount_left"`
-	DlSpeed     int64   `json:"dlspeed"`
-	UpSpeed     int64   `json:"upspeed"`
-	Size        int64   `json:"size"`
-	Completed   *int64  `json:"completed"`
-	Uploaded    int64   `json:"uploaded"`
-	Ratio       float64 `json:"ratio"`
-	SeedingTime int64   `json:"seeding_time"`
+	Tags         string  `json:"tags"`
+	Category     string  `json:"category"`
+	ForceStart   bool    `json:"force_start"`
+	NumSeeds     int     `json:"num_seeds"`
+	NumLeechs    int     `json:"num_leechs"`
+	AddedOn      int64   `json:"added_on"`
+	LastActivity int64   `json:"last_activity"`
+	ETA          int64   `json:"eta"`
+	Hash         string  `json:"hash"`
+	Name         string  `json:"name"`
+	SavePath     string  `json:"save_path"`
+	ContentPath  string  `json:"content_path"`
+	State        string  `json:"state"`
+	Progress     float64 `json:"progress"`
+	AmountLeft   *int64  `json:"amount_left"`
+	DlSpeed      int64   `json:"dlspeed"`
+	UpSpeed      int64   `json:"upspeed"`
+	Size         int64   `json:"size"`
+	Completed    *int64  `json:"completed"`
+	Uploaded     int64   `json:"uploaded"`
+	Ratio        float64 `json:"ratio"`
+	SeedingTime  int64   `json:"seeding_time"`
 }
 
 func parseQBittorrentList(r io.Reader) ([]core.DownloadTask, error) {
@@ -513,12 +588,26 @@ func parseQBittorrentList(r io.Reader) ([]core.DownloadTask, error) {
 	tasks := make([]core.DownloadTask, 0, len(infos))
 	for _, info := range infos {
 		trackingTag := ""
+		var parsedTags []string
 		for _, tag := range strings.Split(info.Tags, ",") {
 			tag = strings.TrimSpace(tag)
-			if strings.HasPrefix(tag, "anigo-id-") {
-				trackingTag = tag
-				break
+			if tag == "" {
+				continue
 			}
+			parsedTags = append(parsedTags, tag)
+			if trackingTag == "" && strings.HasPrefix(tag, "anigo-id-") {
+				trackingTag = tag
+			}
+		}
+		var addedAt *time.Time
+		if info.AddedOn > 0 {
+			t := time.Unix(info.AddedOn, 0).UTC()
+			addedAt = &t
+		}
+		var lastActivityAt *time.Time
+		if info.LastActivity > 0 {
+			t := time.Unix(info.LastActivity, 0).UTC()
+			lastActivityAt = &t
 		}
 		remaining := info.AmountLeft
 		var done int64
@@ -538,6 +627,14 @@ func parseQBittorrentList(r io.Reader) ([]core.DownloadTask, error) {
 			Name:           info.Name,
 			SavePath:       info.SavePath,
 			ContentPath:    info.ContentPath,
+			Category:       strings.TrimSpace(info.Category),
+			Tags:           parsedTags,
+			ForceStart:     info.ForceStart,
+			NumSeeds:       info.NumSeeds,
+			NumLeechs:      info.NumLeechs,
+			AddedAt:        addedAt,
+			LastActivityAt: lastActivityAt,
+			ETA:            info.ETA,
 			Status:         info.State,
 			Progress:       downloadProgress(info.Progress, remaining),
 			RemainingBytes: remaining,

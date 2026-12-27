@@ -183,6 +183,14 @@ type DownloadTask struct {
 	Name           string
 	SavePath       string
 	ContentPath    string
+	Category       string
+	Tags           []string
+	ForceStart     bool
+	NumSeeds       int
+	NumLeechs      int
+	AddedAt        *time.Time
+	LastActivityAt *time.Time
+	ETA            int64
 	Status         string
 	Progress       float32
 	RemainingBytes *int64 `json:"-"` // 下载器确认的所选文件剩余字节，未知时为空
