@@ -134,7 +134,7 @@ defineProps<{ ctx: any }>()
               <input
                 type="text"
                 v-model="ctx.rssInspectUrl"
-                placeholder="输入或粘贴 RSS URL (如 https://mikanani.me/RSS/Bangumi?bangumiId=...)"
+                :placeholder="$t('settings.p10.rssUrlPlaceholder')"
                 class="v2-input font-mono text-xs flex-1"
                 @keydown.enter="ctx.runRSSInspect"
               />
@@ -161,7 +161,7 @@ defineProps<{ ctx: any }>()
                   <div class="text-xs font-bold text-[var(--v2-ink)] truncate">{{ ctx.rssInspectResult.feed?.title || $t('settings.p4.rssFeedFallback') }}</div>
                   <div class="text-[10px] font-mono text-[var(--v2-ink-subtle)] truncate">{{ ctx.rssInspectResult.feed?.url }}</div>
                 </div>
-                <span class="v2-pill font-mono text-[10px] shrink-0">共 {{ ctx.rssInspectResult.total }} 条</span>
+                <span class="v2-pill font-mono text-[10px] shrink-0">{{ $t('settings.p10.totalItemsCount', { count: ctx.rssInspectResult.total }) }}</span>
               </div>
 
               <div class="space-y-2.5 max-h-[440px] overflow-y-auto pr-1">
@@ -177,8 +177,8 @@ defineProps<{ ctx: any }>()
                     <span v-if="item.is_special" class="badge badge-neutral badge-xs">SP/OVA</span>
                   </div>
                   <div class="flex items-center justify-between text-[11px] font-mono text-[var(--v2-ink-subtle)] pt-1 border-t border-[var(--v2-border)]">
-                    <span>发布时间: {{ item.pub_date }}</span>
-                    <span>大小: {{ (item.size / 1e6).toFixed(1) }} MB</span>
+                    <span>{{ $t('settings.p10.pubDateLabel') }} {{ item.pub_date }}</span>
+                    <span>{{ $t('settings.p10.sizeLabel') }} {{ (item.size / 1e6).toFixed(1) }} MB</span>
                   </div>
                 </div>
               </div>

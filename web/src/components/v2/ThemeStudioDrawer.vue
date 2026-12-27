@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
 import { Palette, X, Check, Sun, Moon, Sparkles, Upload } from 'lucide-vue-next'
 import request from '../../utils/request'
 import { useTheme, type ThemePack } from '../../composables/useTheme'
@@ -15,7 +14,6 @@ const emit = defineEmits<{
 }>()
 
 const router = useRouter()
-const { locale } = useI18n()
 const {
   allThemes,
   activePack,
@@ -89,10 +87,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               </div>
               <div class="min-w-0">
                 <h2 class="text-sm font-bold text-[var(--v2-ink)] truncate">
-                  {{ locale === 'zh' ? '主题与色彩工坊' : 'Theme & Color Studio' }}
+                  {{ $t('themeStudio.title') }}
                 </h2>
                 <p class="text-[11px] text-[var(--v2-ink-muted)] truncate">
-                  {{ activePack.name }} · {{ activeStyle.name }}
+                  {{ activePack.nameKey ? $t(activePack.nameKey) : activePack.name }} · {{ activeStyle.nameKey ? $t(activeStyle.nameKey) : activeStyle.name }}
                 </p>
               </div>
             </div>
@@ -101,12 +99,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               <button
                 type="button"
                 class="v2-btn v2-btn-sm"
-                :title="isDark ? '切换亮色风格' : '切换暗色风格'"
+                :title="isDark ? $t('themeStudio.switchToLight') : $t('themeStudio.switchToDark')"
                 @click="handleQuickToggleMode"
               >
                 <Sun v-if="isDark" :size="13" />
                 <Moon v-else :size="13" />
-                <span>{{ isDark ? (locale === 'zh' ? '亮色' : 'Light') : (locale === 'zh' ? '暗色' : 'Dark') }}</span>
+                <span>{{ isDark ? $t('themeStudio.lightShort') : $t('themeStudio.darkShort') }}</span>
               </button>
               <button
                 type="button"
@@ -131,18 +129,18 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
-                    <h3 class="text-xs font-bold text-[var(--v2-ink)]">{{ pack.name }}</h3>
+                    <h3 class="text-xs font-bold text-[var(--v2-ink)]">{{ pack.nameKey ? $t(pack.nameKey) : pack.name }}</h3>
                     <span
                       class="text-[10px] font-semibold px-1.5 py-0.5 rounded"
                       :class="pack.builtin ? 'bg-[var(--v2-accent)]/12 text-[var(--v2-accent)]' : 'bg-emerald-500/15 text-emerald-400'"
                     >
-                      {{ pack.builtin ? (locale === 'zh' ? '官方预设' : 'Official') : (locale === 'zh' ? '第三方' : '3rd-Party') }}
+                      {{ pack.builtin ? $t('themeStudio.badgeOfficial') : $t('themeStudio.badgeThirdParty') }}
                     </span>
                   </div>
-                  <p class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5 leading-snug">{{ pack.description }}</p>
+                  <p class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5 leading-snug">{{ pack.descKey ? $t(pack.descKey) : pack.description }}</p>
                 </div>
                 <span class="text-[10px] font-mono text-[var(--v2-ink-subtle)] shrink-0">
-                  {{ pack.styles.length }} {{ locale === 'zh' ? '色' : 'styles' }}
+                  {{ pack.styles.length }} {{ $t('themeStudio.stylesUnit') }}
                 </span>
               </div>
 
@@ -215,7 +213,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
                         :style="{ backgroundColor: styleItem.colors.accent }"
                       ></span>
                     </span>
-                    <span class="text-[11px] font-semibold text-[var(--v2-ink)] truncate">{{ styleItem.name }}</span>
+                    <span class="text-[11px] font-semibold text-[var(--v2-ink)] truncate">{{ styleItem.nameKey ? $t(styleItem.nameKey) : styleItem.name }}</span>
                   </div>
                   <Check
                     v-if="activePackId === pack.id && activeStyleId === styleItem.id"
@@ -223,7 +221,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
                     class="text-[var(--v2-accent)] shrink-0"
                   />
                   <span v-else class="text-[9px] text-[var(--v2-ink-subtle)] shrink-0">
-                    {{ styleItem.mode === 'anigo-light' ? (locale === 'zh' ? '浅' : 'L') : (locale === 'zh' ? '深' : 'D') }}
+                    {{ styleItem.mode === 'anigo-light' ? $t('themeStudio.modeLightTag') : $t('themeStudio.modeDarkTag') }}
                   </span>
                 </button>
               </div>
@@ -238,7 +236,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               @click="goManageThemes"
             >
               <Upload :size="14" />
-              <span>{{ locale === 'zh' ? '导入 / 管理第三方主题包' : 'Import / Manage 3rd-Party Themes' }}</span>
+              <span>{{ $t('themeStudio.manageThirdParty') }}</span>
               <Sparkles :size="13" />
             </button>
           </div>

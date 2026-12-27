@@ -13,7 +13,7 @@ import {
 import SubscriptionCard from '../components/SubscriptionCard.vue'
 import { useI18n } from 'vue-i18n'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 
 interface Subscription {
   id: number
@@ -103,11 +103,11 @@ const completedSubsCount = computed(() => subs.value.filter(s => s.completed).le
 const stalledSubsCount = computed(() => subs.value.filter(s => s.stalled_episodes > 0).length)
 
 const statusTabs = computed(() => [
-  { key: 'all' as ListFilter, label: locale.value === 'zh' ? '全部' : t('subs.stats.all'), count: subs.value.length },
-  { key: 'active' as ListFilter, label: locale.value === 'zh' ? '连载中' : t('subs.stats.active'), count: activeSubsCount.value },
-  { key: 'completed' as ListFilter, label: locale.value === 'zh' ? '已完结' : t('subs.stats.completed'), count: completedSubsCount.value },
-  { key: 'stalled' as ListFilter, label: locale.value === 'zh' ? '异常' : t('subs.stats.stalled'), count: stalledSubsCount.value },
-  { key: 'recycle' as ListFilter, label: locale.value === 'zh' ? '回收站' : t('subs.filter.recycle'), count: deletedSubsCount.value },
+  { key: 'all' as ListFilter, label: t('subs.stats.all'), count: subs.value.length },
+  { key: 'active' as ListFilter, label: t('subs.stats.active'), count: activeSubsCount.value },
+  { key: 'completed' as ListFilter, label: t('subs.stats.completed'), count: completedSubsCount.value },
+  { key: 'stalled' as ListFilter, label: t('subs.stats.stalled'), count: stalledSubsCount.value },
+  { key: 'recycle' as ListFilter, label: t('subs.filter.recycle'), count: deletedSubsCount.value },
 ])
 
 const batchDeleteMode = ref(false)
@@ -180,7 +180,7 @@ async function executePendingDeletes() {
         await request.post('/subscriptions/batch-delete', { ids: batch, delete_files: deleteFiles })
         subs.value = subs.value.filter(s => !batch.includes(s.id))
       } catch (e: any) {
-        error.value = e.response?.data?.error || '批量删除失败，请检查订阅列表后重试'
+        error.value = e.response?.data?.error || t('subsP10.batchDeleteFailed')
         window.showToast?.(error.value, 'error')
       }
     }
@@ -354,7 +354,7 @@ async function parseAiTask() {
     const { data } = await request.post('/parse', { input: aiInput.value.trim() })
     aiResult.value = data
   } catch (e: any) {
-    window.showToast(e.response?.data?.error || '解析失败，请检查输入', 'error')
+    window.showToast(e.response?.data?.error || t('subsP10.parseInputFailed'), 'error')
   } finally {
     aiParsing.value = false
   }
@@ -549,15 +549,15 @@ function setupEventStream() {
     if (ev.Type === 'supplement.triggered') {
       taskCenter.value.active = true
       taskCenter.value.total++
-      addLog(payload.title, '开始扫描补全...')
+      addLog(payload.title, t('subsP10.supplementStart'))
     } else if (ev.Type === 'supplement.completed') {
       taskCenter.value.completed++
       if (payload.error) {
-        addLog(payload.title, '补全扫描出错：' + payload.error)
+        addLog(payload.title, t('subsP10.supplementError', { error: payload.error }))
       } else if (!payload.new_count) {
-        addLog(payload.title, '补全扫描完成，没有新增下载')
+        addLog(payload.title, t('subsP10.supplementDoneNoNew'))
       } else {
-        addLog(payload.title, '补全扫描完成，新增 ' + payload.new_count + ' 个下载')
+        addLog(payload.title, t('subsP10.supplementDoneAdded', { count: payload.new_count }))
       }
       if (payload.new_count > 0 && !document.hidden) void fetchSubscriptions()
       setTimeout(() => {
@@ -664,20 +664,20 @@ onUnmounted(() => {
                 class="h-7 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                 :class="viewMode === 'grid' ? 'bg-[var(--v2-surface)] text-[var(--v2-ink)] shadow-xs' : 'text-[var(--v2-ink-muted)]'"
                 @click="setViewMode('grid')"
-                :title="locale === 'zh' ? '海报网格' : 'Poster Grid'"
+                :title="$t('subsP10.viewPosterGrid')"
               >
                 <LayoutGrid :size="13" />
-                <span class="hidden sm:inline">{{ locale === 'zh' ? '网格' : 'Grid' }}</span>
+                <span class="hidden sm:inline">{{ $t('subsP10.viewGridShort') }}</span>
               </button>
               <button
                 type="button"
                 class="h-7 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                 :class="viewMode === 'list' ? 'bg-[var(--v2-surface)] text-[var(--v2-ink)] shadow-xs' : 'text-[var(--v2-ink-muted)]'"
                 @click="setViewMode('list')"
-                :title="locale === 'zh' ? '工作室列表' : 'Studio List'"
+                :title="$t('subsP10.viewStudioList')"
               >
                 <List :size="13" />
-                <span class="hidden sm:inline">{{ locale === 'zh' ? '列表' : 'List' }}</span>
+                <span class="hidden sm:inline">{{ $t('subsP10.viewListShort') }}</span>
               </button>
             </div>
 
@@ -688,7 +688,7 @@ onUnmounted(() => {
               @click="aiDrawerOpen = !aiDrawerOpen"
             >
               <Sparkles :size="13" class="text-[var(--v2-accent)]" />
-              <span>{{ locale === 'zh' ? 'AI 一句话追番' : 'AI Track' }}</span>
+              <span>{{ $t('subsP10.aiTrackShort') }}</span>
             </button>
 
             <button
@@ -747,7 +747,7 @@ onUnmounted(() => {
               @click="router.push('/subscriptions/new')"
             >
               <Plus :size="14" />
-              <span>{{ locale === 'zh' ? '新增订阅' : $t('subs.new') }}</span>
+              <span>{{ $t('subs.new') }}</span>
             </button>
           </template>
         </div>
@@ -760,7 +760,7 @@ onUnmounted(() => {
           <input
             v-model="filterText"
             type="text"
-            :placeholder="locale === 'zh' ? '搜索追番标题、字幕组或年份...' : $t('subs.searchPlaceholder')"
+            :placeholder="$t('subs.searchPlaceholder')"
             class="v2-input pl-9 pr-8"
           />
           <button
@@ -811,7 +811,7 @@ onUnmounted(() => {
           <div v-if="aiResult" class="v2-panel p-3 flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <span class="px-2 py-0.5 rounded-full bg-[var(--v2-accent)] text-white font-semibold">
-                {{ aiResult.action === 'subscribe' ? '追番' : aiResult.action }}
+                {{ aiResult.action === 'subscribe' ? $t('subsP10.actionSubscribe') : aiResult.action }}
               </span>
               <span class="font-semibold text-[var(--v2-ink)]">{{ aiResult.title }}</span>
               <span class="v2-pill font-mono">S{{ aiResult.season || 1 }}</span>
@@ -895,7 +895,7 @@ onUnmounted(() => {
       <div class="pt-2">
         <button v-if="filterType === 'recycle'" type="button" class="v2-btn v2-btn-sm" @click="filterType = 'all'">
           <RotateCcw :size="13" />
-          <span>返回活跃订阅</span>
+          <span>{{ $t('subsP10.backToActive') }}</span>
         </button>
         <button v-else-if="subs.length === 0" type="button" class="v2-btn v2-btn-primary v2-btn-sm" @click="router.push('/search')">
           <Search :size="13" />
@@ -944,7 +944,7 @@ onUnmounted(() => {
             <div class="min-w-0 space-y-1">
               <h4 class="font-semibold text-sm truncate text-[var(--v2-ink)]" :title="sub.title_cn">{{ sub.title_cn }}</h4>
               <p class="text-xs text-[var(--v2-ink-muted)] truncate">
-                {{ sub.subgroup_name || '通用' }} · S{{ sub.season }} · {{ sub.total_episodes ? sub.total_episodes + '集' : '连载' }}
+                {{ sub.subgroup_name || $t('subsP10.subgroupGeneral') }} · S{{ sub.season }} · {{ sub.total_episodes ? $t('subsP10.episodesCount', { count: sub.total_episodes }) : $t('subsP10.airingShort') }}
               </p>
             </div>
           </div>
@@ -996,9 +996,9 @@ onUnmounted(() => {
               >
                 {{ sub.title_cn }}
               </a>
-              <span v-if="sub.completed" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">已完结</span>
-              <span v-else-if="!sub.enabled" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-500/20 text-[var(--v2-ink-muted)]">已暂停</span>
-              <span v-if="sub.stalled_episodes > 0" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400">超时 {{ sub.stalled_episodes }}</span>
+              <span v-if="sub.completed" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">{{ $t('subsP10.statusCompleted') }}</span>
+              <span v-else-if="!sub.enabled" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-500/20 text-[var(--v2-ink-muted)]">{{ $t('subsP10.statusPaused') }}</span>
+              <span v-if="sub.stalled_episodes > 0" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400">{{ $t('subsP10.statusStalledCount', { count: sub.stalled_episodes }) }}</span>
             </div>
             <div class="flex items-center gap-2 text-xs text-[var(--v2-ink-muted)] flex-wrap">
               <span class="font-medium text-[var(--v2-accent)]">{{ sub.subgroup_name || $t('card.generic') }}</span>
@@ -1111,7 +1111,7 @@ onUnmounted(() => {
         <div class="flex items-center justify-between px-4 py-3 bg-[var(--v2-accent)]/12 cursor-pointer" @click="taskCenter.minimized = !taskCenter.minimized">
           <div class="flex items-center gap-2.5">
             <RefreshCw :size="14" class="text-[var(--v2-accent)]" :class="{ 'animate-spin': taskCenter.completed < taskCenter.total }" />
-            <span class="text-xs font-bold text-[var(--v2-accent)]">补全中 ({{ taskCenter.completed }}/{{ taskCenter.total }})</span>
+            <span class="text-xs font-bold text-[var(--v2-accent)]">{{ $t('subsP10.supplementProgress', { completed: taskCenter.completed, total: taskCenter.total }) }}</span>
           </div>
           <button type="button" class="p-1 rounded hover:bg-black/10" @click.stop="taskCenter.active = false"><X :size="13" /></button>
         </div>

@@ -30,7 +30,7 @@ import {
 } from 'lucide-vue-next'
 import { currentVersion, useVersion } from '../composables/useVersion'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
 
@@ -141,11 +141,11 @@ const logContainerRef = ref<HTMLElement | null>(null)
 let logTimer: any = null
 
 const logLevels = [
-  { key: 'all', label: '全部' },
-  { key: 'error', label: '仅错误' },
-  { key: 'warn', label: '仅警告' },
-  { key: 'info', label: '成功与信息' },
-  { key: 'plugin', label: '插件与任务' }
+  { key: 'all', label: t('settings.p10.logLevelAll') },
+  { key: 'error', label: t('settings.p10.logLevelError') },
+  { key: 'warn', label: t('settings.p10.logLevelWarn') },
+  { key: 'info', label: t('settings.p10.logLevelInfo') },
+  { key: 'plugin', label: t('settings.p10.logLevelPlugin') }
 ]
 const currentLogLevel = ref('all')
 
@@ -200,7 +200,7 @@ const tabGroups = computed(() => {
     {
       name: t('settings.groups.core'),
       tabs: [
-        { key: 'appearance', label: locale.value === 'zh' ? '外观与主题' : 'Themes & Appearance', icon: Palette },
+        { key: 'appearance', label: t('settings.p10.tabAppearance'), icon: Palette },
         { key: 'paths', label: t('settings.tabs.paths'), icon: Folder },
         { key: 'downloader', label: t('settings.tabs.downloader'), icon: Download },
         { key: 'relay', label: t('settings.tabs.relay'), icon: CloudDownload },
@@ -271,7 +271,7 @@ const sectionsByTab = computed<Record<string, SectionDef[]>>(() => ({
         { label: t('settings.fields.media'), key: 'TV_BASE_PATH', placeholder: './TV/Media/番剧' },
         { label: t('settings.fields.movieMedia'), key: 'MOVIE_BASE_PATH', placeholder: './TV/Media/剧场版' },
         { label: t('settings.fields.ovaMedia'), key: 'OVA_BASE_PATH', placeholder: './TV/Media/OVA' },
-        { label: t('settings.fields.hardlink'), key: 'USE_HARDLINK', placeholder: 'false', type: 'switch', hint: '开启后优先在同盘创建硬链接（零额外空间占用），跨盘时自动回退为复制。' },
+        { label: t('settings.fields.hardlink'), key: 'USE_HARDLINK', placeholder: 'false', type: 'switch', hint: t('settings.p10.hintHardlink') },
         { label: t('settings.fields.tvTemplate'), key: 'TV_TEMPLATE', placeholder: '{title_cn} ({year})/Season {season}/{title_en} S{season:02}E{ep:02}{ext}' },
         { label: t('settings.fields.movieTemplate'), key: 'MOVIE_TEMPLATE', placeholder: '{title_cn} ({year})/{title_en}{ext}' },
         { label: t('settings.fields.otherTemplate'), key: 'OTHER_TEMPLATE', placeholder: '{title_cn}{year}/Specials/{title_en} S00E{ep:02}{ext}' },
@@ -343,7 +343,7 @@ const sectionsByTab = computed<Record<string, SectionDef[]>>(() => ({
       title: t('settings.sections.sourcesAcgrip'),
       desc: t('settings.sections.sourcesAcgripDesc'),
       fields: [
-        { label: t('settings.fields.acgripEnabled'), key: 'ACGRIP_ENABLED', placeholder: 'false', type: 'switch', hint: '国内直连友好站点，适合中文动漫与双语字幕组资源。' },
+        { label: t('settings.fields.acgripEnabled'), key: 'ACGRIP_ENABLED', placeholder: 'false', type: 'switch', hint: t('settings.p10.hintAcgrip') },
         { label: t('settings.fields.acgripDomain'), key: 'ACGRIP_DOMAIN', placeholder: 'acg.rip' },
       ]
     },
@@ -351,7 +351,7 @@ const sectionsByTab = computed<Record<string, SectionDef[]>>(() => ({
       title: t('settings.sections.sourcesNyaa'),
       desc: t('settings.sections.sourcesNyaaDesc'),
       fields: [
-        { label: t('settings.fields.nyaaEnabled'), key: 'NYAA_ENABLED', placeholder: 'false', type: 'switch', hint: '海外主流 BT 资源站，境内直连通常需代理或镜像反代域名。' },
+        { label: t('settings.fields.nyaaEnabled'), key: 'NYAA_ENABLED', placeholder: 'false', type: 'switch', hint: t('settings.p10.hintNyaa') },
         { label: t('settings.fields.nyaaDomain'), key: 'NYAA_DOMAIN', placeholder: 'nyaa.si' },
       ]
     },
@@ -359,7 +359,7 @@ const sectionsByTab = computed<Record<string, SectionDef[]>>(() => ({
       title: t('settings.sections.sourcesTosho'),
       desc: t('settings.sections.sourcesToshoDesc'),
       fields: [
-        { label: t('settings.fields.toshoEnabled'), key: 'ANIMETOSHO_ENABLED', placeholder: 'false', type: 'switch', hint: '自动提取多源镜像并附带磁力与种子元信息。' },
+        { label: t('settings.fields.toshoEnabled'), key: 'ANIMETOSHO_ENABLED', placeholder: 'false', type: 'switch', hint: t('settings.p10.hintTosho') },
         { label: t('settings.fields.toshoDomain'), key: 'ANIMETOSHO_DOMAIN', placeholder: 'animetosho.org' },
       ]
     }
@@ -443,8 +443,8 @@ const sectionsByTab = computed<Record<string, SectionDef[]>>(() => ({
         { label: t('settings.fields.aiEndpoint'), key: 'AI_ENDPOINT', placeholder: 'https://api.openai.com/v1' },
         { label: t('settings.fields.aiKey'), key: 'AI_API_KEY', placeholder: 'sk-...', type: 'password' },
         { label: t('settings.fields.aiModel'), key: 'AI_MODEL', placeholder: 'gpt-4o-mini / deepseek-chat' },
-        { label: t('settings.fields.aiSmartSearch'), key: 'AI_SMART_SEARCH', placeholder: 'false', type: 'switch', hint: '搜索无果或中文别名多义时自动由 AI 改写多组英文/罗马音查询词。' },
-        { label: t('settings.fields.aiAutoDisambiguate'), key: 'AI_AUTO_DISAMBIGUATE', placeholder: 'false', type: 'switch', hint: '正则难以解析生肉或特番命名时回退至 AI 消歧提取季集信息。' },
+        { label: t('settings.fields.aiSmartSearch'), key: 'AI_SMART_SEARCH', placeholder: 'false', type: 'switch', hint: t('settings.p10.hintAiSmartSearch') },
+        { label: t('settings.fields.aiAutoDisambiguate'), key: 'AI_AUTO_DISAMBIGUATE', placeholder: 'false', type: 'switch', hint: t('settings.p10.hintAiAutoDisambiguate') },
         { label: t('settings.fields.aiDailyQuota'), key: 'AI_DAILY_QUOTA_LIMIT', placeholder: '30' },
       ]
     }
@@ -539,8 +539,8 @@ const sectionsByTab = computed<Record<string, SectionDef[]>>(() => ({
         { label: t('settings.fields.smtpPort'), key: 'EMAIL_SMTP_PORT', placeholder: '465 / 587' },
         { label: t('settings.fields.smtpUser'), key: 'EMAIL_SMTP_USER', placeholder: 'user@example.com' },
         { label: t('settings.fields.smtpPass'), key: 'EMAIL_SMTP_PASS', placeholder: '••••••••', type: 'password' },
-        { label: t('settings.fields.smtpFrom'), key: 'EMAIL_SMTP_FROM', placeholder: '可选发件人，留空默认同用户名' },
-        { label: t('settings.fields.smtpTo'), key: 'EMAIL_SMTP_TO', placeholder: '接收者邮箱，多个用逗号隔开' },
+        { label: t('settings.fields.smtpFrom'), key: 'EMAIL_SMTP_FROM', placeholder: t('settings.p10.placeholderSmtpFrom') },
+        { label: t('settings.fields.smtpTo'), key: 'EMAIL_SMTP_TO', placeholder: t('settings.p10.placeholderSmtpTo') },
       ]
     },
     {
@@ -623,8 +623,8 @@ const allFields = computed(() => {
       for (const f of section.fields) m[f.key] = f
     }
   }
-  m['USER_AVATAR_URL'] = { label: '管理员头像', key: 'USER_AVATAR_URL', placeholder: '' }
-  m['AUTO_CHECK_UPDATE'] = { label: '自动检测更新', key: 'AUTO_CHECK_UPDATE', placeholder: '' }
+  m['USER_AVATAR_URL'] = { label: t('settings.p10.fieldAvatar'), key: 'USER_AVATAR_URL', placeholder: '' }
+  m['AUTO_CHECK_UPDATE'] = { label: t('settings.p10.fieldAutoCheckUpdate'), key: 'AUTO_CHECK_UPDATE', placeholder: '' }
   return m
 })
 
@@ -734,7 +734,7 @@ function copyText(text: string) {
   navigator.clipboard.writeText(text)
   saved.value = true
   setTimeout(() => { saved.value = false }, 2000)
-  window.showToast?.(t('settings.copied') || '已复制到剪贴板', 'success')
+  window.showToast?.(t('settings.copied') || t('settings.p10.copiedClipboard'), 'success')
 }
 
 function copyClaudeConfig() {
@@ -813,7 +813,7 @@ async function saveCustomRegex() {
     customRegexSaved.value = true
     setTimeout(() => { customRegexSaved.value = false }, 3000)
   } catch (e: any) {
-    error.value = e.response?.data?.error || '保存自定义正则失败'
+    error.value = e.response?.data?.error || t('settings.p10.saveRegexFailed')
   } finally {
     customRegexLoading.value = false
   }
@@ -829,7 +829,7 @@ async function runRegexTest() {
     })
     regexTestResult.value = data
   } catch (e: any) {
-    error.value = e.response?.data?.error || '测试解析失败'
+    error.value = e.response?.data?.error || t('settings.p10.testParseFailed')
   } finally {
     regexTesting.value = false
   }
@@ -844,7 +844,7 @@ const rssInspectError = ref('')
 async function runRSSInspect() {
   const url = rssInspectUrl.value.trim()
   if (!url) {
-    rssInspectError.value = '请输入有效的 RSS URL'
+    rssInspectError.value = t('settings.p10.enterValidRssUrl')
     return
   }
   rssInspectLoading.value = true
@@ -853,9 +853,9 @@ async function runRSSInspect() {
   try {
     const { data } = await request.post('/rss/preview', { url }, { timeout: 18000 })
     if (data.success) rssInspectResult.value = data
-    else rssInspectError.value = data.error || '解析失败'
+    else rssInspectError.value = data.error || t('settings.p10.parseFailed')
   } catch (e: any) {
-    rssInspectError.value = e.response?.data?.error || '拉取或解析 RSS 失败，请检查链接连通性'
+    rssInspectError.value = e.response?.data?.error || t('settings.p10.rssFetchFailed')
   } finally {
     rssInspectLoading.value = false
   }
@@ -864,7 +864,7 @@ async function runRSSInspect() {
 function fillMikanRSS() {
   const mikanUrl = getVal('MIKAN_RSS_URL')
   if (mikanUrl) rssInspectUrl.value = mikanUrl
-  else window.showToast?.('未配置个人 Mikan RSS 链接，可手动输入或粘贴字幕组 RSS', 'info')
+  else window.showToast?.(t('settings.p10.mikanRssUnconfigured'), 'info')
 }
 
 async function fetchSettings() {
@@ -884,7 +884,7 @@ async function fetchSettings() {
     settings.value = next
     settingsReady.value = true
   } catch (e: any) {
-    if (sequence === settingsRead) error.value = e.response?.data?.error || '加载系统设置失败'
+    if (sequence === settingsRead) error.value = e.response?.data?.error || t('settings.p10.loadSettingsFailed')
   } finally {
     if (sequence === settingsRead) loading.value = false
   }
@@ -921,7 +921,7 @@ async function saveAll() {
     window.showToast?.(t('settings.updateSuccess'), 'success')
     setTimeout(() => { saved.value = false }, 2500)
   } catch (e: any) {
-    error.value = e.response?.data?.error || '保存设置失败'
+    error.value = e.response?.data?.error || t('settings.p10.saveSettingsFailed')
     window.showToast?.(error.value, 'error')
   } finally {
     savingSettings.value = false
@@ -975,15 +975,15 @@ async function fetchNotifyLogs() {
 }
 
 async function clearNotifyLogs() {
-  if (!confirm('确定要清空全部通知投递历史记录吗？此操作不可撤销。')) return
+  if (!confirm(t('settings.p10.confirmClearNotify'))) return
   clearingLogs.value = true
   try {
     await request.delete('/notifications/logs')
-    window.showToast?.('通知历史记录已清空', 'success')
+    window.showToast?.(t('settings.p10.notifyHistoryCleared'), 'success')
     notifyLogsPage.value = 1
     await Promise.all([fetchNotifyLogs(), fetchNotifyStats()])
   } catch (e: any) {
-    window.showToast?.(e.response?.data?.error || '清空通知记录失败', 'error')
+    window.showToast?.(e.response?.data?.error || t('settings.p10.clearNotifyFailed'), 'error')
   } finally {
     clearingLogs.value = false
   }
@@ -993,18 +993,18 @@ async function sendTestNotify(channel: string) {
   try {
     const { data } = await request.post('/notify/test', {
       channel,
-      title: 'Ani-Go 联通测试',
-      message: `来自 ${channel} 的自检通知，收到说明配置成功。`
+      title: t('settings.p10.testNotifyTitle'),
+      message: t('settings.p10.testNotifyMessage', { channel })
     })
     if (data.success) {
       saved.value = true
-      window.showToast?.(`已发送至 ${channel}`, 'success')
+      window.showToast?.(t('settings.p10.testNotifySent', { channel }), 'success')
       setTimeout(() => { saved.value = false }, 3000)
     } else {
-      error.value = data.error || '测试发送失败'
+      error.value = data.error || t('settings.p10.testSendFailed')
     }
   } catch (e: any) {
-    error.value = e.response?.data?.error || '发送测试请求失败'
+    error.value = e.response?.data?.error || t('settings.p10.testRequestFailed')
   }
 }
 
@@ -1013,7 +1013,7 @@ async function fetchAIModels() {
   const endpoint = getVal('AI_ENDPOINT')
   const apiKey = getVal('AI_API_KEY')
   if (!endpoint) {
-    error.value = '请先填写 API 端点地址'
+    error.value = t('settings.p10.enterApiEndpoint')
     return
   }
   modelLoading.value = true
@@ -1026,10 +1026,10 @@ async function fetchAIModels() {
       saved.value = true
       setTimeout(() => { saved.value = false }, 2000)
     } else {
-      error.value = data.error || '未获取到可用模型'
+      error.value = data.error || t('settings.p10.noModelsFound')
     }
   } catch (e: any) {
-    error.value = e.response?.data?.error || '拉取模型列表失败'
+    error.value = e.response?.data?.error || t('settings.p10.fetchModelsFailed')
   } finally {
     modelLoading.value = false
   }
@@ -1044,11 +1044,11 @@ async function connectBangumi() {
       else window.open(data.url, '_blank')
     } else {
       newTab?.close()
-      error.value = '授权链接为空'
+      error.value = t('settings.p10.authLinkEmpty')
     }
   } catch (e: any) {
     newTab?.close()
-    error.value = e.response?.data?.error || '无法获取 Bangumi 授权链接'
+    error.value = e.response?.data?.error || t('settings.p10.fetchAuthLinkFailed')
   }
 }
 
@@ -1060,7 +1060,7 @@ async function testMirrors() {
     const { data } = await request.post(endpoint, {}, { timeout: 15000 })
     mirrorResults.value = data || []
   } catch {
-    error.value = '测速请求失败'
+    error.value = t('settings.p10.speedTestFailed')
   } finally {
     mirrorTesting.value = false
   }
@@ -1074,9 +1074,9 @@ async function selectMirror(domain: string) {
     await request.post(endpoint, { domain })
     setVal(key, domain)
     selectedMirror.value = domain
-    window.showToast?.(`已切换节点为 ${domain}`, 'success')
+    window.showToast?.(t('settings.p10.switchedMirror', { domain }), 'success')
   } catch {
-    error.value = '切换节点失败'
+    error.value = t('settings.p10.switchMirrorFailed')
   }
 }
 
@@ -1092,10 +1092,10 @@ async function testDownloader(type: DownloaderType | 'current') {
       payload = downloaderProbe(type, form)
     }
     const { data } = await request.post('/downloader/test', payload)
-    if (data.success) window.showToast?.(data.message || '下载器连接正常', 'success')
-    else window.showToast?.(data.error || '下载器连接失败', 'error')
+    if (data.success) window.showToast?.(data.message || t('settings.p10.downloaderOk'), 'success')
+    else window.showToast?.(data.error || t('settings.p10.downloaderFailed'), 'error')
   } catch (e: any) {
-    window.showToast?.(e.response?.data?.error || '下载器测试请求失败', 'error')
+    window.showToast?.(e.response?.data?.error || t('settings.p10.downloaderTestFailed'), 'error')
   } finally {
     testingDownloaderKey.value = null
   }
@@ -1131,7 +1131,7 @@ async function reloadPlugins() {
     await request.post('/plugins/reload')
     if (!await fetchPlugins(true)) return
     saved.value = true
-    window.showToast?.('插件已重载', 'success')
+    window.showToast?.(t('settings.p10.pluginsReloaded'), 'success')
     setTimeout(() => { saved.value = false }, 2500)
   } catch (e: any) {
     error.value = e.response?.data?.error || t('settings.plugins.reloadFailed')
@@ -1310,7 +1310,7 @@ async function executeMigration() {
   try {
     if (migrateMode.value === 'upload') {
       if (!migrateFile.value) {
-        throw new Error('请选择 AutoBangumi SQLite、ani.v2.json 或 ani-rss ZIP 备份')
+        throw new Error(t('settings.p10.selectMigrateFile'))
       }
       const formData = new FormData()
       formData.append('file', migrateFile.value)
@@ -1322,7 +1322,7 @@ async function executeMigration() {
       await fetchPlugins()
     } else {
       if (!migratePath.value.trim()) {
-        throw new Error('请输入源数据库文件路径')
+        throw new Error(t('settings.p10.enterSourceDbPath'))
       }
       const { data } = await request.post('/migrate', { source_path: migratePath.value.trim() })
       migrateResult.value = data.stats || data
@@ -1330,7 +1330,7 @@ async function executeMigration() {
       await fetchPlugins()
     }
   } catch (e: any) {
-    migrateError.value = e.response?.data?.error || e.message || '迁移失败，请检查文件格式与权限'
+    migrateError.value = e.response?.data?.error || e.message || t('settings.p10.migrateFailed')
     window.showToast?.(migrateError.value, 'error')
   } finally {
     migrating.value = false
@@ -1344,7 +1344,7 @@ async function fetchBackupList() {
     const { data } = await request.get('/backup/list')
     backupList.value = data || []
   } catch (e: any) {
-    error.value = e.response?.data?.error || '获取备份列表失败'
+    error.value = e.response?.data?.error || t('settings.p10.fetchBackupsFailed')
   } finally {
     backupLoading.value = false
   }
@@ -1355,37 +1355,37 @@ async function createBackup() {
   try {
     await request.post('/backup/create', { include_episodes: showBackupEpisodes.value })
     saved.value = true
-    window.showToast?.('备份已创建', 'success')
+    window.showToast?.(t('settings.p10.backupCreated'), 'success')
     setTimeout(() => { saved.value = false }, 2500)
     await fetchBackupList()
   } catch (e: any) {
-    error.value = e.response?.data?.error || '创建备份失败'
+    error.value = e.response?.data?.error || t('settings.p10.createBackupFailed')
   } finally {
     creatingBackup.value = false
   }
 }
 
 async function restoreBackup(name: string) {
-  if (!confirm(`确定要从备份 "${name}" 恢复吗？这将覆盖当前设置和订阅数据。建议恢复后重启服务。`)) return
+  if (!confirm(t('settings.p10.confirmRestoreBackup', { name }))) return
   restoringBackup.value = true
   try {
     await request.post('/backup/restore', { name })
-    alert('恢复成功，建议重启服务生效')
+    alert(t('settings.p10.restoreSuccessAlert'))
   } catch (e: any) {
-    error.value = e.response?.data?.error || '恢复备份失败'
+    error.value = e.response?.data?.error || t('settings.p10.restoreBackupFailed')
   } finally {
     restoringBackup.value = false
   }
 }
 
 async function deleteBackup(name: string) {
-  if (!confirm(`确定要删除备份 "${name}" 吗？此操作不可撤销。`)) return
+  if (!confirm(t('settings.p10.confirmDeleteBackup', { name }))) return
   deletingBackup.value = name
   try {
     await request.delete(`/backup/${name}`)
     await fetchBackupList()
   } catch (e: any) {
-    error.value = e.response?.data?.error || '删除备份失败'
+    error.value = e.response?.data?.error || t('settings.p10.deleteBackupFailed')
   } finally {
     deletingBackup.value = null
   }
@@ -1396,7 +1396,7 @@ async function downloadBackup(name: string) {
     const response = await fetch(`/api/backup/download/${name}`, {
       headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
     })
-    if (!response.ok) throw new Error('下载失败')
+    if (!response.ok) throw new Error(t('settings.p10.downloadFailed'))
     const blob = await response.blob()
     const url = window.URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -1405,7 +1405,7 @@ async function downloadBackup(name: string) {
     a.click()
     window.URL.revokeObjectURL(url)
   } catch (e: any) {
-    error.value = e.message || '下载备份失败'
+    error.value = e.message || t('settings.p10.downloadBackupFailed')
   }
 }
 
@@ -1445,7 +1445,7 @@ async function fetchLogs() {
 function copyAllLogs() {
   const content = (Array.isArray(logs.value) ? logs.value : []).join('\n')
   navigator.clipboard.writeText(content)
-  window.showToast?.('已复制全部日志', 'success')
+  window.showToast?.(t('settings.p10.allLogsCopied'), 'success')
 }
 
 function pollLogsIfVisible() {
@@ -1482,7 +1482,7 @@ async function handleAvatarFileChange(e: Event) {
   avatarSuccess.value = ''
   target.value = ''
   if (file.size > 5 * 1024 * 1024) {
-    avatarError.value = '图片大小不能超过 5 MiB'
+    avatarError.value = t('settings.p10.avatarTooLarge')
     return
   }
 
@@ -1497,12 +1497,12 @@ async function handleAvatarFileChange(e: Event) {
     if (data.avatar_url) {
       setVal('USER_AVATAR_URL', data.avatar_url)
       savedSettings['USER_AVATAR_URL'] = data.avatar_url
-      avatarSuccess.value = '头像上传成功，已实时生效'
+      avatarSuccess.value = t('settings.p10.avatarUploadSuccess')
       setTimeout(() => { avatarSuccess.value = '' }, 3000)
       window.dispatchEvent(new CustomEvent('avatar-updated', { detail: data.avatar_url }))
     }
   } catch (err: any) {
-    avatarError.value = err?.response?.data?.error || '头像上传失败'
+    avatarError.value = err?.response?.data?.error || t('settings.p10.avatarUploadFailed')
   } finally {
     avatarUploading.value = false
   }
@@ -1513,21 +1513,21 @@ async function saveAvatarUrl() {
   avatarSuccess.value = ''
   const url = getVal('USER_AVATAR_URL').trim()
   if (!url) {
-    avatarError.value = '请输入以 http(s)://、/ 或 data:image/ 开头的图片地址'
+    avatarError.value = t('settings.p10.avatarUrlProtocolHint')
     return
   }
   if (!isValidAvatarUrl(url)) {
-    avatarError.value = '无效的头像链接：仅支持 https://、http://、/ 或 data:image/ 地址'
+    avatarError.value = t('settings.p10.avatarUrlInvalid')
     return
   }
   try {
     await request.put('/settings', { settings: { USER_AVATAR_URL: url } })
     savedSettings['USER_AVATAR_URL'] = url
-    avatarSuccess.value = '头像链接已应用'
+    avatarSuccess.value = t('settings.p10.avatarUrlApplied')
     setTimeout(() => { avatarSuccess.value = '' }, 3000)
     window.dispatchEvent(new CustomEvent('avatar-updated', { detail: url }))
   } catch (err: any) {
-    avatarError.value = err?.response?.data?.error || '保存头像链接失败'
+    avatarError.value = err?.response?.data?.error || t('settings.p10.avatarUrlSaveFailed')
   }
 }
 
@@ -1539,27 +1539,27 @@ async function clearAvatar() {
     setVal('USER_AVATAR_URL', '')
     savedSettings['USER_AVATAR_URL'] = ''
     window.dispatchEvent(new CustomEvent('avatar-updated', { detail: '' }))
-    avatarSuccess.value = '头像已重置为默认'
+    avatarSuccess.value = t('settings.p10.avatarResetSuccess')
     setTimeout(() => { avatarSuccess.value = '' }, 2500)
   } catch {
-    avatarError.value = '重置头像失败'
+    avatarError.value = t('settings.p10.avatarResetFailed')
   }
 }
 
 async function changePassword() {
   passwordMsg.value = ''
   passwordError.value = ''
-  if (newPassword.value.length < 6) { passwordError.value = '新密码不能少于 6 位'; return }
-  if (newPassword.value !== confirmPassword.value) { passwordError.value = '两次输入密码不一致'; return }
+  if (newPassword.value.length < 6) { passwordError.value = t('settings.p10.passwordMinLength'); return }
+  if (newPassword.value !== confirmPassword.value) { passwordError.value = t('settings.p10.passwordMismatch'); return }
   changingPassword.value = true
   try {
     await request.post('/user/change-password', { old_password: oldPassword.value, new_password: newPassword.value })
-    passwordMsg.value = '密码修改成功，即将重新登录...'
+    passwordMsg.value = t('settings.p10.passwordChangeSuccess')
     oldPassword.value = ''; newPassword.value = ''; confirmPassword.value = ''
     localStorage.removeItem('token')
     setTimeout(() => { router.push('/login') }, 1500)
   } catch (e: any) {
-    passwordError.value = e?.response?.data?.error || '修改失败'
+    passwordError.value = e?.response?.data?.error || t('settings.p10.changeFailed')
   } finally {
     changingPassword.value = false
   }
@@ -1574,19 +1574,19 @@ async function triggerManualCheckUpdate() {
     if (res?.hasUpdate) {
       manualCheckResult.value = 'update'
       manualCheckMsgType.value = 'success'
-      manualCheckMsg.value = `发现新版本：${res.latest}`
+      manualCheckMsg.value = t('settings.p10.newVersionFound', { version: res.latest })
     } else if (res?.error) {
       manualCheckResult.value = 'error'
       manualCheckMsgType.value = 'error'
-      manualCheckMsg.value = `检查更新失败: ${res.error}`
+      manualCheckMsg.value = t('settings.p10.checkUpdateFailedWithErr', { error: res.error })
     } else {
       manualCheckResult.value = 'latest'
       manualCheckMsgType.value = 'success'
-      manualCheckMsg.value = currentVersion.value ? `当前已是最新版本 (${currentVersion.value})` : '当前已是最新版本'
+      manualCheckMsg.value = currentVersion.value ? t('settings.p10.alreadyLatestWithVer', { version: currentVersion.value }) : t('settings.p10.alreadyLatest')
     }
   } catch (e: any) {
     manualCheckMsgType.value = 'error'
-    manualCheckMsg.value = `检查更新失败: ${e?.message || '网络连接异常'}`
+    manualCheckMsg.value = t('settings.p10.checkUpdateFailedWithErr', { error: e?.message || t('settings.p10.networkError') })
   } finally {
     checkingUpdate.value = false
   }
@@ -1596,7 +1596,7 @@ function toggleAutoCheckUpdate() {
   const next = getVal('AUTO_CHECK_UPDATE') !== 'false' ? 'false' : 'true'
   setVal('AUTO_CHECK_UPDATE', next)
   localStorage.setItem('ani-go-auto-update', next)
-  window.showToast?.(next === 'true' ? '已开启自动检测更新' : '已关闭自动检测更新', 'info')
+  window.showToast?.(next === 'true' ? t('settings.p10.autoCheckEnabled') : t('settings.p10.autoCheckDisabled'), 'info')
 }
 
 function handleGlobalKeydown(e: KeyboardEvent) {

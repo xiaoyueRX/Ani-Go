@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import i18n from '../i18n'
 
 export type ThemeName = 'anigo-dark' | 'anigo-light'
 export type ThemeBgPattern = 'glow' | 'dots' | 'grid' | 'aurora' | 'none'
@@ -39,6 +40,7 @@ export interface ThemeColorTokens {
 export interface ThemeColorStyle {
   id: string
   name: string
+  nameKey?: string
   mode: ThemeName
   colors: ThemeColorTokens
 }
@@ -47,7 +49,9 @@ export interface ThemePack {
   schema: 'anigo-theme-v1'
   id: string
   name: string
+  nameKey?: string
   description: string
+  descKey?: string
   author: string
   version: string
   builtin?: boolean
@@ -128,8 +132,10 @@ export const BUILTIN_THEMES: ThemePack[] = [
   {
     schema: 'anigo-theme-v1',
     id: 'cinema',
-    name: '编辑部放映厅',
-    description: '高对比影院海报书架搭配胶囊悬浮顶栏与剧场顶光',
+    name: 'Editorial Screening Room',
+    nameKey: 'themeStudio.packs.cinemaName',
+    description: 'High-contrast cinema poster shelf with floating pill dock and theater top-glow',
+    descKey: 'themeStudio.packs.cinemaDesc',
     author: 'Ani-Go Official',
     version: '2.0.0',
     builtin: true,
@@ -146,7 +152,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
     styles: [
       {
         id: 'obsidian-vermilion',
-        name: '曜石朱红',
+        name: 'Obsidian Vermilion',
+        nameKey: 'themeStudio.styles.obsidianVermilion',
         mode: 'anigo-dark',
         colors: buildDarkTokens({
           bg: '#09090b',
@@ -161,7 +168,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
       },
       {
         id: 'midnight-sakura',
-        name: '午夜樱粉',
+        name: 'Midnight Sakura',
+        nameKey: 'themeStudio.styles.midnightSakura',
         mode: 'anigo-dark',
         colors: buildDarkTokens({
           bg: '#0c0a12',
@@ -177,7 +185,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
       },
       {
         id: 'abyss-cyan',
-        name: '深海电青',
+        name: 'Abyss Cyan',
+        nameKey: 'themeStudio.styles.deepCyan',
         mode: 'anigo-dark',
         colors: buildDarkTokens({
           bg: '#060d14',
@@ -193,7 +202,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
       },
       {
         id: 'warm-paper',
-        name: '暖纸画册',
+        name: 'Warm Paper',
+        nameKey: 'themeStudio.styles.warmPaper',
         mode: 'anigo-light',
         colors: buildLightTokens({
           bg: '#f5f3ee',
@@ -211,8 +221,10 @@ export const BUILTIN_THEMES: ThemePack[] = [
   {
     schema: 'anigo-theme-v1',
     id: 'studio-grid',
-    name: '精密控制台',
-    description: '锐利工整的棱角与微点阵画布，面向 NAS 极客仪表盘体验',
+    name: 'Precision Console',
+    nameKey: 'themeStudio.packs.studioGridName',
+    description: 'Crisp angular geometry and micro-dot canvas built for NAS power-user dashboards',
+    descKey: 'themeStudio.packs.studioGridDesc',
     author: 'Ani-Go Official',
     version: '2.0.0',
     builtin: true,
@@ -229,7 +241,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
     styles: [
       {
         id: 'carbon-amber',
-        name: '碳黑琥珀',
+        name: 'Carbon Amber',
+        nameKey: 'themeStudio.styles.carbonAmber',
         mode: 'anigo-dark',
         colors: buildDarkTokens({
           bg: '#0a0b0d',
@@ -244,7 +257,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
       },
       {
         id: 'slate-indigo',
-        name: '岩灰靛蓝',
+        name: 'Slate Indigo',
+        nameKey: 'themeStudio.styles.slateIndigo',
         mode: 'anigo-dark',
         colors: buildDarkTokens({
           bg: '#0b0f19',
@@ -258,7 +272,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
       },
       {
         id: 'forest-matrix',
-        name: '松林翠绿',
+        name: 'Forest Emerald',
+        nameKey: 'themeStudio.styles.forestEmerald',
         mode: 'anigo-dark',
         colors: buildDarkTokens({
           bg: '#07100c',
@@ -273,7 +288,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
       },
       {
         id: 'blueprint-light',
-        name: '工程蓝图',
+        name: 'Blueprint Light',
+        nameKey: 'themeStudio.styles.blueprintLight',
         mode: 'anigo-light',
         colors: buildLightTokens({
           bg: '#f1f5f9',
@@ -290,8 +306,10 @@ export const BUILTIN_THEMES: ThemePack[] = [
   {
     schema: 'anigo-theme-v1',
     id: 'acrylic-pop',
-    name: '霓虹亚克力',
-    description: '高通透毛玻璃、大圆角卡片与双色极光光晕',
+    name: 'Neon Acrylic',
+    nameKey: 'themeStudio.packs.acrylicNeonName',
+    description: 'Translucent frosted glass, generous rounded cards, and dual-tone aurora glow',
+    descKey: 'themeStudio.packs.acrylicNeonDesc',
     author: 'Ani-Go Official',
     version: '2.0.0',
     builtin: true,
@@ -308,7 +326,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
     styles: [
       {
         id: 'violet-neon',
-        name: '星云紫霓',
+        name: 'Nebula Violet',
+        nameKey: 'themeStudio.styles.nebulaViolet',
         mode: 'anigo-dark',
         colors: buildDarkTokens({
           bg: '#0c0918',
@@ -324,7 +343,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
       },
       {
         id: 'sunset-coral',
-        name: '日落珊瑚',
+        name: 'Sunset Coral',
+        nameKey: 'themeStudio.styles.sunsetCoral',
         mode: 'anigo-dark',
         colors: buildDarkTokens({
           bg: '#140c10',
@@ -341,7 +361,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
       },
       {
         id: 'matcha-mint',
-        name: '抹茶薄荷',
+        name: 'Matcha Mint',
+        nameKey: 'themeStudio.styles.matchaMint',
         mode: 'anigo-light',
         colors: buildLightTokens({
           bg: '#eef6f1',
@@ -357,7 +378,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
       },
       {
         id: 'sakura-milk',
-        name: '樱花奶霜',
+        name: 'Sakura Cream',
+        nameKey: 'themeStudio.styles.sakuraCream',
         mode: 'anigo-light',
         colors: buildLightTokens({
           bg: '#fdf4f7',
@@ -378,8 +400,8 @@ export const BUILTIN_THEMES: ThemePack[] = [
 export const THIRD_PARTY_THEME_TEMPLATE: ThemePack = {
   schema: 'anigo-theme-v1',
   id: 'neo-tokyo-custom',
-  name: '赛博新东京 (示例)',
-  description: '带 3 套色彩风格的第三方主题示例，支持自定义圆角、点阵网格与多配色切换',
+  name: 'Neo Tokyo Custom (Sample)',
+  description: 'Sample 3rd-party theme pack with 3 color styles, custom radii, and grid canvas',
   author: 'Community Author',
   version: '1.0.0',
   chrome: {
@@ -395,7 +417,7 @@ export const THIRD_PARTY_THEME_TEMPLATE: ThemePack = {
   styles: [
     {
       id: 'night-city-gold',
-      name: '夜之城鎏金',
+      name: 'Night City Gold',
       mode: 'anigo-dark',
       colors: buildDarkTokens({
         bg: '#090a0f',
@@ -411,7 +433,7 @@ export const THIRD_PARTY_THEME_TEMPLATE: ThemePack = {
     },
     {
       id: 'neon-magenta',
-      name: '霓虹洋红',
+      name: 'Neon Magenta',
       mode: 'anigo-dark',
       colors: buildDarkTokens({
         bg: '#0d0814',
@@ -427,7 +449,7 @@ export const THIRD_PARTY_THEME_TEMPLATE: ThemePack = {
     },
     {
       id: 'silver-daylight',
-      name: '银翼白昼',
+      name: 'Silver Daylight',
       mode: 'anigo-light',
       colors: buildLightTokens({
         bg: '#eff3f8',
@@ -470,21 +492,22 @@ function cleanText(val: unknown, fallback: string, maxLen = 64): string {
 }
 
 export function validateThemePack(raw: unknown): ThemeValidationResult {
+  const t = i18n.global.t
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { ok: false, error: '主题文件必须是一个 JSON 对象。' }
+    return { ok: false, error: t('themeStudio.errors.mustBeObject') }
   }
   const obj = raw as Record<string, unknown>
   if (obj.schema !== 'anigo-theme-v1') {
-    return { ok: false, error: '不支持的主题协议：schema 必须为 "anigo-theme-v1"。' }
+    return { ok: false, error: t('themeStudio.errors.unsupportedSchema') }
   }
   if (typeof obj.id !== 'string' || !ID_RE.test(obj.id)) {
-    return { ok: false, error: '主题 id 须为 2–48 位小写字母、数字、连字符或下划线。' }
+    return { ok: false, error: t('themeStudio.errors.invalidPackId') }
   }
   if (BUILTIN_IDS.has(obj.id)) {
-    return { ok: false, error: `主题 id "${obj.id}" 与官方内置主题冲突，请改用其他唯一标识。` }
+    return { ok: false, error: t('themeStudio.errors.conflictBuiltinId', { id: obj.id }) }
   }
   if (typeof obj.name !== 'string' || !obj.name.trim()) {
-    return { ok: false, error: '请填写主题名称（name）。' }
+    return { ok: false, error: t('themeStudio.errors.missingName') }
   }
 
   const rawChrome = (obj.chrome && typeof obj.chrome === 'object' && !Array.isArray(obj.chrome))
@@ -507,10 +530,10 @@ export function validateThemePack(raw: unknown): ThemeValidationResult {
   }
 
   if (!Array.isArray(obj.styles) || obj.styles.length === 0) {
-    return { ok: false, error: '主题必须包含至少 1 套色彩风格（styles 数组）。' }
+    return { ok: false, error: t('themeStudio.errors.stylesRequired') }
   }
   if (obj.styles.length > 12) {
-    return { ok: false, error: '单个主题最多支持 12 套色彩风格。' }
+    return { ok: false, error: t('themeStudio.errors.stylesMaxLimit') }
   }
 
   const seenStyleIds = new Set<string>()
@@ -518,28 +541,28 @@ export function validateThemePack(raw: unknown): ThemeValidationResult {
   for (let i = 0; i < obj.styles.length; i++) {
     const item = obj.styles[i]
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
-      return { ok: false, error: `第 ${i + 1} 个色彩风格格式无效。` }
+      return { ok: false, error: t('themeStudio.errors.invalidStyleFormat', { index: i + 1 }) }
     }
     const st = item as Record<string, unknown>
     if (typeof st.id !== 'string' || !ID_RE.test(st.id)) {
-      return { ok: false, error: `第 ${i + 1} 个色彩风格 id "${String(st.id || '')}" 格式无效。` }
+      return { ok: false, error: t('themeStudio.errors.invalidStyleId', { index: i + 1, id: String(st.id || '') }) }
     }
     if (seenStyleIds.has(st.id)) {
-      return { ok: false, error: `存在重复的色彩风格 id "${st.id}"。` }
+      return { ok: false, error: t('themeStudio.errors.duplicateStyleId', { id: st.id }) }
     }
     seenStyleIds.add(st.id)
 
     if (typeof st.name !== 'string' || !st.name.trim()) {
-      return { ok: false, error: `色彩风格 "${st.id}" 缺少名称（name）。` }
+      return { ok: false, error: t('themeStudio.errors.missingStyleName', { id: st.id }) }
     }
     const mode: ThemeName = st.mode === 'anigo-light' ? 'anigo-light' : 'anigo-dark'
     if (!st.colors || typeof st.colors !== 'object' || Array.isArray(st.colors)) {
-      return { ok: false, error: `色彩风格 "${st.name}" 缺少 colors 对象。` }
+      return { ok: false, error: t('themeStudio.errors.missingStyleColors', { name: String(st.name) }) }
     }
     const c = st.colors as Record<string, unknown>
     for (const reqKey of ['bg', 'surface', 'ink', 'accent'] as const) {
       if (!isSafeColor(c[reqKey])) {
-        return { ok: false, error: `色彩风格 "${st.name}" 的 ${reqKey} 色值无效或不安全（仅允许 Hex / RGB / HSL / OKLCH）。` }
+        return { ok: false, error: t('themeStudio.errors.invalidColorValue', { name: String(st.name), key: reqKey }) }
       }
     }
 
@@ -581,7 +604,7 @@ export function validateThemePack(raw: unknown): ThemeValidationResult {
       schema: 'anigo-theme-v1',
       id: obj.id,
       name: cleanText(obj.name, obj.id, 48),
-      description: cleanText(obj.description, '第三方自定义主题', 140),
+      description: cleanText(obj.description, t('themeStudio.defaultThirdPartyDesc'), 140),
       author: cleanText(obj.author, 'Community', 48),
       version: cleanText(obj.version, '1.0.0', 24),
       builtin: false,
@@ -835,7 +858,7 @@ export function useTheme() {
       try {
         parsed = JSON.parse(rawInput)
       } catch {
-        return { ok: false, error: 'JSON 语法解析失败，请检查括号与引号格式。' }
+        return { ok: false, error: i18n.global.t('themeStudio.errors.invalidJsonSyntax') }
       }
     }
     const validation = validateThemePack(parsed)

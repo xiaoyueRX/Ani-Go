@@ -14,7 +14,7 @@ defineProps<{ ctx: any }>()
             </div>
 
             <div class="v2-panel-muted p-4 sm:p-5 flex flex-col sm:flex-row items-center sm:items-start gap-5">
-              <div class="shrink-0 cursor-pointer" @click="ctx.triggerAvatarSelect" title="点击上传头像">
+              <div class="shrink-0 cursor-pointer" @click="ctx.triggerAvatarSelect" :title="$t('settings.p10.clickUploadAvatar')">
                 <UserAvatar :src="ctx.getVal('USER_AVATAR_URL')" username="admin" size="lg" rounded="full" />
               </div>
 
@@ -36,7 +36,7 @@ defineProps<{ ctx: any }>()
                     <Trash2 :size="13" />
                     <span>{{ $t('settings.account.resetAvatar') }}</span>
                   </button>
-                  <span class="text-[11px] text-[var(--v2-ink-subtle)]">支持 JPG, PNG, WebP, GIF, SVG（最大 5 MiB）</span>
+                  <span class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.p10.avatarFormatHint') }}</span>
                 </div>
 
                 <div class="space-y-1.5">
@@ -53,7 +53,7 @@ defineProps<{ ctx: any }>()
                       placeholder="https://example.com/avatar.png"
                       class="v2-input font-mono text-xs flex-1"
                     />
-                    <button type="button" @click="ctx.saveAvatarUrl" class="v2-btn v2-btn-sm shrink-0">应用链接</button>
+                    <button type="button" @click="ctx.saveAvatarUrl" class="v2-btn v2-btn-sm shrink-0">{{ $t('settings.p10.applyLink') }}</button>
                   </div>
                 </div>
 
@@ -100,9 +100,9 @@ defineProps<{ ctx: any }>()
               <div>
                 <h3 class="text-sm font-bold flex items-center gap-2 text-[var(--v2-ink)]">
                   <Zap class="text-[var(--v2-accent)]" :size="16" />
-                  <span>系统版本与在线更新</span>
+                  <span>{{ $t('settings.p10.versionUpdateTitle') }}</span>
                 </h3>
-                <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">检测 Ani-Go GitHub Releases 最新版本</p>
+                <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.p10.versionUpdateDesc') }}</p>
               </div>
               <span v-if="ctx.currentVersion" class="v2-pill font-mono text-xs">{{ ctx.currentVersion }}</span>
             </div>
@@ -110,21 +110,21 @@ defineProps<{ ctx: any }>()
             <div class="v2-panel-muted p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div class="text-xs space-y-1">
                 <div>
-                  <span class="font-semibold">当前版本：</span>
+                  <span class="font-semibold">{{ $t('settings.p10.currentVersionLabel') }}</span>
                   <span class="font-mono text-[var(--v2-accent)]">{{ ctx.currentVersion || '—' }}</span>
                 </div>
                 <div class="text-[11px] text-[var(--v2-ink-muted)]">
-                  仓库：<a href="https://github.com/xiaoyueRX/Ani-Go/releases" target="_blank" rel="noopener noreferrer" class="text-[var(--v2-accent)] hover:underline">github.com/xiaoyueRX/Ani-Go</a>
+                  {{ $t('settings.p10.repoLabel') }}<a href="https://github.com/xiaoyueRX/Ani-Go/releases" target="_blank" rel="noopener noreferrer" class="text-[var(--v2-accent)] hover:underline">github.com/xiaoyueRX/Ani-Go</a>
                 </div>
               </div>
               <div class="flex items-center gap-2">
                 <button v-if="ctx.hasNewVersion && ctx.canSelfUpdate" type="button" @click="ctx.triggerUpdate" :disabled="ctx.updating" class="v2-btn v2-btn-primary v2-btn-sm">
                   <Download :size="13" />
-                  <span>{{ ctx.updating ? '正在升级...' : `升级至 ${ctx.latestVersion}` }}</span>
+                  <span>{{ ctx.updating ? $t('settings.p10.upgrading') : $t('settings.p10.upgradeTo', { version: ctx.latestVersion }) }}</span>
                 </button>
                 <button type="button" @click="ctx.triggerManualCheckUpdate" :disabled="ctx.checkingUpdate" class="v2-btn v2-btn-sm">
                   <RefreshCw :size="13" :class="{ 'animate-spin': ctx.checkingUpdate }" />
-                  <span>{{ ctx.checkingUpdate ? '正在检测...' : '检查新版本' }}</span>
+                  <span>{{ ctx.checkingUpdate ? $t('settings.p10.checking') : $t('settings.p10.checkNewVersion') }}</span>
                 </button>
               </div>
             </div>
@@ -135,8 +135,8 @@ defineProps<{ ctx: any }>()
 
             <div class="v2-panel-muted p-3.5 flex items-center justify-between gap-4">
               <div>
-                <div class="text-xs font-semibold">自动检测最新版本 (AUTO_CHECK_UPDATE)</div>
-                <p class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">开启后在页面打开时静默探测 GitHub Releases</p>
+                <div class="text-xs font-semibold">{{ $t('settings.p10.autoCheckTitle') }}</div>
+                <p class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.p10.autoCheckDesc') }}</p>
               </div>
               <button
                 type="button"

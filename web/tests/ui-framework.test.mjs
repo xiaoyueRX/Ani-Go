@@ -31,9 +31,12 @@ function loadThemeModule(initialStorage = new Map(), initialDomTheme = 'anigo-da
       : null),
   }
   const exports = {}
+  const themeModules = {
+    '../i18n': { __esModule: true, default: { global: { t: (k) => k } } },
+  }
   runInNewContext(outputText, {
     exports,
-    require: name => require(name),
+    require: name => themeModules[name] ?? require(name),
     document,
     localStorage: {
       getItem: key => initialStorage.get(key) ?? null,

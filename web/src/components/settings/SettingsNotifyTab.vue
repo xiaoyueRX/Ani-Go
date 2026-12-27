@@ -14,9 +14,9 @@ defineProps<{ ctx: any }>()
               <div>
                 <h3 class="text-sm font-bold text-[var(--v2-ink)] flex items-center gap-2 flex-wrap">
                   <span>{{ $t('settings.p4.notifyMonitorTitle') }}</span>
-                  <span class="v2-pill font-mono text-[10px]">{{ ctx.notifyLogsTotal }} 条记录</span>
+                  <span class="v2-pill font-mono text-[10px]">{{ $t('settings.p10.notifyRecordsCount', { count: ctx.notifyLogsTotal }) }}</span>
                 </h3>
-                <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">内建扩展通知器统一纳管 · 跟踪推送流水、失败重试与死信队列</p>
+                <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.p10.notifyMonitorDesc') }}</p>
               </div>
             </div>
             <div class="flex items-center gap-2">
@@ -55,35 +55,35 @@ defineProps<{ ctx: any }>()
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2 flex-wrap">
               <span class="text-xs font-semibold text-[var(--v2-ink-muted)] flex items-center gap-1">
-                <Filter :size="13" /> 筛选:
+                <Filter :size="13" /> {{ $t('settings.p10.filterLabel') }}
               </span>
               <select v-model="ctx.notifyFilterStatus" @change="ctx.notifyLogsPage = 1; ctx.fetchNotifyLogs()" class="v2-input h-8 w-36 text-xs cursor-pointer">
                 <option value="all">{{ $t('settings.p4.allStatus') }}</option>
-                <option value="success">仅成功 (Success)</option>
-                <option value="failed">仅失败 (Failed)</option>
-                <option value="dlq">仅死信 (DLQ)</option>
+                <option value="success">{{ $t('settings.p10.statusOnlySuccess') }}</option>
+                <option value="failed">{{ $t('settings.p10.statusOnlyFailed') }}</option>
+                <option value="dlq">{{ $t('settings.p10.statusOnlyDlq') }}</option>
               </select>
               <select v-model="ctx.notifyFilterChannel" @change="ctx.notifyLogsPage = 1; ctx.fetchNotifyLogs()" class="v2-input h-8 w-36 text-xs cursor-pointer">
                 <option value="all">{{ $t('settings.p4.allChannels') }}</option>
                 <option value="Telegram">Telegram</option>
-                <option value="WeChat">企业微信</option>
-                <option value="DingTalk">钉钉</option>
-                <option value="Feishu">飞书</option>
+                <option value="WeChat">{{ $t('settings.p10.channelWeChat') }}</option>
+                <option value="DingTalk">{{ $t('settings.p10.channelDingTalk') }}</option>
+                <option value="Feishu">{{ $t('settings.p10.channelFeishu') }}</option>
                 <option value="Bark">Bark</option>
-                <option value="ServerChan">Server酱</option>
+                <option value="ServerChan">{{ $t('settings.p10.channelServerChan') }}</option>
                 <option value="Discord">Discord</option>
                 <option value="Slack">Slack</option>
                 <option value="Gotify">Gotify</option>
                 <option value="Ntfy">Ntfy</option>
-                <option value="Email">邮件 (Email)</option>
+                <option value="Email">{{ $t('settings.p10.channelEmail') }}</option>
                 <option value="Pushover">Pushover</option>
                 <option value="Matrix">Matrix</option>
               </select>
             </div>
             <div class="flex items-center gap-2 text-xs">
-              <button type="button" class="v2-btn v2-btn-sm" @click="if (ctx.notifyLogsPage > 1) { ctx.notifyLogsPage--; ctx.fetchNotifyLogs() }" :disabled="ctx.notifyLogsPage <= 1 || ctx.notifyLogsLoading">上一页</button>
+              <button type="button" class="v2-btn v2-btn-sm" @click="if (ctx.notifyLogsPage > 1) { ctx.notifyLogsPage--; ctx.fetchNotifyLogs() }" :disabled="ctx.notifyLogsPage <= 1 || ctx.notifyLogsLoading">{{ $t('settings.p10.prevPage') }}</button>
               <span class="font-mono text-[var(--v2-ink-muted)]">{{ ctx.notifyLogsPage }} / {{ Math.ceil(ctx.notifyLogsTotal / ctx.notifyLogsPageSize) || 1 }}</span>
-              <button type="button" class="v2-btn v2-btn-sm" @click="if (ctx.notifyLogsPage * ctx.notifyLogsPageSize < ctx.notifyLogsTotal) { ctx.notifyLogsPage++; ctx.fetchNotifyLogs() }" :disabled="ctx.notifyLogsPage * ctx.notifyLogsPageSize >= ctx.notifyLogsTotal || ctx.notifyLogsLoading">下一页</button>
+              <button type="button" class="v2-btn v2-btn-sm" @click="if (ctx.notifyLogsPage * ctx.notifyLogsPageSize < ctx.notifyLogsTotal) { ctx.notifyLogsPage++; ctx.fetchNotifyLogs() }" :disabled="ctx.notifyLogsPage * ctx.notifyLogsPageSize >= ctx.notifyLogsTotal || ctx.notifyLogsLoading">{{ $t('settings.p10.nextPage') }}</button>
             </div>
           </div>
 
@@ -91,15 +91,15 @@ defineProps<{ ctx: any }>()
             <span class="loading loading-spinner loading-sm text-[var(--v2-accent)]"></span>
           </div>
           <div v-else-if="ctx.notifyLogs.length === 0" class="text-center py-8 border border-dashed border-[var(--v2-border-strong)] rounded-xl text-xs text-[var(--v2-ink-muted)] space-y-1">
-            <p class="font-semibold">暂无投递流水记录</p>
-            <p class="text-[11px] text-[var(--v2-ink-subtle)]">当触发下载、入库或点击测试通知时将在此记录流水</p>
+            <p class="font-semibold">{{ $t('settings.p10.notifyEmptyTitle') }}</p>
+            <p class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.p10.notifyEmptyDesc') }}</p>
           </div>
           <div v-else class="space-y-2.5">
             <div v-for="log in ctx.notifyLogs" :key="log.ID" class="v2-panel-muted p-3.5 space-y-2 text-xs">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 flex-wrap">
                   <span class="badge badge-xs" :class="log.status === 'success' ? 'badge-success' : log.status === 'failed' ? 'badge-error' : 'badge-warning'">
-                    {{ log.status === 'success' ? '送达成功' : log.status === 'failed' ? '投递失败' : '死信丢弃' }}
+                    {{ log.status === 'success' ? $t('settings.p10.deliverySuccess') : log.status === 'failed' ? $t('settings.p10.deliveryFailed') : $t('settings.p10.deliveryDlq') }}
                   </span>
                   <span class="v2-pill font-mono text-[10px]">{{ log.channel }}</span>
                   <span class="font-semibold text-[var(--v2-ink)]">{{ log.title }}</span>
@@ -121,12 +121,12 @@ defineProps<{ ctx: any }>()
             <Bell :size="24" />
           </div>
           <div class="space-y-1 max-w-md mx-auto">
-            <h4 class="text-sm font-bold text-[var(--v2-ink)]">消息通知推送插件已停用</h4>
-            <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">消息通知推送功能由内建扩展通知插件提供。启用后可配置多渠道消息推送并查看投递监控流水。</p>
+            <h4 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.p10.notifyPluginDisabledTitle') }}</h4>
+            <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">{{ $t('settings.p10.notifyPluginDisabledDesc') }}</p>
           </div>
           <div class="flex items-center justify-center gap-2">
             <button type="button" @click="ctx.enableNotifyPlugin" class="v2-btn v2-btn-primary v2-btn-sm">
-              <Sparkles :size="13" />立即启用插件
+              <Sparkles :size="13" />{{ $t('settings.p10.enablePluginNow') }}
             </button>
             <button type="button" @click="ctx.activeTab = 'plugins'" class="v2-btn v2-btn-sm">{{ $t('settings.p4.goToPlugins') }}</button>
           </div>

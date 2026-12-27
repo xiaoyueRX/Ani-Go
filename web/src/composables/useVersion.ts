@@ -1,4 +1,5 @@
 import { ref } from "vue"
+import i18n from "../i18n"
 import request from "../utils/request"
 
 const VERSION_KEY = "ani-go-last-version"
@@ -56,7 +57,7 @@ export function useVersion() {
   const updateProgress = ref<UpdateProgress>({
     status: "idle",
     progress: 0,
-    message: "准备就绪",
+    message: i18n.global.t("versionP10.ready"),
   })
 
   const checkVersion = async () => {
@@ -78,7 +79,7 @@ export function useVersion() {
     try {
       const { data } = await request.get<BackendUpdateInfo>("/system/update/check")
       if (data?.error || !data?.latest_version || typeof data.has_update !== "boolean") {
-        return { checked: false, hasUpdate: false, error: data?.error || "更新服务未返回版本信息" }
+        return { checked: false, hasUpdate: false, error: data?.error || i18n.global.t("versionP10.noVersionReturned") }
       }
       latestVersion.value = data.latest_version
       hasNewVersion.value = data.has_update
@@ -88,7 +89,7 @@ export function useVersion() {
       return { checked: true, hasUpdate: data.has_update, latest: data.latest_version }
     } catch (e: any) {
       console.error("Failed to check update via backend:", e)
-      return { checked: false, hasUpdate: false, error: e?.message || "检查更新失败" }
+      return { checked: false, hasUpdate: false, error: e?.message || i18n.global.t("versionP10.checkFailed") }
     }
   }
 
@@ -124,7 +125,7 @@ export function useVersion() {
       if (attempts > 60) {
         clearInterval(healthTimer)
         updating.value = false
-        updateProgress.value = { status: "failed", progress: 0, message: "未确认目标版本启动，请检查服务日志与回滚结果" }
+        updateProgress.value = { status: "failed", progress: 0, message: i18n.global.t("versionP10.restartNotConfirmed") }
         window.showToast?.(updateProgress.value.message, "error")
       }
     }, 1500)
@@ -137,12 +138,12 @@ export function useVersion() {
       updateProgress.value = {
         status: "downloading",
         progress: 10,
-        message: "已下发更新任务...",
+        message: i18n.global.t("versionP10.updateDispatched"),
       }
       progressTimer = setInterval(pollProgress, 1000)
     } catch (e: any) {
       updating.value = false
-      window.showToast?.(e.response?.data?.error || "触发更新失败", "error")
+      window.showToast?.(e.response?.data?.error || i18n.global.t("versionP10.triggerFailed"), "error")
     }
   }
 

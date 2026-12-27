@@ -23,7 +23,7 @@ defineProps<{ ctx: any }>()
                 <input type="checkbox" v-model="ctx.autoRefreshLogs" class="checkbox" />
                 <span>{{ $t('settings.logs.autoRefresh') }}</span>
               </label>
-              <button type="button" class="v2-btn v2-btn-sm" @click="ctx.copyAllLogs"><Copy :size="12" /><span>复制</span></button>
+              <button type="button" class="v2-btn v2-btn-sm" @click="ctx.copyAllLogs"><Copy :size="12" /><span>{{ $t('settings.p10.copyBtn') }}</span></button>
               <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" @click="ctx.fetchLogs" :disabled="ctx.logLoading">
                 <RefreshCw :size="12" :class="{ 'animate-spin': ctx.logLoading }" />
                 <span>{{ $t('common.refresh') }}</span>
@@ -58,9 +58,10 @@ defineProps<{ ctx: any }>()
               {{ line }}
             </div>
             <div v-if="ctx.filteredLogs.length === 0" class="text-center py-14 text-[var(--v2-ink-subtle)]">
-              {{ ctx.logLoading ? '正在加载日志...' : '暂无运行日志' }}
+              {{ ctx.logLoading ? $t('settings.p10.loadingLogs') : $t('settings.p10.noLogsYet') }}
             </div>
           </div>
         </div>
 
 </template>
+/template>
