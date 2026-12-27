@@ -438,6 +438,12 @@ func CleanupOrphanTorrents(ctx context.Context, dl core.Downloader, db *gorm.DB,
 	if req.DeleteFiles && !req.ConfirmDeleteFiles {
 		return core.OrphanCleanupResult{}, fmt.Errorf("%w: 设置 delete_files=true 时必须同时显式传入 confirm_delete_files=true", ErrInvalidCleanupRequest)
 	}
+	if req.GraceMinutes != nil && *req.GraceMinutes < 0 {
+		return core.OrphanCleanupResult{}, fmt.Errorf("%w: grace_minutes 必须为非负整数", ErrInvalidCleanupRequest)
+	}
+	if req.ProtectProgress != nil && (math.IsNaN(*req.ProtectProgress) || math.IsInf(*req.ProtectProgress, 0) || *req.ProtectProgress <= 0 || *req.ProtectProgress > 1) {
+		return core.OrphanCleanupResult{}, fmt.Errorf("%w: protect_progress 必须位于 (0, 1] 区间", ErrInvalidCleanupRequest)
+	}
 
 	targetHashes, err := normalizeAndValidateHashes(req.Hashes)
 	if err != nil {
@@ -567,9 +573,7 @@ func CleanupOrphanTorrents(ctx context.Context, dl core.Downloader, db *gorm.DB,
 
 func normalizeOrphanScanOptions(opts core.OrphanScanOptions) core.OrphanScanOptions {
 	opts.Category = strings.TrimSpace(opts.Category)
-	if opts.GraceMinutes < 0 {
-		opts.GraceMinutes = 0
-	} else if opts.GraceMinutes == 0 {
+	if opts.GraceMinutes <= 0 {
 		opts.GraceMinutes = DefaultOrphanGraceMinutes
 	}
 	if opts.ProtectProgress <= 0 || opts.ProtectProgress > 1 || math.IsNaN(opts.ProtectProgress) {

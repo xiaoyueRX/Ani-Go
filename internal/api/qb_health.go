@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -61,7 +62,7 @@ func (s *Server) handleScanOrphanTorrents(w http.ResponseWriter, r *http.Request
 	}
 	if raw := strings.TrimSpace(r.URL.Query().Get("protect_progress")); raw != "" {
 		v, err := strconv.ParseFloat(raw, 64)
-		if err != nil || v <= 0 || v > 1 {
+		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 || v > 1 {
 			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "protect_progress 必须位于 (0, 1] 区间"})
 			return
 		}
@@ -96,10 +97,27 @@ func (s *Server) handleCleanupOrphanTorrents(w http.ResponseWriter, r *http.Requ
 	if r.Body != nil {
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 		dec.DisallowUnknownFields()
-		if err := dec.Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "请求格式错误"})
-			return
+		if err := dec.Decode(&req); err != nil {
+			if !errors.Is(err, io.EOF) {
+				writeJSON(w, http.StatusBadRequest, errorResponse{Error: "请求格式错误"})
+				return
+			}
+		} else {
+			var extra interface{}
+			if err := dec.Decode(&extra); err != io.EOF {
+				writeJSON(w, http.StatusBadRequest, errorResponse{Error: "请求格式错误"})
+				return
+			}
 		}
+	}
+
+	if req.GraceMinutes != nil && *req.GraceMinutes < 0 {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "grace_minutes 必须为非负整数"})
+		return
+	}
+	if req.ProtectProgress != nil && (math.IsNaN(*req.ProtectProgress) || math.IsInf(*req.ProtectProgress, 0) || *req.ProtectProgress <= 0 || *req.ProtectProgress > 1) {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "protect_progress 必须位于 (0, 1] 区间"})
+		return
 	}
 
 	// 实删路径与常规删除接口共用互斥锁，避免并发归属检查竞态

@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -415,7 +416,23 @@ func (s *Server) handleStreamablePost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	method := strings.TrimSpace(req.Method)
-	if req.JSONRPC == "2.0" && method == "initialize" {
+	if req.JSONRPC != "2.0" {
+		writeJSONRPCResponse(w, http.StatusBadRequest, JSONRPCResponse{
+			JSONRPC: "2.0",
+			ID:      req.ID,
+			Error:   &JSONRPCError{Code: -32600, Message: "Invalid Request: jsonrpc must be \"2.0\""},
+		})
+		return
+	}
+	if method == "" {
+		writeJSONRPCResponse(w, http.StatusBadRequest, JSONRPCResponse{
+			JSONRPC: "2.0",
+			ID:      req.ID,
+			Error:   &JSONRPCError{Code: -32600, Message: "Invalid Request: method is required"},
+		})
+		return
+	}
+	if method == "initialize" {
 		s.handleStreamableInitialize(w, r, req, wantsJSON, wantsSSE)
 		return
 	}
@@ -650,8 +667,22 @@ func negotiateStreamableAccept(acceptHeader string) (wantsJSON bool, wantsSSE bo
 	}
 	parts := strings.Split(trimmed, ",")
 	for _, part := range parts {
-		token := strings.ToLower(strings.TrimSpace(strings.SplitN(part, ";", 2)[0]))
+		segs := strings.Split(part, ";")
+		token := strings.ToLower(strings.TrimSpace(segs[0]))
 		if token == "" {
+			continue
+		}
+		excluded := false
+		for _, param := range segs[1:] {
+			kv := strings.SplitN(param, "=", 2)
+			if len(kv) == 2 && strings.EqualFold(strings.TrimSpace(kv[0]), "q") {
+				if q, err := strconv.ParseFloat(strings.TrimSpace(kv[1]), 64); err == nil && q == 0 {
+					excluded = true
+					break
+				}
+			}
+		}
+		if excluded {
 			continue
 		}
 		switch token {
