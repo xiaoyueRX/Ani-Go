@@ -108,6 +108,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     if (name === '../composables/useScheduleCovers') return loadSandboxedTs('composables/useScheduleCovers')
     if (name === '../composables/useScheduleBatch') return loadSandboxedTs('composables/useScheduleBatch')
     if (name === '../composables/useSubscriptionsDeleteQueue') return loadSandboxedTs('composables/useSubscriptionsDeleteQueue')
+    if (name === '../composables/useSubscriptionDetailActions') return loadSandboxedTs('composables/useSubscriptionDetailActions')
     return name.endsWith('.vue') ? {} : require(name)
   }
   const exports = {}

@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	defaultAnimeToshoEOFThreshold     = 3
-	defaultAnimeToshoCooldownDuration = 3 * time.Minute
+	defaultAnimeToshoEOFThreshold        = 3
+	defaultAnimeToshoCooldownDuration    = 3 * time.Minute
+	defaultAnimeToshoMaxCooldownDuration = 15 * time.Minute
 )
 
 // ErrSourceInCooldown 表示资源站处于 EOF 冷却熔断窗口内，跳过本次请求
@@ -51,16 +52,18 @@ type animetoshoEnclosure struct {
 }
 
 type AnimeToshoSource struct {
-	httpClient       *http.Client
-	domain           string
-	mu               sync.Mutex
-	consecutiveEOFs  int
-	cooldownUntil    time.Time
-	cooldownSkipped  atomic.Uint64
-	windowSkipped    uint64
-	eofThreshold     int
-	cooldownDuration time.Duration
-	now              func() time.Time
+	httpClient          *http.Client
+	domain              string
+	mu                  sync.Mutex
+	consecutiveEOFs     int
+	cooldownStrikes     int
+	cooldownUntil       time.Time
+	cooldownSkipped     atomic.Uint64
+	windowSkipped       uint64
+	eofThreshold        int
+	cooldownDuration    time.Duration
+	maxCooldownDuration time.Duration
+	now                 func() time.Time
 }
 
 func NewAnimeToshoSource(domain string) *AnimeToshoSource {
@@ -68,11 +71,12 @@ func NewAnimeToshoSource(domain string) *AnimeToshoSource {
 		domain = "feed.animetosho.org"
 	}
 	return &AnimeToshoSource{
-		httpClient:       httpx.New(30 * time.Second),
-		domain:           domain,
-		eofThreshold:     defaultAnimeToshoEOFThreshold,
-		cooldownDuration: defaultAnimeToshoCooldownDuration,
-		now:              time.Now,
+		httpClient:          httpx.New(30 * time.Second),
+		domain:              domain,
+		eofThreshold:        defaultAnimeToshoEOFThreshold,
+		cooldownDuration:    defaultAnimeToshoCooldownDuration,
+		maxCooldownDuration: defaultAnimeToshoMaxCooldownDuration,
+		now:                 time.Now,
 	}
 }
 
@@ -95,6 +99,34 @@ func (at *AnimeToshoSource) cooldown() time.Duration {
 		return defaultAnimeToshoCooldownDuration
 	}
 	return at.cooldownDuration
+}
+
+func (at *AnimeToshoSource) maxCooldown() time.Duration {
+	base := at.cooldown()
+	max := at.maxCooldownDuration
+	if max <= 0 {
+		max = defaultAnimeToshoMaxCooldownDuration
+	}
+	if max < base {
+		return base
+	}
+	return max
+}
+
+func (at *AnimeToshoSource) nextCooldownLocked() time.Duration {
+	base := at.cooldown()
+	max := at.maxCooldown()
+	dur := base
+	for i := 1; i < at.cooldownStrikes; i++ {
+		if dur >= max/2 {
+			return max
+		}
+		dur *= 2
+	}
+	if dur > max {
+		return max
+	}
+	return dur
 }
 
 // CooldownRemaining 返回当前 EOF 熔断冷却剩余时长（未处于冷却则返回 0）
@@ -140,7 +172,11 @@ func isEOFError(err error) bool {
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
 	}
-	return strings.Contains(strings.ToUpper(err.Error()), "EOF")
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "eof") ||
+		strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "broken pipe") ||
+		strings.Contains(msg, "use of closed network connection")
 }
 
 func (at *AnimeToshoSource) recordResult(err error) {
@@ -148,13 +184,17 @@ func (at *AnimeToshoSource) recordResult(err error) {
 	defer at.mu.Unlock()
 	if err == nil {
 		at.consecutiveEOFs = 0
+		at.cooldownStrikes = 0
 		at.cooldownUntil = time.Time{}
 		return
 	}
 	if isEOFError(err) {
 		at.consecutiveEOFs++
 		if at.consecutiveEOFs >= at.threshold() {
-			at.cooldownUntil = at.nowFunc().Add(at.cooldown())
+			at.cooldownStrikes++
+			dur := at.nextCooldownLocked()
+			at.cooldownUntil = at.nowFunc().Add(dur)
+			log.Printf("⚠️ [AnimeTosho] 连续 %d 次 EOF/断连，进入冷却 %s（第 %d 轮）", at.consecutiveEOFs, dur.Round(time.Second), at.cooldownStrikes)
 		}
 	}
 }

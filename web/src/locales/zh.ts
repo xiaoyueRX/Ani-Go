@@ -1353,6 +1353,7 @@ export default {
         title: "剧集记录",
         count: "共 {count} 条记录",
         empty: "暂无剧集记录",
+        untitled: "未命名剧集",
         episodes: "集",
         ungrouped: "未分组",
         unnumbered: "无集号",
