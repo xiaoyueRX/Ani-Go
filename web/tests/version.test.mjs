@@ -26,6 +26,10 @@ function session(health, update = {}) {
     'vue-router': { useRouter: () => ({}), useRoute: () => ({}) },
     'vue-i18n': { useI18n: () => ({}) },
     '../i18n': { setAppLocale: async () => {} },
+    '../components/v2/LayoutDesktopNav.vue': { __esModule: true, default: {} },
+    '../components/v2/LayoutMobileDrawer.vue': { __esModule: true, default: {} },
+    '../components/v2/LayoutAlertBanners.vue': { __esModule: true, default: {} },
+    '../components/v2/LayoutUpdateCard.vue': { __esModule: true, default: {} },
     '../utils/request': { get: async path => {
       calls.push(path)
       assert.ok(Object.hasOwn(responses, path), path)

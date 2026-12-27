@@ -14,9 +14,16 @@ import (
 // MultiSource 聚合多个资源站，按优先级依次查询
 
 type MultiSource struct {
-	sources         []core.Source
-	initSearchSlots sync.Once
-	searchSlots     chan struct{}
+	sources          []core.Source
+	initSearchSlots  sync.Once
+	searchSlots      chan struct{}
+	cacheMu          sync.Mutex
+	cachedNyaa       *NyaaSource
+	cachedNyaaKey    string
+	cachedACGRIP     *ACGRIPSource
+	cachedACGRIPKey  string
+	cachedTosho      *AnimeToshoSource
+	cachedToshoKey   string
 }
 
 func NewMultiSource(sources ...core.Source) *MultiSource {
@@ -42,15 +49,21 @@ func (ms *MultiSource) getActiveSources() []core.Source {
 		return ms.sources
 	}
 	var defaults config.SourcesConfig
+	var defaultNyaa *NyaaSource
+	var defaultACGRIP *ACGRIPSource
+	var defaultTosho *AnimeToshoSource
 	active := make([]core.Source, 0, len(ms.sources))
 	for _, src := range ms.sources {
 		switch src := src.(type) {
 		case *NyaaSource:
 			defaults.Nyaa = config.SourceConfig{Enabled: true, Domain: src.domain}
+			defaultNyaa = src
 		case *ACGRIPSource:
 			defaults.ACGRIP = config.SourceConfig{Enabled: true, Domain: src.domain}
+			defaultACGRIP = src
 		case *AnimeToshoSource:
 			defaults.AnimeTosho = config.SourceConfig{Enabled: true, Domain: src.domain}
+			defaultTosho = src
 		default:
 			active = append(active, src)
 		}
@@ -67,14 +80,45 @@ func (ms *MultiSource) getActiveSources() []core.Source {
 		value, ok := settings[key]
 		return value, ok
 	})
+
+	ms.cacheMu.Lock()
+	defer ms.cacheMu.Unlock()
+
 	if defaults.Nyaa.Enabled {
-		active = append(active, NewNyaaSource(defaults.Nyaa.Domain))
+		domain := strings.TrimSpace(defaults.Nyaa.Domain)
+		if ms.cachedNyaa == nil || ms.cachedNyaaKey != domain {
+			if defaultNyaa != nil && strings.TrimSpace(defaultNyaa.domain) == domain {
+				ms.cachedNyaa = defaultNyaa
+			} else {
+				ms.cachedNyaa = NewNyaaSource(domain)
+			}
+			ms.cachedNyaaKey = domain
+		}
+		active = append(active, ms.cachedNyaa)
 	}
 	if defaults.ACGRIP.Enabled {
-		active = append(active, NewACGRIPSource(defaults.ACGRIP.Domain))
+		domain := strings.TrimSpace(defaults.ACGRIP.Domain)
+		if ms.cachedACGRIP == nil || ms.cachedACGRIPKey != domain {
+			if defaultACGRIP != nil && strings.TrimSpace(defaultACGRIP.domain) == domain {
+				ms.cachedACGRIP = defaultACGRIP
+			} else {
+				ms.cachedACGRIP = NewACGRIPSource(domain)
+			}
+			ms.cachedACGRIPKey = domain
+		}
+		active = append(active, ms.cachedACGRIP)
 	}
 	if defaults.AnimeTosho.Enabled {
-		active = append(active, NewAnimeToshoSource(defaults.AnimeTosho.Domain))
+		domain := strings.TrimSpace(defaults.AnimeTosho.Domain)
+		if ms.cachedTosho == nil || ms.cachedToshoKey != domain {
+			if defaultTosho != nil && strings.TrimSpace(defaultTosho.domain) == domain {
+				ms.cachedTosho = defaultTosho
+			} else {
+				ms.cachedTosho = NewAnimeToshoSource(domain)
+			}
+			ms.cachedToshoKey = domain
+		}
+		active = append(active, ms.cachedTosho)
 	}
 	return active
 }

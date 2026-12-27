@@ -48,16 +48,22 @@ func (d *DefaultDLQ) Store(job *NotificationJob) error {
 type AsyncCenter struct {
 	notifiers map[string]core.Notifier
 	templates map[string]*template.Template
-	
+
 	jobQueue  chan *NotificationJob
 	retryChan chan *NotificationJob
 	dlq       DLQStore
-	
+
 	workerCnt int
 	wg        sync.WaitGroup
+	retryWg   sync.WaitGroup
 	ctx       context.Context
 	cancel    context.CancelFunc
-	
+
+	stateMu  sync.RWMutex
+	stopCh   chan struct{}
+	stopOnce sync.Once
+	stopped  bool
+
 	mu sync.RWMutex
 }
 
@@ -73,6 +79,7 @@ func NewAsyncCenter(workerCount int, dlq DLQStore) *AsyncCenter {
 		retryChan: make(chan *NotificationJob, 500),
 		dlq:       dlq,
 		workerCnt: workerCount,
+		stopCh:    make(chan struct{}),
 	}
 }
 
@@ -98,33 +105,58 @@ func (ac *AsyncCenter) RegisterTemplate(id, tplStr string) error {
 // Start 启动后台处理引擎
 func (ac *AsyncCenter) Start(ctx context.Context) {
 	ac.ctx, ac.cancel = context.WithCancel(ctx)
-	
+
 	// 启动工作线程池
 	for i := 0; i < ac.workerCnt; i++ {
 		ac.wg.Add(1)
 		go ac.worker(i)
 	}
-	
+
 	// 启动重试调度
+	ac.retryWg.Add(1)
 	go ac.retryLoop()
-	
+
 	log.Printf("📡 异步通知中心已就绪 (Workers: %d)", ac.workerCnt)
 }
 
-// Stop 优雅停机
+// Stop 优雅停机：先停止新任务与重试入队，再排空 jobQueue，最后取消 context
 func (ac *AsyncCenter) Stop() {
-	ac.cancel()
-	close(ac.jobQueue)
-	ac.wg.Wait()
-	log.Println("🔌 异步通知中心已安全关闭")
+	ac.stopOnce.Do(func() {
+		ac.stateMu.Lock()
+		ac.stopped = true
+		close(ac.stopCh)
+		ac.stateMu.Unlock()
+
+		// 先等待重试调度循环退出，保证不再向 jobQueue 投递
+		ac.retryWg.Wait()
+
+		// 安全关闭主队列，等待所有 worker 排空已完成入队的任务
+		close(ac.jobQueue)
+		ac.wg.Wait()
+
+		if ac.cancel != nil {
+			ac.cancel()
+		}
+		log.Println("🔌 异步通知中心已安全关闭")
+	})
 }
 
 // Submit 提交通知任务
 func (ac *AsyncCenter) Submit(job *NotificationJob) {
+	if job == nil {
+		return
+	}
 	if job.RetryLimit <= 0 {
 		job.RetryLimit = 3 // 默认重试3次
 	}
-	
+
+	ac.stateMu.RLock()
+	defer ac.stateMu.RUnlock()
+	if ac.stopped {
+		log.Printf("⚠️  通知中心已关闭，忽略任务: %s", job.Title)
+		return
+	}
+
 	select {
 	case ac.jobQueue <- job:
 	default:
@@ -136,16 +168,8 @@ func (ac *AsyncCenter) Submit(job *NotificationJob) {
 
 func (ac *AsyncCenter) worker(id int) {
 	defer ac.wg.Done()
-	for {
-		select {
-		case <-ac.ctx.Done():
-			return
-		case job, ok := <-ac.jobQueue:
-			if !ok {
-				return
-			}
-			ac.processJob(job)
-		}
+	for job := range ac.jobQueue {
+		ac.processJob(job)
 	}
 }
 
@@ -200,12 +224,30 @@ func (ac *AsyncCenter) processJob(job *NotificationJob) {
 	swg.Wait()
 }
 
+const maxRetryBackoffSeconds = 300 // 指数退避上限 5 分钟
+
+func computeRetryBackoff(retryCount int) time.Duration {
+	if retryCount < 0 {
+		retryCount = 0
+	}
+	if retryCount > 9 {
+		retryCount = 9
+	}
+	backoff := 1 << uint(retryCount)
+	if backoff > maxRetryBackoffSeconds {
+		backoff = maxRetryBackoffSeconds
+	}
+	return time.Duration(backoff)*time.Second + time.Duration(rand.Intn(1000))*time.Millisecond
+}
+
 func (ac *AsyncCenter) handleFailure(channel string, job *NotificationJob, err error) {
 	log.Printf("❌ [%s] 发送失败: %v (重试 %d/%d)", channel, err, job.RetryCount, job.RetryLimit)
-	
+
 	if job.RetryCount >= job.RetryLimit {
-		job.LastError = fmt.Errorf("[%s] %w", channel, err)
-		_ = ac.dlq.Store(job)
+		dlqJob := *job
+		dlqJob.Target = channel
+		dlqJob.LastError = fmt.Errorf("[%s] %w", channel, err)
+		_ = ac.dlq.Store(&dlqJob)
 		return
 	}
 
@@ -214,11 +256,9 @@ func (ac *AsyncCenter) handleFailure(channel string, job *NotificationJob, err e
 	retryJob.RetryCount++
 	retryJob.Target = channel
 	retryJob.LastError = err
-	
-	// 指数退避策略 + 抖动 (Jitter)
-	backoff := int(1 << uint(retryJob.RetryCount))
-	delay := time.Duration(backoff)*time.Second + time.Duration(rand.Intn(1000))*time.Millisecond
-	retryJob.NextRunAt = time.Now().Add(delay)
+
+	// 指数退避策略（带上限）+ 抖动 (Jitter)
+	retryJob.NextRunAt = time.Now().Add(computeRetryBackoff(retryJob.RetryCount))
 
 	select {
 	case ac.retryChan <- &retryJob:
@@ -229,16 +269,22 @@ func (ac *AsyncCenter) handleFailure(channel string, job *NotificationJob, err e
 }
 
 func (ac *AsyncCenter) retryLoop() {
+	defer ac.retryWg.Done()
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
 
 	var waitingJobs []*NotificationJob
 	var mu sync.Mutex
+	var recvWg sync.WaitGroup
 
 	// 后台接收重试任务
+	recvWg.Add(1)
 	go func() {
+		defer recvWg.Done()
 		for {
 			select {
+			case <-ac.stopCh:
+				return
 			case <-ac.ctx.Done():
 				return
 			case j := <-ac.retryChan:
@@ -251,15 +297,25 @@ func (ac *AsyncCenter) retryLoop() {
 
 	for {
 		select {
+		case <-ac.stopCh:
+			recvWg.Wait()
+			return
 		case <-ac.ctx.Done():
+			recvWg.Wait()
 			return
 		case <-ticker.C:
+			ac.stateMu.RLock()
+			if ac.stopped {
+				ac.stateMu.RUnlock()
+				recvWg.Wait()
+				return
+			}
 			mu.Lock()
 			now := time.Now()
 			var stillWaiting []*NotificationJob
 			for _, j := range waitingJobs {
 				if now.After(j.NextRunAt) {
-					// 重新加入主队列
+					// 重新加入主队列（持有 stateMu.RLock，保证不会在 Stop close(jobQueue) 后写入）
 					select {
 					case ac.jobQueue <- j:
 					default:
@@ -271,6 +327,7 @@ func (ac *AsyncCenter) retryLoop() {
 			}
 			waitingJobs = stillWaiting
 			mu.Unlock()
+			ac.stateMu.RUnlock()
 		}
 	}
 }

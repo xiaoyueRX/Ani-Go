@@ -43,6 +43,12 @@ func imageCachePaths(cacheDir, imageURL string) (string, string) {
 	return filepath.Join(dir, name+".img"), filepath.Join(dir, name+".mime")
 }
 
+func imageETag(imgPath string, size int64) string {
+	return fmt.Sprintf(`"%s-%d"`, filepath.Base(imgPath), size)
+}
+
+var lookupRSSIPs = net.LookupIP
+
 // serveCachedImage 尝试从本地磁盘缓存返回代理图片，命中时支持 If-None-Match 304。
 func serveCachedImage(w http.ResponseWriter, r *http.Request, cacheDir, imageURL string) bool {
 	if cacheDir == "" {
@@ -63,7 +69,7 @@ func serveCachedImage(w http.ResponseWriter, r *http.Request, cacheDir, imageURL
 		imageCacheErrors.Add(1)
 		return false
 	}
-	etag := fmt.Sprintf(`"%s-%d"`, filepath.Base(imgPath), info.Size())
+	etag := imageETag(imgPath, info.Size())
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Cache-Control", "public, max-age=604800")
@@ -184,9 +190,9 @@ func serveAndCacheRasterImage(w http.ResponseWriter, resp *http.Response, cacheD
 		if readErr == nil && len(raw) > 0 {
 			imageCacheMisses.Add(1)
 			if len(raw) <= imageDiskCacheMaxFile {
+				imgPath, _ := imageCachePaths(cacheDir, imageURL)
 				saveCachedImage(cacheDir, imageURL, mime, raw)
-				sum := sha256.Sum256(raw)
-				w.Header().Set("ETag", fmt.Sprintf(`"%s-%d"`, hex.EncodeToString(sum[:8]), len(raw)))
+				w.Header().Set("ETag", imageETag(imgPath, int64(len(raw))))
 				w.Header().Set("X-Image-Cache", "MISS")
 			}
 			_, _ = w.Write(raw)
@@ -224,11 +230,13 @@ func validatePublicRSSURL(raw string) error {
 	if ip := net.ParseIP(host); ip != nil {
 		return checkIP(ip)
 	}
-	if ips, err := net.LookupIP(host); err == nil {
-		for _, ip := range ips {
-			if err := checkIP(ip); err != nil {
-				return err
-			}
+	ips, err := lookupRSSIPs(host)
+	if err != nil || len(ips) == 0 {
+		return errors.New("无法解析目标主机地址")
+	}
+	for _, ip := range ips {
+		if err := checkIP(ip); err != nil {
+			return err
 		}
 	}
 	return nil
