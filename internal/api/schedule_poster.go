@@ -387,3 +387,67 @@ func fetchJikanHDCover(ctx context.Context, title string) string {
 	}
 	return parsed.Data[0].Images.WebP.LargeImageURL
 }
+
+// needsCoverHeal 判断订阅封面是否缺失或仍为易失效的 Mikan 图片链接
+func needsCoverHeal(coverURL string) bool {
+	u := strings.TrimSpace(strings.ToLower(coverURL))
+	if u == "" {
+		return true
+	}
+	return strings.Contains(u, "mikanime.tv") || strings.Contains(u, "mikanani.")
+}
+
+// HealMissingSubscriptionCovers 批量为缺失或易失效封面的订阅补全多平台高清海报
+func (s *Server) HealMissingSubscriptionCovers(ctx context.Context, forceMikan bool) (checked, healed int) {
+	if database.DB == nil {
+		return 0, 0
+	}
+	var subs []database.Subscription
+	if err := database.DB.WithContext(ctx).Find(&subs).Error; err != nil {
+		return 0, 0
+	}
+	for _, sub := range subs {
+		isEmpty := strings.TrimSpace(sub.CoverURL) == ""
+		if !isEmpty && !(forceMikan && needsCoverHeal(sub.CoverURL)) {
+			continue
+		}
+		checked++
+		title := strings.TrimSpace(sub.TitleCN)
+		if title == "" {
+			title = strings.TrimSpace(sub.TitleJP)
+		}
+		if title == "" {
+			title = strings.TrimSpace(sub.TitleEN)
+		}
+		bgmID := ""
+		if strings.EqualFold(sub.MetadataProvider, "bangumi") && strings.TrimSpace(sub.MetadataID) != "" {
+			bgmID = strings.TrimSpace(sub.MetadataID)
+		}
+		cCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		coverURL, _ := s.resolveHDCoverAcrossPlatforms(cCtx, title, bgmID)
+		cancel()
+		coverURL = UpgradePosterURL(coverURL)
+		if coverURL == "" || coverURL == sub.CoverURL {
+			continue
+		}
+		if err := database.DB.WithContext(ctx).Model(&database.Subscription{}).
+			Where("id = ?", sub.ID).
+			Update("cover_url", coverURL).Error; err == nil {
+			healed++
+		}
+	}
+	return checked, healed
+}
+
+// handleHealSubscriptionCovers 一键补全缺失或失效的订阅高清封面
+// POST /api/subscriptions/heal-covers
+func (s *Server) handleHealSubscriptionCovers(w http.ResponseWriter, r *http.Request) {
+	forceMikan := r.URL.Query().Get("include_mikan") != "false"
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	checked, healed := s.HealMissingSubscriptionCovers(ctx, forceMikan)
+	writeJSON(w, http.StatusOK, map[string]int{
+		"checked": checked,
+		"healed":  healed,
+	})
+}

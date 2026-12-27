@@ -317,12 +317,16 @@ func (s *Server) handleListSubscriptions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// 批量统计超时剧集
+	// 批量统计超时剧集（已完结订阅不再计入停滞）
 	subIDs := make([]uint, len(subs))
+	activeSubIDs := make([]uint, 0, len(subs))
 	for i, sub := range subs {
 		subIDs[i] = sub.ID
+		if !sub.Completed {
+			activeSubIDs = append(activeSubIDs, sub.ID)
+		}
 	}
-	stalledMap := batchStalledCounts(subIDs, getStallTimeout())
+	stalledMap := batchStalledCounts(activeSubIDs, getStallTimeout())
 
 	counts, err := database.FinishedEpisodeCounts(database.DB.WithContext(r.Context()), subIDs)
 	if err != nil {
@@ -1334,6 +1338,7 @@ func batchStalledCounts(subIDs []uint, timeout time.Duration) map[uint]int {
 		Where("subscription_id IN ?", subIDs).
 		Where(database.StalledEpisodePredicate).
 		Where("(status = 'pending' AND created_at < ?) OR (status = 'downloading' AND download_started_at < ?)", cutoff, cutoff).
+		Where("NOT EXISTS (SELECT 1 FROM episodes AS done WHERE done.subscription_id = episodes.subscription_id AND done.deleted_at IS NULL AND done.season = episodes.season AND done.number = episodes.number AND done.number > 0 AND done.status IN ('organized', 'completed'))").
 		Group("subscription_id").
 		Find(&results)
 

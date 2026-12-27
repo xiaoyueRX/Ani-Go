@@ -438,6 +438,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/schedule", s.handleSchedule)
 	mux.HandleFunc("GET /api/schedule/bangumi", s.handleScheduleBangumi)
 	mux.HandleFunc("GET /api/schedule/hd-cover", s.handleScheduleHDCover)
+	mux.HandleFunc("POST /api/subscriptions/heal-covers", s.handleHealSubscriptionCovers)
 	mux.HandleFunc("GET /api/bangumi/subject/", s.handleGetBangumiSubject)
 	mux.HandleFunc("GET /api/bangumi/auth/link", s.handleBangumiAuthLink)
 	mux.HandleFunc("GET /api/bangumi/auth/callback", s.handleBangumiAuthCallback)

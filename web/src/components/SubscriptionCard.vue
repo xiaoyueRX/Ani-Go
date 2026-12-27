@@ -53,7 +53,42 @@ const emit = defineEmits<{
   (e: 'supplement'): void
 }>()
 
-const coverSrc = computed(() => proxyImage(props.sub.cover_url))
+const fallbackCoverUrl = ref('')
+const fallbackTried = ref(false)
+
+const coverSrc = computed(() => proxyImage(fallbackCoverUrl.value || props.sub.cover_url))
+
+async function resolveFallbackCover(): Promise<boolean> {
+  if (fallbackTried.value || typeof fetch === 'undefined') return false
+  const title = (props.sub.title_cn || props.sub.title_jp || props.sub.title_en || '').trim()
+  if (!title) return false
+  fallbackTried.value = true
+  try {
+    const resp = await fetch(`/api/schedule/hd-cover?title=${encodeURIComponent(title)}`, {
+      credentials: 'same-origin'
+    })
+    if (!resp.ok) return false
+    const data = await resp.json()
+    if (data?.cover_url && data.cover_url !== props.sub.cover_url) {
+      fallbackCoverUrl.value = data.cover_url
+      return true
+    }
+  } catch {
+    // ignore fallback network errors
+  }
+  return false
+}
+
+watch(() => props.sub.id, () => {
+  fallbackCoverUrl.value = ''
+  fallbackTried.value = false
+})
+
+watch(() => props.sub.cover_url, (val) => {
+  if (!val && !fallbackTried.value) {
+    void resolveFallbackCover()
+  }
+}, { immediate: true })
 
 function openTitle(event: MouseEvent) {
   if (props.pending || event.defaultPrevented || event.button !== 0 ||
@@ -72,8 +107,10 @@ function coverLoaded(event: Event) {
 
 function coverFailed(event: Event) {
   const target = event.currentTarget as HTMLImageElement
-  if (target.isConnected && !target.src.startsWith('data:')) {
-    target.src = 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'300\' height=\'450\' viewBox=\'0 0 300 450\'%3E%3Crect width=\'300\' height=\'450\' fill=\'%23141417\'/%3E%3Ctext x=\'50%25\' y=\'50%25\' dominant-baseline=\'middle\' text-anchor=\'middle\' fill=\'%23a1a1aa\' font-size=\'13\' font-family=\'sans-serif\'%3E暂无封面%3C/text%3E%3C/svg%3E'
+  if (!target.isConnected || target.src.startsWith('data:')) return
+  target.src = 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'300\' height=\'450\' viewBox=\'0 0 300 450\'%3E%3Crect width=\'300\' height=\'450\' fill=\'%23141417\'/%3E%3Ctext x=\'50%25\' y=\'50%25\' dominant-baseline=\'middle\' text-anchor=\'middle\' fill=\'%23a1a1aa\' font-size=\'13\' font-family=\'sans-serif\'%3E暂无封面%3C/text%3E%3C/svg%3E'
+  if (!fallbackTried.value && typeof window !== 'undefined' && window.location?.origin) {
+    void resolveFallbackCover()
   }
 }
 
