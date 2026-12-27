@@ -26,8 +26,8 @@ import (
 // ============================================================
 
 const (
-	defaultQBListAttemptTimeout = 15 * time.Second
-	defaultQBListRetryBackoff   = 750 * time.Millisecond
+	defaultQBListAttemptTimeout = 20 * time.Second
+	defaultQBListRetryBackoff   = 1 * time.Second
 )
 
 type QBittorrent struct {

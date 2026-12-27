@@ -156,7 +156,11 @@ test('关键后端契约与测试不变量完整保留', () => {
     assert.match(notifySrc, new RegExp(`<option value="${enumVal}">`), `保留枚举 option value="${enumVal}"`)
   }
 
-  const themeSrc = readFileSync(new URL('../src/composables/useTheme.ts', import.meta.url), 'utf8')
+  const themeSrc = [
+    readFileSync(new URL('../src/composables/useTheme.ts', import.meta.url), 'utf8'),
+    readFileSync(new URL('../src/composables/themePresets.ts', import.meta.url), 'utf8'),
+    readFileSync(new URL('../src/composables/themeValidator.ts', import.meta.url), 'utf8'),
+  ].join('\n')
   assert.match(themeSrc, /id:\s*'neo-tokyo-custom'/)
   assert.match(themeSrc, /schema:\s*'anigo-theme-v1'/)
 })

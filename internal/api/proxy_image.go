@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/xiaoyueRX/Ani-Go/internal/httpx"
 )
 
 const (
@@ -241,3 +243,81 @@ func validatePublicRSSURL(raw string) error {
 	}
 	return nil
 }
+
+func (s *Server) handleProxyImage(w http.ResponseWriter, r *http.Request) {
+	imageURL := r.URL.Query().Get("url")
+	if imageURL == "" {
+		http.Error(w, "missing url", http.StatusBadRequest)
+		return
+	}
+
+	parsedURL, err := url.Parse(imageURL)
+	if err != nil || !allowedImageURL(parsedURL) {
+		http.Error(w, "图片地址不在允许范围内", http.StatusForbidden)
+		return
+	}
+
+	// 优先命中本地磁盘缓存（支持 If-None-Match -> 304）
+	cacheDir := s.cacheDir()
+	if serveCachedImage(w, r, cacheDir, imageURL) {
+		return
+	}
+
+	client := httpx.New(15 * time.Second)
+	client.CheckRedirect = checkImageRedirect
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, imageURL, nil)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+
+	if strings.Contains(imageURL, "hdslb.com") || strings.Contains(imageURL, "bilibili.com") {
+		req.Header.Set("Referer", "https://www.bilibili.com")
+	} else if strings.Contains(imageURL, "lain.bgm.tv") || strings.Contains(imageURL, "bgm.tv") {
+		req.Header.Set("Referer", "https://bgm.tv/")
+	} else if strings.Contains(imageURL, "mikan") {
+		req.Header.Set("Referer", "https://mikanime.tv/")
+	} else if strings.Contains(imageURL, "yuc.wiki") || strings.Contains(imageURL, "yucc.wiki") {
+		req.Header.Set("Referer", "https://yuc.wiki/")
+	}
+
+	resp, err := client.Do(req)
+	hostLower := strings.ToLower(parsedURL.Hostname())
+	isMikanHost := hostLower == "mikanani.me" || strings.HasSuffix(hostLower, ".mikanani.me") ||
+		hostLower == "mikanime.tv" || strings.HasSuffix(hostLower, ".mikanime.tv")
+	if (err != nil || (resp != nil && resp.StatusCode != http.StatusOK)) && isMikanHost {
+		altHosts := []string{"mikanani.kas.pub", "mikanani.me", "mikanime.tv"}
+		for _, altHost := range altHosts {
+			if altHost == hostLower {
+				continue
+			}
+			if resp != nil {
+				resp.Body.Close()
+				resp = nil
+			}
+			altCopy := *parsedURL
+			altCopy.Host = altHost
+			altURL := altCopy.String()
+			if altParsed, aErr := url.Parse(altURL); aErr == nil && allowedImageURL(altParsed) {
+				if altReq, rErr := http.NewRequestWithContext(r.Context(), http.MethodGet, altURL, nil); rErr == nil {
+					altReq.Header.Set("User-Agent", req.Header.Get("User-Agent"))
+					altReq.Header.Set("Referer", "https://"+altHost+"/")
+					resp, err = client.Do(altReq)
+					if err == nil && resp != nil && resp.StatusCode == http.StatusOK {
+						break
+					}
+				}
+			}
+		}
+	}
+	if err != nil || resp == nil {
+		http.Error(w, "fetch failed", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+
+	serveAndCacheRasterImage(w, resp, cacheDir, imageURL)
+}
+
+// getSettingValue 从数据库获取设置值

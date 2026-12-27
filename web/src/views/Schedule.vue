@@ -626,9 +626,7 @@ async function fetchSchedule(allowMikanFallback = false, forceRefresh = false) {
         })
         applyScheduleData(res.data)
         setViewCache(`schedule:bangumi:${selectedYear.value}:${selectedSeason.value}`, res.data, extractETag(res.headers))
-        fallbackSourceNotice.value = locale.value === 'zh'
-          ? '蜜柑计划 (mikanani.me) 当前网络不可达，已自动切换至 Bangumi 每日放送日历。'
-          : 'Mikan is currently unreachable; switched automatically to Bangumi daily calendar.'
+        fallbackSourceNotice.value = t('schedule.fallbackMikanToBangumi')
         return
       } catch {
         scheduleSource.value = 'mikan'
@@ -747,7 +745,7 @@ async function confirmBatchSubscribe() {
     }
   }
   if (allItems.length > MAX_BATCH_SUBSCRIBE) {
-    batchResult.value = { success: [], failed: [{ title: `批量订阅最多 ${MAX_BATCH_SUBSCRIBE} 部`, error: '' }] }
+    batchResult.value = { success: [], failed: [{ title: t('schedule.batchMaxLimit', { max: MAX_BATCH_SUBSCRIBE }), error: '' }] }
     batchResultModal.value = true
     return
   }
@@ -773,7 +771,7 @@ async function confirmBatchSubscribe() {
     selectedItems.value = new Set()
     batchResultModal.value = true
   } catch (e: any) {
-    batchResult.value = { success: [], failed: [{ title: '批量订阅失败', error: e.response?.data?.error || e.message }] }
+    batchResult.value = { success: [], failed: [{ title: t('schedule.batchFailed'), error: e.response?.data?.error || e.message }] }
     batchResultModal.value = true
   } finally {
     batchSubmitting.value = false
@@ -974,7 +972,7 @@ onUnmounted(() => {
       </div>
       <div class="flex items-center gap-2">
         <button type="button" class="v2-btn v2-btn-sm" @click="setScheduleSource('bangumi')">
-          {{ locale === 'zh' ? '切至 Bangumi 每日放送' : 'Use Bangumi' }}
+          {{ $t('schedule.useBangumiSource') }}
         </button>
         <button type="button" class="p-1 rounded hover:bg-red-500/20" @click="error = ''">
           <X :size="14" />
@@ -1012,7 +1010,7 @@ onUnmounted(() => {
           <span>{{ $t('schedule.empty.viewPrevious') }}</span>
         </button>
         <button v-else type="button" class="v2-btn v2-btn-sm" @click="scheduleSearch = ''; selectedDayFilter = 'all'">
-          {{ locale === 'zh' ? '显示全周番剧' : 'Show Full Week' }}
+          {{ $t('schedule.showFullWeek') }}
         </button>
       </div>
     </div>

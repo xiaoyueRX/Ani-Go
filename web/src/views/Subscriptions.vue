@@ -892,7 +892,7 @@ onUnmounted(() => {
 
     <!-- 加载骨架 -->
     <div v-if="loading" class="grid gap-4 sm:gap-5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 animate-pulse">
-      <div v-for="i in 12" :key="i" class="aspect-[2/3] bg-[var(--v2-surface-2)] rounded-xl"></div>
+      <div v-for="i in 12" :key="i" class="aspect-[2/3] bg-[var(--v2-surface-2)] rounded-xl animate-pulse"></div>
     </div>
 
     <!-- 空状态 -->

@@ -34,6 +34,21 @@ function loadThemeModule(initialStorage = new Map(), initialDomTheme = 'anigo-da
   const themeModules = {
     '../i18n': { __esModule: true, default: { global: { t: (k) => k } } },
   }
+  const loadLocalTs = (relPath) => {
+    const code = readFileSync(new URL(relPath, import.meta.url), 'utf8')
+    const transpiled = ts.transpileModule(code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+    }).outputText
+    const localExports = {}
+    runInNewContext(transpiled, {
+      exports: localExports,
+      require: name => themeModules[name] ?? require(name),
+      document,
+    })
+    return localExports
+  }
+  themeModules['./themePresets'] = loadLocalTs('../src/composables/themePresets.ts')
+  themeModules['./themeValidator'] = loadLocalTs('../src/composables/themeValidator.ts')
   runInNewContext(outputText, {
     exports,
     require: name => themeModules[name] ?? require(name),

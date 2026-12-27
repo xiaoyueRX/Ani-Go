@@ -1,13 +1,17 @@
 package downloader
 
 import (
+	"bytes"
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/glebarez/sqlite"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 func TestGetDiskFreeSpace(t *testing.T) {
@@ -98,5 +102,44 @@ func TestFindExistingAncestor(t *testing.T) {
 	cwd, _ := os.Getwd()
 	if findExistingAncestor(cwd) != cwd {
 		t.Errorf("当前工作目录自身应为其祖先")
+	}
+}
+
+func TestResolveMinFreeDiskGB_MissingKeySilentAndFallback(t *testing.T) {
+	var logBuf bytes.Buffer
+	gormLogger := logger.New(
+		log.New(&logBuf, "", 0),
+		logger.Config{
+			LogLevel:                  logger.Info,
+			IgnoreRecordNotFoundError: false,
+		},
+	)
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: gormLogger})
+	if err != nil {
+		t.Fatalf("初始化内存数据库失败: %v", err)
+	}
+	if err := db.AutoMigrate(&database.Setting{}); err != nil {
+		t.Fatalf("迁移 settings 表失败: %v", err)
+	}
+	origDB := database.DB
+	database.DB = db
+	defer func() { database.DB = origDB }()
+
+	oldEnv, hadEnv := os.LookupEnv("DISK_MIN_FREE_GB")
+	_ = os.Unsetenv("DISK_MIN_FREE_GB")
+	defer func() {
+		if hadEnv {
+			_ = os.Setenv("DISK_MIN_FREE_GB", oldEnv)
+		} else {
+			_ = os.Unsetenv("DISK_MIN_FREE_GB")
+		}
+	}()
+
+	got := resolveMinFreeDiskGB()
+	if got != DefaultMinFreeDiskGB {
+		t.Fatalf("缺失 DISK_MIN_FREE_GB 时应回退默认值 %.2f，实际得到 %.2f", DefaultMinFreeDiskGB, got)
+	}
+	if strings.Contains(strings.ToLower(logBuf.String()), "record not found") {
+		t.Fatalf("缺失 DISK_MIN_FREE_GB 时不应触发 record not found 日志，实际日志: %s", logBuf.String())
 	}
 }

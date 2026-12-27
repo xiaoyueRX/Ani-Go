@@ -31,7 +31,8 @@ func resolveMinFreeDiskGB() float64 {
 
 	if database.DB != nil {
 		var s database.Setting
-		if err := database.DB.Where("key = ?", "DISK_MIN_FREE_GB").First(&s).Error; err == nil && s.Value != "" {
+		tx := database.DB.Where("key = ?", "DISK_MIN_FREE_GB").Limit(1).Find(&s)
+		if tx.Error == nil && tx.RowsAffected > 0 && s.Value != "" {
 			if parsed, ok := parseValidDiskThreshold(s.Value); ok {
 				minGB = parsed
 			}

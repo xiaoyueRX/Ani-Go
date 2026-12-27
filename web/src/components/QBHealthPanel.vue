@@ -3,6 +3,8 @@ import { ref, computed, onBeforeUnmount, onMounted, onUnmounted, watch } from 'v
 import request from '../utils/request'
 import { bindDialogSession } from '../utils/dialogSession'
 import { useI18n } from 'vue-i18n'
+import QBOrphanSection from './QBOrphanSection.vue'
+import QBOrphanCleanupModal from './QBOrphanCleanupModal.vue'
 import {
   Activity,
   AlertTriangle,
@@ -13,7 +15,6 @@ import {
   HardDrive,
   RefreshCw,
   Search,
-  Shield,
   ShieldAlert,
   Trash2,
   Wifi,
@@ -1023,354 +1024,52 @@ defineExpose({
       </div>
 
       <!-- 孤儿种子扫描与清单区域 -->
-      <div v-if="showOrphanSection || orphanReport || orphanError" class="p-4 sm:px-5 space-y-3">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div class="flex flex-wrap items-center gap-2">
-            <h3 class="text-xs font-bold text-[var(--v2-ink)]">
-              {{ $t('downloads.orphans.title') }}
-            </h3>
-            <template v-if="orphanReport">
-              <span class="v2-pill font-mono text-[11px]">
-                {{ $t('downloads.orphans.summary.detected', { count: orphanReport.orphan_count }) }}
-              </span>
-              <span
-                class="inline-flex items-center px-2 py-0.5 rounded-full border font-mono text-[11px] font-semibold"
-                :class="orphanReport.removable_count > 0
-                  ? 'bg-red-500/12 text-red-400 border-red-500/35'
-                  : 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)]'"
-              >
-                {{ $t('downloads.orphans.summary.removable', { count: orphanReport.removable_count }) }}
-              </span>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--v2-border)] bg-[var(--v2-surface-2)] font-mono text-[11px] text-[var(--v2-ink-muted)]">
-                <Shield :size="10" />
-                <span>{{ $t('downloads.orphans.summary.protected', { count: orphanReport.protected_count }) }}</span>
-              </span>
-              <span class="text-[11px] font-mono text-[var(--v2-ink-subtle)]">
-                {{ formatSize(orphanReport.total_bytes) }}
-              </span>
-            </template>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <label class="inline-flex items-center gap-1.5 text-[11px] text-[var(--v2-ink-muted)] cursor-pointer select-none">
-              <input
-                v-model="checkLocalFiles"
-                type="checkbox"
-                class="checkbox checkbox-xs checkbox-primary"
-                :disabled="orphanLoading"
-              />
-              <span>{{ $t('downloads.orphans.checkLocalFiles') }}</span>
-            </label>
-
-            <button
-              v-if="removableOrphans.length > 0"
-              type="button"
-              class="v2-btn v2-btn-ghost v2-btn-sm"
-              @click="selectAllRemovableOrphans"
-            >
-              {{ $t('downloads.orphans.selectRemovable') }}
-            </button>
-
-            <button
-              v-if="selectedOrphanHashes.length > 0"
-              type="button"
-              class="v2-btn v2-btn-ghost v2-btn-sm"
-              @click="clearOrphanSelection"
-            >
-              {{ $t('downloads.orphans.clearSelection') }}
-            </button>
-          </div>
-        </div>
-
-        <div v-if="orphanError" role="alert" class="p-3 rounded-xl border border-red-500/35 bg-red-500/10 text-red-400 text-xs flex items-center justify-between gap-2">
-          <span>{{ orphanError }}</span>
-          <button type="button" class="p-1 rounded hover:bg-red-500/20" @click="orphanError = ''">
-            <X :size="13" />
-          </button>
-        </div>
-
-        <div v-else-if="orphanLoading && !orphanReport" class="h-16 v2-panel-muted animate-pulse"></div>
-
-        <div v-else-if="orphanReport && orphanReport.orphans.length === 0" class="flex items-center gap-2 text-xs text-emerald-400/90 py-1">
-          <CheckCircle2 :size="14" class="shrink-0" />
-          <span>{{ $t('downloads.orphans.empty') }}</span>
-        </div>
-
-        <template v-else-if="orphanReport">
-          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--v2-ink-muted)]">
-            <span class="font-mono">
-              {{ $t('downloads.orphans.selectedInfo', {
-                count: selectedOrphanHashes.length,
-                max: MAX_ORPHAN_DELETE_BATCH,
-                size: formatSize(selectedOrphanBytes),
-              }) }}
-            </span>
-            <span v-if="orphanReport.scanned_at" class="font-mono text-[var(--v2-ink-subtle)]">
-              {{ $t('downloads.orphans.scannedAt', { time: formatTime(orphanReport.scanned_at) }) }}
-            </span>
-          </div>
-
-          <div class="space-y-2 max-h-72 overflow-y-auto pr-0.5">
-            <label
-              v-for="orphan in orphanReport.orphans"
-              :key="orphan.hash"
-              class="v2-panel-muted px-3 py-2.5 flex items-start gap-3 transition-colors"
-              :class="orphan.protected
-                ? 'opacity-75 cursor-not-allowed'
-                : 'cursor-pointer hover:border-[var(--v2-border-strong)]'"
-            >
-              <input
-                type="checkbox"
-                class="checkbox checkbox-xs checkbox-error mt-1 shrink-0"
-                :checked="selectedOrphanSet.has(orphan.hash)"
-                :disabled="orphan.protected || (!selectedOrphanSet.has(orphan.hash) && selectedOrphanHashes.length >= MAX_ORPHAN_DELETE_BATCH)"
-                @change="toggleOrphanSelection(orphan.hash)"
-              />
-
-              <div class="min-w-0 flex-1 space-y-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-xs font-semibold text-[var(--v2-ink)] break-all">{{ orphan.name }}</span>
-                  <span class="px-1.5 py-0.5 rounded border border-[var(--v2-border)] bg-[var(--v2-surface)] font-mono text-[10px] text-[var(--v2-ink-muted)]">
-                    {{ orphan.status }}
-                  </span>
-                  <span
-                    v-for="reason in orphan.reasons"
-                    :key="reason"
-                    class="px-1.5 py-0.5 rounded border text-[10px] font-semibold"
-                    :class="reason === 'missing_files'
-                      ? 'bg-red-500/15 text-red-400 border-red-500/35'
-                      : 'bg-amber-500/15 text-amber-400 border-amber-500/35'"
-                  >
-                    {{ translateReason(reason) }}
-                  </span>
-                  <span
-                    v-if="orphan.protected"
-                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-sky-500/35 bg-sky-500/12 text-sky-400 text-[10px] font-semibold"
-                  >
-                    <Shield :size="10" />
-                    <span>{{ $t('downloads.orphans.protectedBadge') }}</span>
-                  </span>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[var(--v2-ink-subtle)]">
-                  <span>#{{ orphan.hash.slice(0, 8) }}</span>
-                  <span>•</span>
-                  <span>{{ formatSize(orphan.size) }}</span>
-                  <span>•</span>
-                  <span>{{ formatProgress(orphan.progress) }}</span>
-                  <template v-if="orphan.category">
-                    <span>•</span>
-                    <span>{{ orphan.category }}</span>
-                  </template>
-                </div>
-
-                <div
-                  v-if="orphan.protected && orphan.protected_reasons?.length"
-                  class="text-[11px] text-sky-400/90"
-                >
-                  {{ $t('downloads.orphans.protectedReasonPrefix') }}
-                  {{ orphan.protected_reasons.map(translateReason).join(' · ') }}
-                </div>
-              </div>
-            </label>
-          </div>
-        </template>
-      </div>
+      <QBOrphanSection
+        :show="showOrphanSection"
+        :report="orphanReport"
+        :loading="orphanLoading"
+        :error="orphanError"
+        v-model:check-local-files="checkLocalFiles"
+        :removable-orphans="removableOrphans"
+        :selected-hashes="selectedOrphanHashes"
+        :selected-set="selectedOrphanSet"
+        :selected-bytes="selectedOrphanBytes"
+        :max-batch="MAX_ORPHAN_DELETE_BATCH"
+        :format-size="formatSize"
+        :format-progress="formatProgress"
+        :format-time="formatTime"
+        :translate-reason="translateReason"
+        @clear-error="orphanError = ''"
+        @select-all-removable="selectAllRemovableOrphans"
+        @clear-selection="clearOrphanSelection"
+        @toggle-selection="toggleOrphanSelection"
+      />
     </div>
 
     <!-- 两步防误删清理确认弹窗（Step 1 dry_run=true 预览 -> Step 2 用户确认后 dry_run=false 执行） -->
-    <dialog
-      ref="cleanupDialog"
-      role="dialog"
-      aria-modal="true"
-      class="modal"
-      aria-labelledby="qb-orphan-cleanup-title"
+    <QBOrphanCleanupModal
+      :open="showCleanupModal"
+      :preview-loading="previewLoading"
+      :preview-result="previewResult"
+      :cleanup-executing="cleanupExecuting"
+      :cleanup-error="cleanupError"
+      :is-preview-disconnected="isPreviewDisconnected"
+      :executable-batch-candidates="executableBatchCandidates"
+      :executable-bytes="executableBytes"
+      :executable-batch-overflow="executableBatchOverflow"
+      :executable-hashes="executableHashes"
+      :max-batch="MAX_ORPHAN_DELETE_BATCH"
+      v-model:delete-files="deleteFiles"
+      v-model:confirm-delete-files="confirmDeleteFiles"
+      :can-confirm-cleanup="canConfirmCleanup"
+      :format-size="formatSize"
+      :translate-reason="translateReason"
+      :format-block-reason="formatBlockReason"
+      @close="closeCleanupModal"
+      @confirm="confirmCleanup"
       @cancel="onDialogCancel"
-      @close="onDialogClose"
-    >
-      <div class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto space-y-4">
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <h3 id="qb-orphan-cleanup-title" class="text-base font-bold text-[var(--v2-ink)] truncate">
-              {{ $t('downloads.orphans.modal.title') }}
-            </h3>
-            <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">
-              {{ $t('downloads.orphans.modal.subtitle') }}
-            </p>
-          </div>
-          <button
-            type="button"
-            class="p-1 rounded hover:bg-[var(--v2-surface-2)]"
-            :disabled="cleanupExecuting"
-            @click="closeCleanupModal"
-          >
-            <X :size="14" />
-          </button>
-        </div>
-
-        <!-- Dry-Run 预览加载中 -->
-        <div v-if="previewLoading" class="py-8 text-center space-y-2">
-          <span class="loading loading-spinner loading-md text-[var(--v2-accent)]"></span>
-          <p class="text-xs text-[var(--v2-ink-muted)]">{{ $t('downloads.orphans.modal.previewing') }}</p>
-        </div>
-
-        <!-- 错误提示 -->
-        <div v-if="cleanupError" role="alert" class="p-3 rounded-xl border border-red-500/35 bg-red-500/10 text-red-400 text-xs">
-          {{ cleanupError }}
-        </div>
-
-        <!-- Dry-Run 预览结果与二次确认区 -->
-        <template v-if="previewResult && !previewLoading">
-          <div class="rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-300 px-3 py-2 text-xs">
-            {{ previewResult.message }}
-          </div>
-
-          <div
-            v-if="isPreviewDisconnected"
-            role="alert"
-            class="rounded-xl border border-red-500/45 bg-red-500/12 text-red-400 px-3 py-2.5 text-xs font-semibold flex items-center gap-2"
-          >
-            <WifiOff :size="14" class="shrink-0" />
-            <span>{{ $t('downloads.orphans.modal.disconnectedGuard') }}</span>
-          </div>
-
-          <!-- 影响摘要 3 卡 -->
-          <div class="grid grid-cols-3 gap-2.5">
-            <div class="v2-panel-muted p-3">
-              <div class="text-[11px] text-[var(--v2-ink-muted)]">{{ $t('downloads.orphans.modal.willDelete') }}</div>
-              <div
-                class="text-lg font-bold font-mono tabular-nums mt-0.5"
-                :class="executableBatchCandidates.length > 0 ? 'text-red-400' : 'text-[var(--v2-ink)]'"
-              >
-                {{ executableBatchCandidates.length }}
-              </div>
-            </div>
-            <div class="v2-panel-muted p-3">
-              <div class="text-[11px] text-[var(--v2-ink-muted)]">{{ $t('downloads.orphans.modal.impactSpace') }}</div>
-              <div class="text-lg font-bold font-mono tabular-nums text-[var(--v2-ink)] mt-0.5">
-                {{ formatSize(executableBytes) }}
-              </div>
-            </div>
-            <div class="v2-panel-muted p-3">
-              <div class="text-[11px] text-[var(--v2-ink-muted)]">{{ $t('downloads.orphans.modal.willSkip') }}</div>
-              <div class="text-lg font-bold font-mono tabular-nums text-sky-400 mt-0.5">
-                {{ previewResult.skipped.length }}
-              </div>
-            </div>
-          </div>
-
-          <p v-if="executableBatchOverflow > 0" class="text-[11px] text-amber-400">
-            {{ $t('downloads.orphans.modal.batchLimitHint', {
-              max: MAX_ORPHAN_DELETE_BATCH,
-              overflow: executableBatchOverflow,
-            }) }}
-          </p>
-
-          <!-- 待清理影响清单 -->
-          <div class="space-y-1.5">
-            <div class="text-xs font-semibold text-[var(--v2-ink)]">
-              {{ $t('downloads.orphans.modal.impactListTitle', { count: executableBatchCandidates.length }) }}
-            </div>
-            <div v-if="executableBatchCandidates.length === 0" class="v2-panel-muted p-3 text-xs text-[var(--v2-ink-muted)]">
-              {{ $t('downloads.orphans.modal.noExecutable') }}
-            </div>
-            <div v-else class="max-h-52 overflow-y-auto space-y-1.5 pr-0.5">
-              <div
-                v-for="item in executableBatchCandidates"
-                :key="item.hash"
-                class="v2-panel-muted px-3 py-2 flex items-center justify-between gap-2 text-xs"
-              >
-                <div class="min-w-0 flex-1">
-                  <div class="font-semibold text-[var(--v2-ink)] truncate" :title="item.name">{{ item.name }}</div>
-                  <div class="text-[11px] font-mono text-[var(--v2-ink-subtle)] flex flex-wrap items-center gap-1.5">
-                    <span>#{{ item.hash.slice(0, 8) }}</span>
-                    <span>•</span>
-                    <span>{{ item.status }}</span>
-                    <span>•</span>
-                    <span>{{ item.reasons.map(translateReason).join(' / ') }}</span>
-                  </div>
-                </div>
-                <span class="font-mono text-[11px] text-[var(--v2-ink-muted)] shrink-0">
-                  {{ formatSize(item.size) }}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 后端拦截跳过清单 -->
-          <div v-if="previewResult.skipped.length > 0" class="space-y-1.5">
-            <div class="text-xs font-semibold text-[var(--v2-ink-muted)]">
-              {{ $t('downloads.orphans.modal.skippedListTitle', { count: previewResult.skipped.length }) }}
-            </div>
-            <div class="max-h-32 overflow-y-auto space-y-1 pr-0.5">
-              <div
-                v-for="item in previewResult.skipped"
-                :key="`${item.hash}-${item.reason}`"
-                class="px-2.5 py-1.5 rounded-lg bg-[var(--v2-surface-2)]/70 border border-[var(--v2-border)] text-[11px] flex items-center justify-between gap-2"
-              >
-                <span class="truncate text-[var(--v2-ink-muted)]">
-                  #{{ item.hash.slice(0, 8) }} {{ item.name || '' }}
-                </span>
-                <span class="text-sky-400 shrink-0">{{ formatBlockReason(item.reason) }}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- 可选删除物理文件二次确认防线（默认关闭） -->
-          <div class="space-y-2 pt-1">
-            <label class="flex items-center gap-2.5 p-2.5 v2-panel-muted cursor-pointer">
-              <input
-                v-model="deleteFiles"
-                type="checkbox"
-                class="checkbox checkbox-error checkbox-xs"
-                :disabled="cleanupExecuting || previewLoading"
-                @change="onDeleteFilesToggle"
-              />
-              <span class="text-xs font-semibold text-[var(--v2-ink)]">
-                {{ $t('downloads.orphans.modal.deleteFilesLabel') }}
-              </span>
-            </label>
-
-            <label
-              v-if="deleteFiles"
-              class="flex items-start gap-2.5 p-2.5 rounded-xl border border-red-500/45 bg-red-500/10 cursor-pointer"
-            >
-              <input
-                v-model="confirmDeleteFiles"
-                type="checkbox"
-                class="checkbox checkbox-error checkbox-xs mt-0.5"
-                :disabled="cleanupExecuting || previewLoading"
-              />
-              <span class="text-xs font-semibold text-red-400 leading-relaxed">
-                {{ $t('downloads.orphans.modal.confirmDeleteFilesLabel') }}
-              </span>
-            </label>
-          </div>
-        </template>
-
-        <div class="flex items-center justify-end gap-2 pt-1">
-          <button
-            type="button"
-            class="v2-btn v2-btn-ghost v2-btn-sm"
-            :disabled="cleanupExecuting"
-            @click="closeCleanupModal"
-          >
-            {{ $t('downloads.action.cancel') }}
-          </button>
-          <button
-            type="button"
-            class="v2-btn v2-btn-sm bg-red-500 border-red-500 text-white hover:bg-red-600 hover:border-red-600"
-            :disabled="!canConfirmCleanup"
-            @click="confirmCleanup"
-          >
-            <span v-if="cleanupExecuting" class="loading loading-spinner loading-xs"></span>
-            <span v-else>
-              {{ $t('downloads.orphans.modal.confirmBtn', { count: executableHashes.length }) }}
-            </span>
-          </button>
-        </div>
-      </div>
-      <div class="modal-backdrop" @click="!cleanupExecuting && closeCleanupModal()"></div>
-    </dialog>
+      @dialog-close="onDialogClose"
+      @delete-files-toggle="onDeleteFilesToggle"
+    />
   </section>
 </template>
