@@ -69,12 +69,25 @@ var (
 	// 合集/批量
 	reBatch = regexp.MustCompile(`(?i)(合集|全(\d{1,3})集|Fin|END|完结)`)
 
-	// 年份标记 (2024)
-	reCleanTags = regexp.MustCompile(`(?i)\[?\s*(?:1080p|720p|2160p|4k|HEVC|AVC|AV1|H\.?264|H\.?265|x265|x264|AAC|FLAC|MKV|MP4|GB|BIG5|CH[TS]|简|繁|简繁|繁简|内[嵌封挂]|WebRip|BDRip|BD|Remux)\s*\]?\s*`)
+	// 常见发布元信息标签括号块（整体剔除，避免拆碎后残留 -10bit / 日字幕 等碎片）
+	reBracketBlock      = regexp.MustCompile(`(?:\[[^\[\]]+\]|【[^【】]+】|\([^()]+\)|（[^（）]+）)`)
+	reReleaseTagContent = regexp.MustCompile(`(?i)(?:\b(?:1080p|720p|2160p|480p|4k|1920x1080|1280x720|3840x2160|hevc|avc|av1|h\.?264|h\.?265|x265|x264|10bit|8bit|aac|flac|opus|ac3|ddp\d*\.?\d*|mkv|mp4|webrip|web-dl|bdrip|bdremux|remux|baha|abema|at-x|b-global|cr|gb|big5|chs|cht|jp|eng|sub|v\d)\b|内[嵌封挂]|字幕|简繁|繁简|双语|多语|简体|繁体|中字|日配)`)
+
+	// 兜底清理裸露的分辨率、编码、字幕标签
+	reCleanTags = regexp.MustCompile(`(?i)\[?\s*(?:1080p|720p|2160p|4k|HEVC|AVC|AV1|H\.?264|H\.?265|x265|x264|10bit|8bit|AAC|FLAC|MKV|MP4|GB|BIG5|CH[TS]|简|繁|简繁|繁简|内[嵌封挂]|WebRip|WEB-DL|BDRip|BD|Remux)\s*\]?\s*`)
 
 	// 清理末尾纯数字
 	reTrailingDigits = regexp.MustCompile(`\s+\d{1,3}\s*$`)
 )
+
+func stripReleaseMetadataBrackets(title string) string {
+	return reBracketBlock.ReplaceAllStringFunc(title, func(block string) string {
+		if reReleaseTagContent.MatchString(block) {
+			return " "
+		}
+		return block
+	})
+}
 
 // SetCustomRegexPatterns 更新设置预览和调度器共用的规则。
 func SetCustomRegexPatterns(patterns []string) error { return parser.SetCustomRegexSlots(patterns) }
@@ -128,7 +141,23 @@ func ParseMikanTitle(rawTitle string) TitleInfo {
 	detailed := parser.ExtractEpisodeDetailed(rawTitle)
 	info.Season, info.Episode = detailed.Season, detailed.Episode
 	info.Resolution, info.Version = detailed.Resolution, detailed.Version
+	if info.Resolution == "" {
+		lowerRaw := strings.ToLower(rawTitle)
+		switch {
+		case strings.Contains(lowerRaw, "3840x2160"):
+			info.Resolution = "2160p"
+		case strings.Contains(lowerRaw, "1920x1080"):
+			info.Resolution = "1080p"
+		case strings.Contains(lowerRaw, "1280x720"):
+			info.Resolution = "720p"
+		}
+	}
 	info.IsSpecial, info.IsBatch = detailed.IsSpecial, detailed.IsBatch
+
+	// 先整体剔除 [WebRip 1080p HEVC-10bit AAC]、[简繁日内封字幕]、(CR 1920x1080 ...) 等发布元信息括号块，
+	// 再移除集号，避免集号正则吃掉左括号或将括号内标签切碎留下残片。
+	title = stripReleaseMetadataBrackets(title)
+
 	if detailed.MatchedBy == "custom" {
 		title = strings.Replace(title, detailed.MatchedToken, "", 1)
 	} else {

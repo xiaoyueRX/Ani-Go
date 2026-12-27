@@ -538,7 +538,7 @@ func (p *BGMTVProvider) GetCollections(ctx context.Context, username string) ([]
 			path := fmt.Sprintf("/v0/users/%s/collections?type=%d&limit=%d&offset=%d",
 				escapedUser, status, limit, offset)
 
-			resp, err := p.tryMirrors(ctx, path)
+			resp, err := p.tryMirrorsRequest(ctx, http.MethodGet, path, nil)
 			if err != nil {
 				return nil, fmt.Errorf("获取收藏失败 (status=%d): %w", status, err)
 			}
@@ -828,13 +828,17 @@ func (p *BGMTVProvider) UpdateEpisodeCollection(ctx context.Context, episodeID i
 	return fmt.Errorf("更新 Bangumi 单集进度失败 (ep=%d): HTTP %d", episodeID, resp.StatusCode)
 }
 
-// tryMirrors 依次尝试镜像域名发起 GET 请求，返回首个成功或 404 的响应
+// tryMirrors 依次尝试镜像域名发起公开只读 GET 请求；若用户 Token 已过期导致 401/403，自动回退匿名重试，不阻断公开元数据查询
 func (p *BGMTVProvider) tryMirrors(ctx context.Context, path string) (*http.Response, error) {
-	return p.tryMirrorsRequest(ctx, http.MethodGet, path, nil)
+	return p.tryMirrorsRequestInternal(ctx, http.MethodGet, path, nil, true)
 }
 
 // tryMirrorsRequest 依次尝试镜像域名发起指定方法的 HTTP 请求，自动注入鉴权与 401 识别
 func (p *BGMTVProvider) tryMirrorsRequest(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
+	return p.tryMirrorsRequestInternal(ctx, method, path, body, false)
+}
+
+func (p *BGMTVProvider) tryMirrorsRequestInternal(ctx context.Context, method, path string, body []byte, allowAnonymousFallback bool) (*http.Response, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -858,8 +862,7 @@ func (p *BGMTVProvider) tryMirrorsRequest(ctx context.Context, method, path stri
 		return nil, fmt.Errorf("未配置可用的 BGM 镜像域名")
 	}
 
-	var lastErr error
-	for _, domain := range domains {
+	doRequest := func(domain, token string) (*http.Response, error) {
 		fullURL := buildMirrorURL(domain, path)
 		var reader io.Reader
 		if len(body) > 0 {
@@ -867,22 +870,34 @@ func (p *BGMTVProvider) tryMirrorsRequest(ctx context.Context, method, path stri
 		}
 		req, err := http.NewRequestWithContext(ctx, method, fullURL, reader)
 		if err != nil {
-			lastErr = err
-			continue
+			return nil, err
 		}
 		req.Header.Set("User-Agent", "Ani-Go/1.0")
 		if len(body) > 0 {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		if userToken != "" {
-			req.Header.Set("Authorization", "Bearer "+userToken)
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
 		}
+		return p.httpClient.Do(req)
+	}
 
-		resp, err := p.httpClient.Do(req)
+	var lastErr error
+	for _, domain := range domains {
+		resp, err := doRequest(domain, userToken)
 		if err != nil {
 			log.Printf("⚠️ BGM 镜像不可达 [%s]: %v", domain, err)
 			lastErr = err
 			continue
+		}
+		if (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) && allowAnonymousFallback && userToken != "" {
+			resp.Body.Close()
+			resp, err = doRequest(domain, "")
+			if err != nil {
+				log.Printf("⚠️ BGM 镜像匿名重试不可达 [%s]: %v", domain, err)
+				lastErr = err
+				continue
+			}
 		}
 		if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusNotFound {
 			if (resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusAccepted) && domain != active {

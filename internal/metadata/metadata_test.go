@@ -243,6 +243,31 @@ func TestTMDBProvider_MockEndpoints(t *testing.T) {
 	}
 }
 
+func TestBGMTVProvider_PublicReadFallsBackAnonymouslyOnExpiredToken(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasPrefix(r.URL.Path, "/search/subject/") {
+			_, _ = w.Write([]byte(`{"results":1,"list":[{"id":424242,"name":"Horemajo","name_cn":"你好，我是受心上人所托来做恋爱药的魔女。","air_date":"2026-04-01"}]}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+
+	provider := NewBGMTVProvider("expired-token", []string{server.URL})
+	animes, err := provider.SearchAnime(context.Background(), "你好，我是受心上人所托来做恋爱药的魔女")
+	if err != nil {
+		t.Fatalf("公开搜索在 Token 过期时应自动匿名回退，实际报错: %v", err)
+	}
+	if len(animes) != 1 || animes[0].ID != "424242" {
+		t.Fatalf("匿名回退搜索结果不符合预期: %+v", animes)
+	}
+}
+
 func TestMapper_MapBangumiToExternalWithSeries(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

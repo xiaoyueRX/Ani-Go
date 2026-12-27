@@ -1230,7 +1230,7 @@ func (s *Scheduler) publishDownloadFailure(item core.TorrentItem, subID uint, er
 func buildFilter(sub database.Subscription) core.Filter {
 	filter := core.Filter{
 		PreferSubgroup: sub.SubgroupName,
-		Titles:         []string{sub.TitleCN, sub.TitleEN, sub.TitleJP},
+		Titles:         subscriptionTitleVariants(sub),
 	}
 
 	// 解析 AllowedSubgroups (JSON 数组字符串)

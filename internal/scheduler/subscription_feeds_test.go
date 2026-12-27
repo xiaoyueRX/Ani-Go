@@ -266,3 +266,41 @@ func TestPrivateSeasonFeedAcceptsReleaseWithoutSeasonMarker(t *testing.T) {
 		t.Fatalf("独立订阅源未正确归季：%+v, %v", ep, err)
 	}
 }
+
+func TestSupplementMatchesPunctuationAndBilingualTitleVariants(t *testing.T) {
+	db := pipelineDB(t)
+	release := core.TorrentItem{
+		Title:      "[喵萌奶茶屋&LoliHouse] 你好，我是受心上人所托来做恋爱药的魔女。 / Horemajo - 10 [WebRip 1080p HEVC-10bit AAC][简繁日内封字幕]",
+		URL:        "https://acg.rip/t/999.torrent",
+		SourceName: "ACG.RIP",
+	}
+
+	// 1. 订阅标题不含末尾句号，仍应匹配带句号的双语资源标题
+	subNoPunct := database.Subscription{
+		TitleCN:      "你好，我是受心上人所托来做恋爱药的魔女",
+		SubgroupName: "喵萌奶茶屋&LoliHouse",
+		FilterJSON:   `{"resolution":"1080p"}`,
+	}
+	if err := db.Create(&subNoPunct).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !matchesHistoryRelease(release, subNoPunct, buildFilter(subNoPunct)) {
+		t.Fatalf("不含句号的订阅标题应能匹配带句号的资源标题")
+	}
+
+	// 2. 订阅标题保留双语斜线格式，也应能匹配同类资源并拆分检索元数据
+	subBilingual := database.Subscription{
+		TitleCN:      "你好，我是受心上人所托来做恋爱药的魔女。 / Horemajo",
+		SubgroupName: "喵萌奶茶屋&LoliHouse",
+		FilterJSON:   `{"resolution":"1080p"}`,
+	}
+	if !matchesHistoryRelease(release, subBilingual, buildFilter(subBilingual)) {
+		t.Fatalf("双语斜线订阅标题应能匹配同类资源")
+	}
+	if !sameAnimeTitle(subNoPunct, core.Anime{TitleCN: "你好，我是受心上人所托来做恋爱药的魔女。"}) {
+		t.Fatalf("sameAnimeTitle 应忽略末尾句号差异")
+	}
+	if !sameAnimeTitle(subBilingual, core.Anime{TitleCN: "你好，我是受心上人所托来做恋爱药的魔女。"}) {
+		t.Fatalf("sameAnimeTitle 应支持双语斜线订阅标题匹配中文元数据标题")
+	}
+}

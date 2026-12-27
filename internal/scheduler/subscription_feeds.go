@@ -22,6 +22,42 @@ func subscriptionTitles(sub database.Subscription) []string {
 	return []string{sub.TitleCN, sub.TitleJP, sub.TitleEN}
 }
 
+// subscriptionTitleVariants 展开订阅的各语种标题及其双语分隔片段（去重保序），
+// 既用于匹配双语资源标题，也用于元数据与历史资源检索。
+func subscriptionTitleVariants(sub database.Subscription) []string {
+	var out []string
+	seen := make(map[string]struct{})
+	add := func(raw string) {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			return
+		}
+		key := strings.ToLower(trimmed)
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		out = append(out, trimmed)
+	}
+	for _, raw := range subscriptionTitles(sub) {
+		add(raw)
+		for _, part := range bilingualSeparator.Split(raw, -1) {
+			add(part)
+		}
+	}
+	return out
+}
+
+var titlePunctuation = regexp.MustCompile(`[。，,\.！!？?：:；;～~「」『』“”‘’'"—–\-…·]+`)
+
+func titleMatchKey(title string) string {
+	key := releaseTitleKey(title)
+	if stripped := titlePunctuation.ReplaceAllString(key, ""); stripped != "" {
+		return stripped
+	}
+	return key
+}
+
 // TMDB 的电视剧与电影各自分配数字 ID；明确的 movie/ 标识须保留到详情及分集查询。
 func (s *Scheduler) subscriptionMetadataID(sub database.Subscription) string {
 	md := s.metadataProvider
@@ -40,13 +76,13 @@ func (s *Scheduler) subscriptionMetadataID(sub database.Subscription) string {
 }
 
 func sameAnimeTitle(sub database.Subscription, anime core.Anime) bool {
-	for _, name := range subscriptionTitles(sub) {
-		norm := core.NormalizeTitle(strings.TrimSpace(name))
+	for _, name := range subscriptionTitleVariants(sub) {
+		norm := titleMatchKey(name)
 		if norm == "" {
 			continue
 		}
 		for _, candidate := range []string{anime.TitleCN, anime.TitleJP, anime.TitleEN} {
-			if norm == core.NormalizeTitle(strings.TrimSpace(candidate)) {
+			if norm == titleMatchKey(candidate) {
 				return true
 			}
 		}
@@ -116,13 +152,14 @@ func releaseTitleKey(title string) string {
 
 // 整个片名和带分隔符的双语别名均可匹配，无空格的斜线必须由两侧别名共同确认。
 func matchesReleaseTitle(title string, sub database.Subscription) bool {
-	names := subscriptionTitles(sub)
-	for i := range names {
-		names[i] = releaseTitleKey(names[i])
+	variants := subscriptionTitleVariants(sub)
+	names := make([]string, len(variants))
+	for i := range variants {
+		names[i] = titleMatchKey(variants[i])
 	}
 	match := func(part string) bool {
 		for _, candidate := range []string{part, trailingReleaseTags.ReplaceAllString(strings.TrimLeft(strings.TrimSpace(part), "[【"), "")} {
-			key := releaseTitleKey(candidate)
+			key := titleMatchKey(candidate)
 			for _, name := range names {
 				if name != "" && name == key {
 					return true
@@ -175,28 +212,37 @@ func (s *Scheduler) resolveSubscriptionIDs(ctx context.Context, sub *database.Su
 	updates := map[string]any{}
 	mikanLookup := *sub
 	if searchMetadata {
-		lookupCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		results, err := md.SearchAnime(lookupCtx, sub.TitleCN)
-		cancel()
-		if err == nil {
-			var match *core.Anime
+		var match *core.Anime
+		for _, query := range subscriptionTitleVariants(*sub) {
+			lookupCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			results, err := md.SearchAnime(lookupCtx, query)
+			cancel()
+			if err != nil {
+				continue
+			}
+			var candidate *core.Anime
+			ambiguous := false
 			for i := range results {
 				anime := &results[i]
 				if anime.ID == "" || !sameAnimeTitle(*sub, *anime) || sub.Year > 0 && anime.Year > 0 && sub.Year != anime.Year {
 					continue
 				}
-				if match != nil && match.ID != anime.ID {
-					match = nil
+				if candidate != nil && candidate.ID != anime.ID {
+					ambiguous = true
 					break
 				}
-				match = anime
+				candidate = anime
 			}
-			if match != nil {
-				mikanLookup.MetadataID, mikanLookup.MetadataProvider = match.ID, md.Name()
-				updates["metadata_id"], updates["metadata_provider"] = match.ID, md.Name()
-				if match.TMDBID != "" {
-					updates["tmdb_id"] = match.TMDBID
-				}
+			if !ambiguous && candidate != nil {
+				match = candidate
+				break
+			}
+		}
+		if match != nil {
+			mikanLookup.MetadataID, mikanLookup.MetadataProvider = match.ID, md.Name()
+			updates["metadata_id"], updates["metadata_provider"] = match.ID, md.Name()
+			if match.TMDBID != "" {
+				updates["tmdb_id"] = match.TMDBID
 			}
 		}
 	}

@@ -1,6 +1,7 @@
 package source
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -153,6 +154,53 @@ func TestParseMikanTitle_IsSP(t *testing.T) {
 	info := ParseMikanTitle("葬送的芙莉莲 SP1")
 	if !info.IsSpecial {
 		t.Error("应将 SP 识别为特别篇")
+	}
+}
+
+func TestParseMikanTitle_BracketedReleaseTagsDoNotCorruptTitle(t *testing.T) {
+	cases := []struct {
+		raw      string
+		want     string
+		subgroup string
+		episode  float32
+		res      string
+	}{
+		{
+			raw:      "[喵萌奶茶屋&LoliHouse] 你好，我是受心上人所托来做恋爱药的魔女。 / Horemajo - 10 [WebRip 1080p HEVC-10bit AAC][简繁日内封字幕]",
+			want:     "你好，我是受心上人所托来做恋爱药的魔女。 / Horemajo",
+			subgroup: "喵萌奶茶屋&LoliHouse",
+			episode:  10,
+			res:      "1080p",
+		},
+		{
+			raw:      "[ANi] Horemajo / 你好，身為魔女的我，被心上人委託製作迷情藥 - 11 [1080P][Baha][WEB-DL][AAC AVC][CHT][MP4]",
+			want:     "Horemajo / 你好，身為魔女的我，被心上人委託製作迷情藥",
+			subgroup: "ANi",
+			episode:  11,
+			res:      "1080p",
+		},
+		{
+			raw:      "[黒ネズミたち] 你好，身為魔女的我，被心上人委託製作迷情藥 / Horemajo - 11 (CR 1920x1080 AVC AAC MKV)",
+			want:     "你好，身為魔女的我，被心上人委託製作迷情藥 / Horemajo",
+			subgroup: "黒ネズミたち",
+			episode:  11,
+			res:      "1080p",
+		},
+	}
+	for _, tc := range cases {
+		info := ParseMikanTitle(tc.raw)
+		if info.Title != tc.want {
+			t.Errorf("ParseMikanTitle(%q).Title = %q, want %q", tc.raw, info.Title, tc.want)
+		}
+		if info.Subgroup != tc.subgroup {
+			t.Errorf("ParseMikanTitle(%q).Subgroup = %q, want %q", tc.raw, info.Subgroup, tc.subgroup)
+		}
+		if info.Episode != tc.episode {
+			t.Errorf("ParseMikanTitle(%q).Episode = %v, want %v", tc.raw, info.Episode, tc.episode)
+		}
+		if tc.res != "" && !strings.EqualFold(info.Resolution, tc.res) {
+			t.Errorf("ParseMikanTitle(%q).Resolution = %q, want %q", tc.raw, info.Resolution, tc.res)
+		}
 	}
 }
 
