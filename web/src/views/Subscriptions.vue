@@ -476,10 +476,13 @@ function setupEventStream() {
         }
       }, 10000)
     } else if (ev.Type === 'supplement.progress') {
-      if (payload.message && (payload.message.includes('已添加下载') || payload.message.includes('获取到'))) {
+      const stage = String(payload.stage || payload.action || payload.kind || '').toLowerCase()
+      const isAdded = stage === 'added' || stage === 'download_added' || Boolean(payload.message && payload.message.includes('已添加下载'))
+      const isFetched = stage === 'fetched' || stage === 'candidates_fetched' || Boolean(payload.message && payload.message.includes('获取到'))
+      if (payload.message && (isAdded || isFetched)) {
         addLog(payload.title, payload.message)
       }
-      if (payload.message && payload.message.includes('已添加下载') && !document.hidden) void fetchSubscriptions()
+      if (isAdded && !document.hidden) void fetchSubscriptions()
     }
   }
 }

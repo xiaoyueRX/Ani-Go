@@ -1560,6 +1560,8 @@ export default {
         title: 'qB 队列健康巡检与孤儿清理',
         subtitle: '实时诊断队列死种、文件缺失、磁盘余量并安全清理孤儿种子',
         inspect: '巡检刷新',
+        retry: '重试',
+        loading: '正在巡检 qBittorrent 队列状态...',
         collapse: '收起详情',
         expand: '展开详情',
         loadFailed: '无法读取 qB 健康诊断报告。',

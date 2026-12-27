@@ -37,6 +37,8 @@ interface DownloadTask {
 const tasks = ref<DownloadTask[]>([])
 const loading = ref(true)
 const error = ref('')
+const errorStatus = ref<number | null>(null)
+const errorCode = ref('')
 const searchQuery = ref('')
 const currentFilter = ref<'all' | 'downloading' | 'seeding' | 'completed' | 'paused'>('all')
 const autoRefresh = ref(true)
@@ -52,11 +54,23 @@ const activeReads = ref(0)
 let nextRequest = 0
 let lastApplied = 0
 
+const DOWNLOADER_UNAVAILABLE_CODES = new Set([
+  'DOWNLOADER_UNCONFIGURED',
+  'DOWNLOADER_UNREACHABLE',
+  'ECONNREFUSED',
+  'ERR_NETWORK',
+])
+
 const isDownloaderUnconfigured = computed(() => {
+  if (!error.value && errorStatus.value === null && !errorCode.value) return false
+  if (errorStatus.value === 502 || errorStatus.value === 503) return true
+  if (errorCode.value && DOWNLOADER_UNAVAILABLE_CODES.has(errorCode.value.toUpperCase())) return true
   const msg = (error.value || '').toLowerCase()
   return (
     msg.includes('connection refused') ||
     msg.includes('connect') ||
+    msg.includes('unconfigured') ||
+    msg.includes('downloader') ||
     msg.includes('登录') ||
     msg.includes('未配置') ||
     msg.includes('下载器') ||
@@ -71,9 +85,13 @@ async function fetchDownloads() {
     const { data } = await request.get('/downloads')
     if (order < lastApplied) return
     error.value = ''
+    errorStatus.value = null
+    errorCode.value = ''
     tasks.value = Array.isArray(data) ? data : []
   } catch (e: any) {
     if (order < lastApplied) return
+    errorStatus.value = typeof e?.response?.status === 'number' ? e.response.status : null
+    errorCode.value = String(e?.response?.data?.code || e?.code || '')
     error.value = e.response?.data?.error || t('downloads.action.loadFailed')
   } finally {
     activeReads.value--

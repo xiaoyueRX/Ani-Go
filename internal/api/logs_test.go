@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/xiaoyueRX/Ani-Go/internal/logutil"
 )
 
 func TestSettingsLogTailPreservesNewestLines(t *testing.T) {
@@ -46,5 +48,42 @@ func TestSettingsLogTailPreservesNewestLines(t *testing.T) {
 				t.Fatalf("日志窗口内容不符，期望 %d 行，返回 %d 行，总计 %d", len(tc.want), len(result.Lines), result.Total)
 			}
 		})
+	}
+}
+
+func TestSettingsLogTailAfterRotation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ani-go.log")
+	w, err := logutil.NewRotatingFileWriter(path, 160, 3)
+	if err != nil {
+		t.Fatalf("NewRotatingFileWriter failed: %v", err)
+	}
+	for i := 1; i <= 12; i++ {
+		if _, err := fmt.Fprintf(w, "entry-%02d rotated log payload %s\n", i, strings.Repeat("k", 20)); err != nil {
+			t.Fatalf("write log %d failed: %v", i, err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatalf("close writer failed: %v", err)
+	}
+
+	if _, err := os.Stat(path + ".1"); err != nil {
+		t.Fatalf("expected rotated backup .1 to exist: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	(&Server{logPath: path}).handleGetLogs(rec, httptest.NewRequest("GET", "/api/logs?lines=10", nil))
+	var result struct {
+		Lines []string
+		Total int
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+		t.Fatalf("unmarshal /api/logs failed: %v", err)
+	}
+	if len(result.Lines) == 0 {
+		t.Fatal("expected non-empty log lines after rotation")
+	}
+	last := result.Lines[len(result.Lines)-1]
+	if !strings.Contains(last, "entry-12") {
+		t.Fatalf("expected newest entry-12 from rotated active log, got %q", last)
 	}
 }

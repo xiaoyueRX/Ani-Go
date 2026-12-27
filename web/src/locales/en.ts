@@ -1560,6 +1560,8 @@ export default {
         title: 'qB Queue Health & Orphan Cleanup',
         subtitle: 'Inspect stalled/missing torrents, disk headroom, and safely clean orphan torrents',
         inspect: 'Refresh Health',
+        retry: 'Retry',
+        loading: 'Inspecting qBittorrent queue health...',
         collapse: 'Collapse details',
         expand: 'Expand details',
         loadFailed: 'Could not load the qBittorrent health report.',

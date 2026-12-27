@@ -8,7 +8,6 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
@@ -22,6 +21,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"github.com/xiaoyueRX/Ani-Go/internal/downloader"
 	"github.com/xiaoyueRX/Ani-Go/internal/event"
+	"github.com/xiaoyueRX/Ani-Go/internal/logutil"
 	"github.com/xiaoyueRX/Ani-Go/internal/notifier"
 	"github.com/xiaoyueRX/Ani-Go/internal/notifier/v2"
 	"github.com/xiaoyueRX/Ani-Go/internal/notify"
@@ -51,13 +51,11 @@ func main() {
 	cfg := config.Load()
 	log.Printf("配置加载完成 | 端口: %d | 数据库: %s", cfg.Server.Port, cfg.Database.Path)
 
-	// 初始化日志文件（双写 stdout + 文件）
-	var logFile *os.File
+	// 初始化滚动日志文件（双写 stdout + 滚动文件，默认 20MB × 5 份备份）
+	var logFile io.WriteCloser
 	if cfg.Server.LogPath != "" {
 		var err error
-		if err = os.MkdirAll(filepath.Dir(cfg.Server.LogPath), 0700); err == nil {
-			logFile, err = os.OpenFile(cfg.Server.LogPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
-		}
+		logFile, err = logutil.NewRotatingFileWriter(cfg.Server.LogPath, logutil.DefaultMaxSizeBytes, logutil.DefaultMaxBackups)
 		if err == nil {
 			log.SetOutput(io.MultiWriter(os.Stdout, logFile))
 		} else {

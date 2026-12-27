@@ -1,10 +1,25 @@
 <script setup lang="ts">
-import { ref, computed, onBeforeUnmount, onMounted, onUnmounted, watch } from 'vue'
-import request from '../utils/request'
-import { bindDialogSession } from '../utils/dialogSession'
+import { onBeforeUnmount, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import QBHealthStatsGrid from './QBHealthStatsGrid.vue'
 import QBOrphanSection from './QBOrphanSection.vue'
 import QBOrphanCleanupModal from './QBOrphanCleanupModal.vue'
+import {
+  useQBHealthPanel,
+  MAX_ORPHAN_DELETE_BATCH,
+  formatSize,
+  formatProgress,
+  formatTime,
+  type QueueTaskSummary,
+  type TorrentStats,
+  type DiskHealthStatus,
+  type QBHealthReport,
+  type OrphanTorrent,
+  type OrphanScanReport,
+  type OrphanCleanupRequest,
+  type OrphanActionItem,
+  type OrphanCleanupResult,
+} from '../composables/useQBHealthPanel'
 import {
   Activity,
   AlertTriangle,
@@ -12,7 +27,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  HardDrive,
   RefreshCw,
   Search,
   ShieldAlert,
@@ -22,159 +36,19 @@ import {
   X,
 } from 'lucide-vue-next'
 
+export type {
+  QueueTaskSummary,
+  TorrentStats,
+  DiskHealthStatus,
+  QBHealthReport,
+  OrphanTorrent,
+  OrphanScanReport,
+  OrphanCleanupRequest,
+  OrphanActionItem,
+  OrphanCleanupResult,
+}
+
 const { t } = useI18n()
-
-export interface QueueTaskSummary {
-  hash: string
-  name: string
-  save_path?: string
-  status: string
-  display_status: string
-  complete?: boolean
-  progress: number
-  speed_down?: number
-  speed_up?: number
-  size: number
-  done: number
-}
-
-export interface TorrentStats {
-  total: number
-  active: number
-  downloading: number
-  seeding: number
-  paused: number
-  stalled: number
-  stalled_upload: number
-  error: number
-  missing_files: number
-  checking: number
-  by_state: Record<string, number>
-}
-
-export interface DiskHealthStatus {
-  path?: string
-  source: string
-  free_bytes: number
-  free_gb: number
-  total_bytes?: number
-  used_percent?: number
-  threshold_gb: number
-  warning: boolean
-  level: string
-  message?: string
-}
-
-export interface QBHealthReport {
-  downloader: string
-  connected: boolean
-  connection_status: string
-  version?: string
-  checked_at: string
-  download_speed: number
-  upload_speed: number
-  dht_nodes: number
-  stats: TorrentStats
-  disk: DiskHealthStatus
-  warnings: string[]
-  error?: string
-}
-
-export interface OrphanTorrent {
-  hash: string
-  name: string
-  status: string
-  category?: string
-  tags?: string[]
-  save_path?: string
-  content_path?: string
-  size: number
-  progress: number
-  speed_down: number
-  speed_up: number
-  added_at?: string
-  managed: boolean
-  in_episodes: boolean
-  in_download_records: boolean
-  shared_episode_count: number
-  local_file_missing: boolean
-  reasons: string[]
-  protected: boolean
-  protected_reasons?: string[]
-}
-
-export interface OrphanScanReport {
-  downloader: string
-  connection_status: string
-  scanned_at: string
-  dry_run: boolean
-  total_torrents: number
-  orphan_count: number
-  protected_count: number
-  removable_count: number
-  total_bytes: number
-  orphans: OrphanTorrent[]
-}
-
-export interface OrphanCleanupRequest {
-  dry_run?: boolean
-  hashes?: string[]
-  delete_files?: boolean
-  confirm_delete_files?: boolean
-  confirm_unmanaged?: boolean
-  allow_seeding?: boolean
-  check_local_files?: boolean
-  grace_minutes?: number
-  protect_progress?: number
-}
-
-export interface OrphanActionItem {
-  hash: string
-  name?: string
-  status?: string
-  reasons?: string[]
-  reason?: string
-  error?: string
-}
-
-export interface OrphanCleanupResult {
-  dry_run: boolean
-  delete_files: boolean
-  connection_status: string
-  scanned_at: string
-  total_torrents: number
-  orphan_count: number
-  deleted: OrphanActionItem[]
-  skipped: OrphanActionItem[]
-  failed: OrphanActionItem[]
-  candidates?: OrphanTorrent[]
-  message: string
-}
-
-interface AbnormalTaskItem {
-  task: QueueTaskSummary
-  severity: 'critical' | 'warning'
-  rawStatus: string
-}
-
-const MAX_ORPHAN_DELETE_BATCH = 50
-const CRITICAL_STATES = new Set(['missingfiles', 'error'])
-const STALLED_STATES = new Set(['stalleddl', 'stalled', 'metadl', 'forcedmetadl'])
-
-const REASON_KEY_MAP: Record<string, string> = {
-  missing_files: 'downloads.orphans.reasons.missing_files',
-  untracked: 'downloads.orphans.reasons.untracked',
-  unmanaged_torrent: 'downloads.orphans.reasons.unmanaged_torrent',
-  has_organized_episode: 'downloads.orphans.reasons.has_organized_episode',
-  shared_multi_episode_hash: 'downloads.orphans.reasons.shared_multi_episode_hash',
-  manual_episode_status: 'downloads.orphans.reasons.manual_episode_status',
-  active_downloading: 'downloads.orphans.reasons.active_downloading',
-  active_seeding: 'downloads.orphans.reasons.active_seeding',
-  high_progress: 'downloads.orphans.reasons.high_progress',
-  recently_added: 'downloads.orphans.reasons.recently_added',
-  refuse_delete_files_for_tracked_record: 'downloads.orphans.reasons.refuse_delete_files_for_tracked_record',
-  not_an_orphan_or_missing: 'downloads.orphans.reasons.not_an_orphan_or_missing',
-}
 
 const props = withDefaults(defineProps<{
   tasks?: QueueTaskSummary[]
@@ -187,461 +61,64 @@ const emit = defineEmits<{
   (e: 'locate-task', hash: string): void
 }>()
 
-const health = ref<QBHealthReport | null>(null)
-const healthLoading = ref(false)
-const healthError = ref('')
-const detailsExpanded = ref(true)
-
-const orphanReport = ref<OrphanScanReport | null>(null)
-const orphanLoading = ref(false)
-const orphanError = ref('')
-const checkLocalFiles = ref(false)
-const selectedOrphanHashes = ref<string[]>([])
-const showOrphanSection = ref(false)
-
-const showCleanupModal = ref(false)
-const cleanupDialog = ref<HTMLDialogElement | null>(null)
-const previewLoading = ref(false)
-const previewResult = ref<OrphanCleanupResult | null>(null)
-const previewRequestHashes = ref<string[]>([])
-const deleteFiles = ref(false)
-const confirmDeleteFiles = ref(false)
-const cleanupExecuting = ref(false)
-const cleanupError = ref('')
-const lastCleanupResult = ref<OrphanCleanupResult | null>(null)
-
-let healthReqSeq = 0
-let lastHealthApplied = 0
-let scanReqSeq = 0
-let lastScanApplied = 0
-let previewReqSeq = 0
-let cleanupSession: ReturnType<typeof bindDialogSession> | null = null
-
-function formatSize(bytes?: number): string {
-  if (!bytes || bytes <= 0) return '0 B'
-  if (bytes >= 1e9) return (bytes / 1e9).toFixed(2) + ' GB'
-  if (bytes >= 1e6) return (bytes / 1e6).toFixed(1) + ' MB'
-  if (bytes >= 1e3) return (bytes / 1e3).toFixed(0) + ' KB'
-  return `${bytes} B`
-}
-
-function formatProgress(progress?: number): string {
-  if (!Number.isFinite(progress)) return '0%'
-  const pct = Math.min(100, Math.max(0, Math.round((progress || 0) * 100)))
-  return `${pct}%`
-}
-
-function formatTime(iso?: string): string {
-  if (!iso) return ''
-  const dt = new Date(iso)
-  if (Number.isNaN(dt.getTime())) return iso
-  return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-}
-
-function translateReason(code: string): string {
-  const key = REASON_KEY_MAP[code.trim()]
-  return key ? t(key) : code
-}
-
-function formatBlockReason(reason?: string): string {
-  if (!reason) return ''
-  return reason
-    .split(',')
-    .map(part => part.trim())
-    .filter(Boolean)
-    .map(translateReason)
-    .join(' · ')
-}
-
-function isAlertStateKey(stateKey: string): 'critical' | 'warning' | 'normal' {
-  const lower = stateKey.toLowerCase()
-  if (CRITICAL_STATES.has(lower)) return 'critical'
-  if (STALLED_STATES.has(lower)) return 'warning'
-  return 'normal'
-}
-
-const healthStats = computed<TorrentStats>(() => ({
-  total: health.value?.stats?.total ?? 0,
-  active: health.value?.stats?.active ?? 0,
-  downloading: health.value?.stats?.downloading ?? 0,
-  seeding: health.value?.stats?.seeding ?? 0,
-  paused: health.value?.stats?.paused ?? 0,
-  stalled: health.value?.stats?.stalled ?? 0,
-  stalled_upload: health.value?.stats?.stalled_upload ?? 0,
-  error: health.value?.stats?.error ?? 0,
-  missing_files: health.value?.stats?.missing_files ?? 0,
-  checking: health.value?.stats?.checking ?? 0,
-  by_state: health.value?.stats?.by_state ?? {},
-}))
-
-const stalledDLCount = computed(() => healthStats.value.by_state.stalleddl ?? 0)
-const clientErrorCount = computed(() => Math.max(0, healthStats.value.error - healthStats.value.missing_files))
-
-const stateBreakdown = computed(() => {
-  const entries = Object.entries(healthStats.value.by_state || {})
-    .filter(([, count]) => count > 0)
-  return entries.sort(([a], [b]) => {
-    const rank = (k: string) => {
-      const level = isAlertStateKey(k)
-      return level === 'critical' ? 0 : level === 'warning' ? 1 : 2
-    }
-    const diff = rank(a) - rank(b)
-    return diff !== 0 ? diff : a.localeCompare(b)
-  })
+const {
+  health,
+  healthLoading,
+  healthError,
+  detailsExpanded,
+  orphanReport,
+  orphanLoading,
+  orphanError,
+  checkLocalFiles,
+  selectedOrphanHashes,
+  showOrphanSection,
+  showCleanupModal,
+  previewLoading,
+  previewResult,
+  deleteFiles,
+  confirmDeleteFiles,
+  cleanupExecuting,
+  cleanupError,
+  lastCleanupResult,
+  healthStats,
+  stalledDLCount,
+  clientErrorCount,
+  stateBreakdown,
+  abnormalTasks,
+  healthWarnings,
+  hasCriticalAlert,
+  hasWarningAlert,
+  connectionBadge,
+  diskBadgeClass,
+  removableOrphans,
+  selectedOrphanSet,
+  selectedOrphanBytes,
+  executableBatchCandidates,
+  executableBatchOverflow,
+  executableHashes,
+  executableBytes,
+  isPreviewDisconnected,
+  canConfirmCleanup,
+  translateReason,
+  formatBlockReason,
+  fetchHealth,
+  scanOrphans,
+  toggleOrphanSelection,
+  selectAllRemovableOrphans,
+  clearOrphanSelection,
+  openCleanupPreview,
+  onDeleteFilesToggle,
+  closeCleanupModal,
+  onDialogCancel,
+  onDialogClose,
+  confirmCleanup,
+  handleCleanupEscape,
+  dispose,
+} = useQBHealthPanel({
+  tasks: () => props.tasks || [],
+  t,
+  onRefreshQueue: () => emit('refresh-queue'),
 })
-
-const abnormalTasks = computed<AbnormalTaskItem[]>(() => {
-  const items: AbnormalTaskItem[] = []
-  for (const task of props.tasks || []) {
-    const raw = (task.status || '').trim()
-    const lower = raw.toLowerCase()
-    if (CRITICAL_STATES.has(lower) || task.display_status === 'error') {
-      items.push({ task, severity: 'critical', rawStatus: raw || 'error' })
-    } else if (STALLED_STATES.has(lower)) {
-      items.push({ task, severity: 'warning', rawStatus: raw })
-    }
-  }
-  return items.sort((a, b) => {
-    if (a.severity !== b.severity) return a.severity === 'critical' ? -1 : 1
-    return a.task.name.localeCompare(b.task.name)
-  })
-})
-
-const healthWarnings = computed(() => {
-  const list = Array.isArray(health.value?.warnings) ? [...health.value!.warnings] : []
-  if (health.value?.error && !list.includes(health.value.error)) {
-    list.unshift(health.value.error)
-  }
-  return list
-})
-
-const hasCriticalAlert = computed(() => {
-  const h = health.value
-  if (abnormalTasks.value.some(item => item.severity === 'critical')) return true
-  if (!h) return false
-  return (
-    !h.connected ||
-    h.connection_status === 'disconnected' ||
-    h.connection_status === 'unreachable' ||
-    healthStats.value.missing_files > 0 ||
-    healthStats.value.error > 0 ||
-    h.disk?.level === 'critical'
-  )
-})
-
-const hasWarningAlert = computed(() => {
-  const h = health.value
-  if (hasCriticalAlert.value || abnormalTasks.value.length > 0) return true
-  if (!h) return false
-  return (
-    healthStats.value.stalled > 0 ||
-    h.connection_status === 'firewalled' ||
-    Boolean(h.disk?.warning) ||
-    healthWarnings.value.length > 0
-  )
-})
-
-const connectionBadge = computed(() => {
-  const status = health.value?.connection_status || 'unknown'
-  switch (status) {
-    case 'connected':
-      return {
-        label: t('downloads.health.conn.connected'),
-        cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-        online: true,
-      }
-    case 'firewalled':
-      return {
-        label: t('downloads.health.conn.firewalled'),
-        cls: 'bg-amber-500/15 text-amber-400 border-amber-500/35',
-        online: true,
-      }
-    case 'disconnected':
-      return {
-        label: t('downloads.health.conn.disconnected'),
-        cls: 'bg-red-500/15 text-red-400 border-red-500/40',
-        online: false,
-      }
-    case 'unreachable':
-      return {
-        label: t('downloads.health.conn.unreachable'),
-        cls: 'bg-red-500/15 text-red-400 border-red-500/40',
-        online: false,
-      }
-    case 'unconfigured':
-      return {
-        label: t('downloads.health.conn.unconfigured'),
-        cls: 'bg-red-500/15 text-red-400 border-red-500/40',
-        online: false,
-      }
-    case 'unsupported':
-      return {
-        label: t('downloads.health.conn.unsupported'),
-        cls: 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)]',
-        online: Boolean(health.value?.connected),
-      }
-    default:
-      return {
-        label: t('downloads.health.conn.unknown'),
-        cls: 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)]',
-        online: Boolean(health.value?.connected),
-      }
-  }
-})
-
-const diskBadgeClass = computed(() => {
-  const level = health.value?.disk?.level
-  if (level === 'critical') return 'border-red-500/45 bg-red-500/12 text-red-400'
-  if (level === 'warning') return 'border-amber-500/40 bg-amber-500/12 text-amber-400'
-  if (level === 'ok') return 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
-  return 'border-[var(--v2-border)] bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)]'
-})
-
-const removableOrphans = computed(() =>
-  (orphanReport.value?.orphans || []).filter(item => !item.protected)
-)
-
-const selectedOrphanSet = computed(() => new Set(selectedOrphanHashes.value))
-
-const selectedOrphanBytes = computed(() => {
-  const list = orphanReport.value?.orphans || []
-  return list
-    .filter(item => selectedOrphanSet.value.has(item.hash))
-    .reduce((acc, item) => acc + (item.size || 0), 0)
-})
-
-const previewSkippedSet = computed(() =>
-  new Set((previewResult.value?.skipped || []).map(item => item.hash.toLowerCase()))
-)
-
-const executableCandidates = computed<OrphanTorrent[]>(() => {
-  const candidates = Array.isArray(previewResult.value?.candidates) ? previewResult.value!.candidates! : []
-  return candidates.filter(item => !previewSkippedSet.value.has(item.hash.toLowerCase()))
-})
-
-const executableBatchCandidates = computed<OrphanTorrent[]>(() =>
-  executableCandidates.value.slice(0, MAX_ORPHAN_DELETE_BATCH)
-)
-
-const executableBatchOverflow = computed(() =>
-  Math.max(0, executableCandidates.value.length - MAX_ORPHAN_DELETE_BATCH)
-)
-
-const executableHashes = computed(() => executableBatchCandidates.value.map(item => item.hash))
-
-const executableBytes = computed(() =>
-  executableBatchCandidates.value.reduce((acc, item) => acc + (item.size || 0), 0)
-)
-
-const isPreviewDisconnected = computed(() => previewResult.value?.connection_status === 'disconnected')
-
-const canConfirmCleanup = computed(() => (
-  !previewLoading.value &&
-  !cleanupExecuting.value &&
-  Boolean(previewResult.value) &&
-  previewResult.value?.dry_run === true &&
-  executableHashes.value.length > 0 &&
-  !isPreviewDisconnected.value &&
-  (!deleteFiles.value || confirmDeleteFiles.value)
-))
-
-async function fetchHealth() {
-  const order = ++healthReqSeq
-  healthLoading.value = true
-  try {
-    const { data } = await request.get('/downloads/qb/health')
-    if (order < lastHealthApplied) return
-    healthError.value = ''
-    health.value = data || null
-  } catch (e: any) {
-    if (order < lastHealthApplied) return
-    healthError.value = e?.response?.data?.error || t('downloads.health.loadFailed')
-  } finally {
-    lastHealthApplied = Math.max(lastHealthApplied, order)
-    if (order === healthReqSeq) {
-      healthLoading.value = false
-    }
-  }
-}
-
-async function scanOrphans() {
-  const order = ++scanReqSeq
-  orphanLoading.value = true
-  orphanError.value = ''
-  showOrphanSection.value = true
-  detailsExpanded.value = true
-  try {
-    const { data } = await request.get('/downloads/orphans', {
-      params: { check_local_files: checkLocalFiles.value ? 'true' : 'false' },
-    })
-    if (order < lastScanApplied) return
-    const normalized: OrphanScanReport = {
-      ...data,
-      orphans: Array.isArray(data?.orphans) ? data.orphans : [],
-    }
-    orphanReport.value = normalized
-    selectedOrphanHashes.value = normalized.orphans
-      .filter(item => !item.protected)
-      .slice(0, MAX_ORPHAN_DELETE_BATCH)
-      .map(item => item.hash)
-  } catch (e: any) {
-    if (order < lastScanApplied) return
-    orphanError.value = e?.response?.data?.error || t('downloads.orphans.scanFailed')
-  } finally {
-    lastScanApplied = Math.max(lastScanApplied, order)
-    if (order === scanReqSeq) {
-      orphanLoading.value = false
-    }
-  }
-}
-
-function toggleOrphanSelection(hash: string) {
-  const target = (orphanReport.value?.orphans || []).find(item => item.hash === hash)
-  if (!target || target.protected) return
-  if (selectedOrphanSet.value.has(hash)) {
-    selectedOrphanHashes.value = selectedOrphanHashes.value.filter(h => h !== hash)
-    return
-  }
-  if (selectedOrphanHashes.value.length >= MAX_ORPHAN_DELETE_BATCH) return
-  selectedOrphanHashes.value = [...selectedOrphanHashes.value, hash]
-}
-
-function selectAllRemovableOrphans() {
-  selectedOrphanHashes.value = removableOrphans.value
-    .slice(0, MAX_ORPHAN_DELETE_BATCH)
-    .map(item => item.hash)
-}
-
-function clearOrphanSelection() {
-  selectedOrphanHashes.value = []
-}
-
-function buildCleanupPayload(dryRun: boolean, hashes: string[]): OrphanCleanupRequest {
-  const payload: OrphanCleanupRequest = {
-    dry_run: dryRun,
-    delete_files: deleteFiles.value,
-    confirm_delete_files: deleteFiles.value ? (dryRun ? true : confirmDeleteFiles.value) : false,
-    check_local_files: checkLocalFiles.value,
-  }
-  if (hashes.length > 0) {
-    payload.hashes = hashes
-  }
-  return payload
-}
-
-async function runCleanupDryRun() {
-  const order = ++previewReqSeq
-  previewLoading.value = true
-  cleanupError.value = ''
-  try {
-    const payload = buildCleanupPayload(true, previewRequestHashes.value)
-    const { data } = await request.post('/downloads/orphans/cleanup', payload, cleanupSession?.options)
-    if (order !== previewReqSeq) return
-    previewResult.value = {
-      ...data,
-      deleted: Array.isArray(data?.deleted) ? data.deleted : [],
-      skipped: Array.isArray(data?.skipped) ? data.skipped : [],
-      failed: Array.isArray(data?.failed) ? data.failed : [],
-      candidates: Array.isArray(data?.candidates) ? data.candidates : [],
-    }
-  } catch (e: any) {
-    if (order !== previewReqSeq) return
-    previewResult.value = null
-    cleanupError.value = e?.response?.data?.error || t('downloads.orphans.previewFailed')
-  } finally {
-    if (order === previewReqSeq) {
-      previewLoading.value = false
-    }
-  }
-}
-
-async function openCleanupPreview() {
-  if (previewLoading.value || cleanupExecuting.value) return
-  cleanupSession?.abort()
-  cleanupSession = bindDialogSession(localStorage, () => closeCleanupModal())
-  deleteFiles.value = false
-  confirmDeleteFiles.value = false
-  cleanupError.value = ''
-  previewResult.value = null
-  previewRequestHashes.value = selectedOrphanHashes.value.slice(0, MAX_ORPHAN_DELETE_BATCH)
-  showCleanupModal.value = true
-  await runCleanupDryRun()
-}
-
-async function onDeleteFilesToggle() {
-  confirmDeleteFiles.value = false
-  if (!showCleanupModal.value || cleanupExecuting.value) return
-  await runCleanupDryRun()
-}
-
-function closeCleanupModal() {
-  if (cleanupExecuting.value) return
-  previewReqSeq++
-  previewLoading.value = false
-  cleanupSession?.abort()
-  cleanupSession = null
-  showCleanupModal.value = false
-}
-
-function onDialogCancel(event: Event) {
-  if (cleanupExecuting.value) {
-    event.preventDefault()
-  }
-}
-
-function onDialogClose() {
-  if (showCleanupModal.value && !cleanupExecuting.value) {
-    closeCleanupModal()
-  }
-}
-
-async function confirmCleanup() {
-  if (!canConfirmCleanup.value) return
-  if (cleanupSession && !cleanupSession.active()) return
-  const targetHashes = executableHashes.value.slice(0, MAX_ORPHAN_DELETE_BATCH)
-  if (targetHashes.length === 0) return
-
-  cleanupExecuting.value = true
-  cleanupError.value = ''
-  try {
-    const payload = buildCleanupPayload(false, targetHashes)
-    const { data } = await request.post('/downloads/orphans/cleanup', payload, cleanupSession?.options)
-    const normalized: OrphanCleanupResult = {
-      ...data,
-      deleted: Array.isArray(data?.deleted) ? data.deleted : [],
-      skipped: Array.isArray(data?.skipped) ? data.skipped : [],
-      failed: Array.isArray(data?.failed) ? data.failed : [],
-      candidates: Array.isArray(data?.candidates) ? data.candidates : [],
-    }
-    lastCleanupResult.value = normalized
-    const toastType = normalized.failed.length > 0 ? 'error' : 'success'
-    window.showToast?.(normalized.message || t('downloads.orphans.cleanupSuccess'), toastType)
-    cleanupSession?.abort()
-    cleanupSession = null
-    showCleanupModal.value = false
-    selectedOrphanHashes.value = []
-    emit('refresh-queue')
-    await Promise.all([fetchHealth(), scanOrphans()])
-  } catch (e: any) {
-    cleanupError.value = e?.response?.data?.error || t('downloads.orphans.cleanupFailed')
-  } finally {
-    cleanupExecuting.value = false
-  }
-}
-
-watch(showCleanupModal, open => {
-  if (open) {
-    cleanupDialog.value?.showModal()
-  } else {
-    cleanupDialog.value?.close()
-  }
-})
-
-function handleCleanupEscape(e: KeyboardEvent) {
-  if (e.key === 'Escape' && showCleanupModal.value && !cleanupExecuting.value) {
-    closeCleanupModal()
-  }
-}
 
 onMounted(() => {
   void fetchHealth()
@@ -653,8 +130,7 @@ onBeforeUnmount(() => {
 })
 
 onUnmounted(() => {
-  cleanupSession?.abort()
-  cleanupSession = null
+  dispose()
 })
 
 defineExpose({
@@ -718,35 +194,35 @@ defineExpose({
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
         <button
           type="button"
-          class="v2-btn v2-btn-sm"
+          class="v2-btn v2-btn-sm justify-center"
           :disabled="healthLoading"
           @click="fetchHealth"
         >
           <RefreshCw :size="12" :class="{ 'animate-spin': healthLoading }" />
-          <span>{{ $t('downloads.health.inspect') }}</span>
+          <span class="truncate">{{ $t('downloads.health.inspect') }}</span>
         </button>
 
         <button
           type="button"
-          class="v2-btn v2-btn-sm"
+          class="v2-btn v2-btn-sm justify-center"
           :disabled="orphanLoading"
           @click="scanOrphans"
         >
           <Search :size="12" :class="{ 'animate-pulse': orphanLoading }" />
-          <span>{{ $t('downloads.orphans.scanBtn') }}</span>
+          <span class="truncate">{{ $t('downloads.orphans.scanBtn') }}</span>
         </button>
 
         <button
           type="button"
-          class="v2-btn v2-btn-sm border-red-500/35 text-red-400 hover:bg-red-500/12 hover:border-red-500/50"
+          class="v2-btn v2-btn-sm justify-center border-red-500/35 text-red-400 hover:bg-red-500/12 hover:border-red-500/50 col-span-2 sm:col-span-1"
           :disabled="previewLoading || cleanupExecuting"
           @click="openCleanupPreview"
         >
           <Trash2 :size="12" />
-          <span>{{ $t('downloads.orphans.cleanupBtn') }}</span>
+          <span class="truncate">{{ $t('downloads.orphans.cleanupBtn') }}</span>
           <span v-if="selectedOrphanHashes.length > 0" class="font-mono text-[10px] opacity-85">
             ({{ selectedOrphanHashes.length }})
           </span>
@@ -754,7 +230,7 @@ defineExpose({
 
         <button
           type="button"
-          class="v2-btn v2-btn-ghost v2-btn-sm w-7 h-7 px-0"
+          class="v2-btn v2-btn-ghost v2-btn-sm w-full sm:w-7 h-7 px-0 col-span-2 sm:col-span-1 justify-center"
           :aria-expanded="detailsExpanded"
           :title="detailsExpanded ? $t('downloads.health.collapse') : $t('downloads.health.expand')"
           @click="detailsExpanded = !detailsExpanded"
@@ -765,165 +241,73 @@ defineExpose({
       </div>
     </div>
 
+    <!-- 首次巡检骨架屏 -->
+    <div
+      v-if="healthLoading && !health"
+      data-testid="qb-health-skeleton"
+      class="px-4 sm:px-5 pb-4 space-y-2.5"
+      aria-busy="true"
+    >
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <div
+          v-for="idx in 6"
+          :key="idx"
+          class="v2-panel-muted px-3 py-2.5 space-y-2 animate-pulse"
+        >
+          <div class="h-3 w-16 rounded bg-[var(--v2-surface-3)]" />
+          <div class="h-5 w-12 rounded bg-[var(--v2-surface-3)]" />
+        </div>
+      </div>
+      <div class="text-[11px] text-[var(--v2-ink-subtle)]">
+        {{ $t('downloads.health.loading') }}
+      </div>
+    </div>
+
     <!-- 健康巡检请求失败提示 -->
-    <div v-if="healthError" role="alert" class="mx-4 sm:mx-5 mb-4 p-3 rounded-xl border border-red-500/35 bg-red-500/10 text-red-400 text-xs flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 min-w-0">
+    <div
+      v-if="healthError"
+      role="alert"
+      class="mx-4 sm:mx-5 mb-4 p-3 rounded-xl border border-red-500/35 bg-red-500/10 text-red-400 text-xs flex flex-wrap items-center justify-between gap-2"
+    >
+      <div class="flex items-center gap-2 min-w-0 flex-1">
         <AlertTriangle :size="14" class="shrink-0" />
         <span class="truncate">{{ healthError }}</span>
       </div>
-      <button type="button" class="p-1 rounded hover:bg-red-500/20" @click="healthError = ''">
-        <X :size="13" />
-      </button>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          data-testid="qb-health-retry"
+          class="v2-btn v2-btn-sm border-red-500/40 text-red-400 hover:bg-red-500/15"
+          :disabled="healthLoading"
+          @click="fetchHealth"
+        >
+          <RefreshCw :size="11" :class="{ 'animate-spin': healthLoading }" />
+          <span>{{ $t('downloads.health.retry') }}</span>
+        </button>
+        <button type="button" class="p-1 rounded hover:bg-red-500/20" @click="healthError = ''">
+          <X :size="13" />
+        </button>
+      </div>
     </div>
 
     <!-- 核心健康指标摘要条 -->
-    <div v-if="health" class="px-4 sm:px-5 pb-4 space-y-3">
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-        <!-- 活跃 -->
-        <div class="v2-panel-muted px-3 py-2.5">
-          <div class="text-[11px] text-[var(--v2-ink-muted)]">{{ $t('downloads.health.stats.active') }}</div>
-          <div class="mt-0.5 flex items-baseline justify-between gap-1 font-mono tabular-nums">
-            <span class="text-base font-bold" :class="healthStats.active > 0 ? 'text-emerald-400' : 'text-[var(--v2-ink)]'">
-              {{ healthStats.active }}
-            </span>
-            <span class="text-[10px] text-[var(--v2-ink-subtle)]">/ {{ healthStats.total }}</span>
-          </div>
-        </div>
-
-        <!-- 死种 / stalledDL -->
-        <div
-          class="rounded-xl border px-3 py-2.5 transition-colors"
-          :class="healthStats.stalled > 0
-            ? 'border-red-500/40 bg-red-500/12 text-red-400'
-            : 'border-[var(--v2-border)] bg-[var(--v2-surface-2)]'"
-        >
-          <div class="text-[11px] truncate" :class="healthStats.stalled > 0 ? 'text-red-400 font-semibold' : 'text-[var(--v2-ink-muted)]'">
-            {{ $t('downloads.health.stats.stalled') }}
-          </div>
-          <div class="mt-0.5 flex items-baseline justify-between gap-1 font-mono tabular-nums">
-            <span class="text-base font-bold" :class="healthStats.stalled > 0 ? 'text-red-400' : 'text-[var(--v2-ink)]'">
-              {{ healthStats.stalled }}
-            </span>
-            <span v-if="stalledDLCount > 0" class="text-[10px] font-semibold text-red-400">
-              stalledDL {{ stalledDLCount }}
-            </span>
-          </div>
-        </div>
-
-        <!-- 文件缺失 / missingFiles -->
-        <div
-          class="rounded-xl border px-3 py-2.5 transition-colors"
-          :class="healthStats.missing_files > 0
-            ? 'border-red-500/50 bg-red-500/15 text-red-400'
-            : 'border-[var(--v2-border)] bg-[var(--v2-surface-2)]'"
-        >
-          <div class="text-[11px] truncate" :class="healthStats.missing_files > 0 ? 'text-red-400 font-semibold' : 'text-[var(--v2-ink-muted)]'">
-            {{ $t('downloads.health.stats.missingFiles') }}
-          </div>
-          <div class="mt-0.5 flex items-baseline justify-between gap-1 font-mono tabular-nums">
-            <span class="text-base font-bold" :class="healthStats.missing_files > 0 ? 'text-red-400' : 'text-[var(--v2-ink)]'">
-              {{ healthStats.missing_files }}
-            </span>
-            <span v-if="healthStats.missing_files > 0" class="text-[10px] font-semibold text-red-400">
-              missingFiles
-            </span>
-          </div>
-        </div>
-
-        <!-- 错误任务 -->
-        <div
-          class="rounded-xl border px-3 py-2.5 transition-colors"
-          :class="clientErrorCount > 0
-            ? 'border-red-500/45 bg-red-500/12 text-red-400'
-            : 'border-[var(--v2-border)] bg-[var(--v2-surface-2)]'"
-        >
-          <div class="text-[11px] truncate" :class="clientErrorCount > 0 ? 'text-red-400 font-semibold' : 'text-[var(--v2-ink-muted)]'">
-            {{ $t('downloads.health.stats.clientError') }}
-          </div>
-          <div class="mt-0.5 flex items-baseline justify-between gap-1 font-mono tabular-nums">
-            <span class="text-base font-bold" :class="clientErrorCount > 0 ? 'text-red-400' : 'text-[var(--v2-ink)]'">
-              {{ clientErrorCount }}
-            </span>
-            <span v-if="healthStats.checking > 0" class="text-[10px] text-sky-400">
-              {{ $t('downloads.status.checking') }} {{ healthStats.checking }}
-            </span>
-          </div>
-        </div>
-
-        <!-- 暂停 / 做种停滞 -->
-        <div class="v2-panel-muted px-3 py-2.5">
-          <div class="text-[11px] text-[var(--v2-ink-muted)] truncate">{{ $t('downloads.health.stats.paused') }}</div>
-          <div class="mt-0.5 flex items-baseline justify-between gap-1 font-mono tabular-nums">
-            <span class="text-base font-bold text-[var(--v2-ink)]">{{ healthStats.paused }}</span>
-            <span v-if="healthStats.stalled_upload > 0" class="text-[10px] text-[var(--v2-ink-subtle)]">
-              stalledUP {{ healthStats.stalled_upload }}
-            </span>
-          </div>
-        </div>
-
-        <!-- 磁盘剩余空间 -->
-        <div
-          class="rounded-xl border px-3 py-2.5"
-          :class="diskBadgeClass"
-          :title="health.disk?.message || health.disk?.path || ''"
-        >
-          <div class="flex items-center gap-1 text-[11px]">
-            <HardDrive :size="11" class="shrink-0" />
-            <span class="truncate">{{ $t('downloads.health.stats.diskFree') }}</span>
-          </div>
-          <div class="mt-0.5 flex items-baseline justify-between gap-1 font-mono tabular-nums">
-            <span class="text-base font-bold">
-              {{ health.disk?.source && health.disk.source !== 'none' ? `${health.disk.free_gb.toFixed(1)} GB` : '--' }}
-            </span>
-            <span v-if="health.disk?.used_percent" class="text-[10px] opacity-80">
-              {{ Math.round(health.disk.used_percent) }}%
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 原始状态分布标签 -->
-      <div v-if="stateBreakdown.length > 0" class="flex flex-wrap items-center gap-1.5">
-        <span class="text-[11px] text-[var(--v2-ink-subtle)] mr-1">{{ $t('downloads.health.byState') }}</span>
-        <span
-          v-for="[stateKey, count] in stateBreakdown"
-          :key="stateKey"
-          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-[11px]"
-          :class="isAlertStateKey(stateKey) === 'critical'
-            ? 'bg-red-500/15 text-red-400 border-red-500/35 font-semibold'
-            : (isAlertStateKey(stateKey) === 'warning'
-              ? 'bg-red-500/10 text-red-400 border-red-500/30 font-semibold'
-              : 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)]')"
-        >
-          <span>{{ stateKey }}</span>
-          <span class="opacity-80">{{ count }}</span>
-        </span>
-      </div>
-
-      <!-- 告警横幅 -->
-      <div
-        v-if="healthWarnings.length > 0"
-        role="alert"
-        class="rounded-xl border p-3 space-y-1.5"
-        :class="hasCriticalAlert
-          ? 'border-red-500/40 bg-red-500/10 text-red-400'
-          : 'border-amber-500/35 bg-amber-500/10 text-amber-400'"
-      >
-        <div class="flex items-center gap-1.5 text-xs font-semibold">
-          <AlertTriangle :size="13" class="shrink-0" />
-          <span>{{ $t('downloads.health.warningsTitle', { count: healthWarnings.length }) }}</span>
-        </div>
-        <ul class="space-y-1 pl-5 list-disc text-xs opacity-90">
-          <li v-for="(warn, idx) in healthWarnings" :key="idx">{{ warn }}</li>
-        </ul>
-      </div>
-    </div>
+    <QBHealthStatsGrid
+      v-if="health"
+      :health="health"
+      :health-stats="healthStats"
+      :stalled-d-l-count="stalledDLCount"
+      :client-error-count="clientErrorCount"
+      :disk-badge-class="diskBadgeClass"
+      :state-breakdown="stateBreakdown"
+      :health-warnings="healthWarnings"
+      :has-critical-alert="hasCriticalAlert"
+    />
 
     <!-- 展开详情区域：异常任务列表 + 清理结果 + 孤儿种子面板 -->
     <div v-if="detailsExpanded" class="border-t border-[var(--v2-border)] divide-y divide-[var(--v2-border)]">
       <!-- 异常任务列表（stalledDL / metaDL / missingFiles / error） -->
       <div class="p-4 sm:px-5 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <h3 class="text-xs font-bold text-[var(--v2-ink)]">
               {{ $t('downloads.health.abnormalTitle') }}
@@ -981,7 +365,7 @@ defineExpose({
 
             <button
               type="button"
-              class="v2-btn v2-btn-sm shrink-0 self-end sm:self-center"
+              class="v2-btn v2-btn-sm shrink-0 w-full sm:w-auto justify-center"
               @click="emit('locate-task', item.task.hash)"
             >
               <span>{{ $t('downloads.health.locateTask') }}</span>
@@ -1046,7 +430,7 @@ defineExpose({
       />
     </div>
 
-    <!-- 两步防误删清理确认弹窗（Step 1 dry_run=true 预览 -> Step 2 用户确认后 dry_run=false 执行） -->
+    <!-- 两步防误删清理确认弹窗 -->
     <QBOrphanCleanupModal
       :open="showCleanupModal"
       :preview-loading="previewLoading"

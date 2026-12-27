@@ -274,6 +274,8 @@ func (s *Scheduler) scanSubscription(ctx context.Context, sub database.Subscript
 			Payload: map[string]any{
 				"subscription_id": sub.ID,
 				"title":           sub.TitleCN,
+				"stage":           "fetched",
+				"count":           len(items),
 				"message":         fmt.Sprintf("获取到 %d 个种子，准备筛选...", len(items)),
 			},
 			Time: time.Now(),
@@ -329,6 +331,7 @@ func (s *Scheduler) scanSubscription(ctx context.Context, sub database.Subscript
 				Payload: map[string]any{
 					"subscription_id": sub.ID,
 					"title":           sub.TitleCN,
+					"stage":           "added",
 					"message":         fmt.Sprintf("已添加下载: %s", item.Title),
 				},
 				Time: time.Now(),
