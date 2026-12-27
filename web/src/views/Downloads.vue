@@ -12,7 +12,7 @@ import {
 import { useI18n } from 'vue-i18n'
 import QBHealthPanel from '../components/QBHealthPanel.vue'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const router = useRouter()
 
 interface DownloadTask {
@@ -139,13 +139,13 @@ function calcPercent(task: DownloadTask): number {
 
 function statusInfo(status: string): { label: string; icon: any; cls: string } {
   const m: Record<string, { label: string; icon: any; cls: string }> = {
-    downloading: { label: t('downloads.status.downloading') || '下载中', icon: Download, cls: 'bg-[var(--v2-accent)]/15 text-[var(--v2-accent)] border-[var(--v2-accent)]/25' },
-    paused: { label: t('downloads.status.paused') || '已暂停', icon: Pause, cls: 'bg-amber-500/15 text-amber-400 border-amber-500/25' },
-    queued: { label: t('downloads.status.queued') || '排队中', icon: History, cls: 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)]' },
-    checking: { label: t('downloads.status.checking') || '校验中', icon: RefreshCw, cls: 'bg-sky-500/15 text-sky-400 border-sky-500/25' },
-    seeding: { label: t('downloads.status.seeding') || '做种中', icon: Upload, cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25' },
-    completed: { label: t('downloads.status.completed') || '已完成', icon: Check, cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25' },
-    error: { label: t('downloads.status.error') || '错误', icon: AlertTriangle, cls: 'bg-red-500/15 text-red-400 border-red-500/25' },
+    downloading: { label: t('downloads.status.downloading') || t('downloadsP6.statusDownloading'), icon: Download, cls: 'bg-[var(--v2-accent)]/15 text-[var(--v2-accent)] border-[var(--v2-accent)]/25' },
+    paused: { label: t('downloads.status.paused') || t('downloadsP6.statusPaused'), icon: Pause, cls: 'bg-amber-500/15 text-amber-400 border-amber-500/25' },
+    queued: { label: t('downloads.status.queued') || t('downloadsP6.statusQueued'), icon: History, cls: 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)]' },
+    checking: { label: t('downloads.status.checking') || t('downloadsP6.statusChecking'), icon: RefreshCw, cls: 'bg-sky-500/15 text-sky-400 border-sky-500/25' },
+    seeding: { label: t('downloads.status.seeding') || t('downloadsP6.statusSeeding'), icon: Upload, cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25' },
+    completed: { label: t('downloads.status.completed') || t('downloadsP6.statusCompleted'), icon: Check, cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25' },
+    error: { label: t('downloads.status.error') || t('downloadsP6.statusError'), icon: AlertTriangle, cls: 'bg-red-500/15 text-red-400 border-red-500/25' },
   }
   return m[status] || { label: status, icon: MoreVertical, cls: 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)]' }
 }
@@ -187,7 +187,7 @@ async function confirmDelete() {
     await request.delete(`/downloads/${encodeURIComponent(taskToDelete.value.hash)}`, {
       params: { delete_files: deleteLocalFiles.value }
     })
-    window.showToast?.(t('downloads.action.deletedSuccess') || '任务已删除', 'success')
+    window.showToast?.(t('downloads.action.deletedSuccess') || t('downloadsP6.deletedSuccess'), 'success')
     showDeleteModal.value = false
     taskToDelete.value = null
     fetchDownloads()
@@ -455,26 +455,24 @@ onUnmounted(() => {
       </div>
       <div class="space-y-1 max-w-md mx-auto">
         <h3 class="text-base font-bold text-[var(--v2-ink)]">
-          {{ locale === 'zh' ? '尚未连接到下载客户端' : 'Downloader Client Not Connected' }}
+          {{ $t('downloadsP6.disconnectedTitle') }}
         </h3>
         <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">
-          {{ locale === 'zh'
-            ? '当前无法连接到 qBittorrent / Transmission / Aria2。前往设置填好地址与凭据并完成联通测试，即可在此管理传输队列。'
-            : 'Unable to reach your configured downloader client. Configure qBittorrent, Transmission, or Aria2 in Settings.' }}
+          {{ $t('downloadsP6.disconnectedDesc') }}
         </p>
       </div>
       <div class="flex items-center justify-center gap-2.5 pt-1">
         <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" @click="router.push('/settings?tab=downloader')">
           <Settings :size="14" />
-          <span>{{ locale === 'zh' ? '前往配置下载器' : 'Configure Downloader' }}</span>
+          <span>{{ $t('downloadsP6.configureBtn') }}</span>
         </button>
         <button type="button" class="v2-btn v2-btn-sm" @click="fetchDownloads">
           <RefreshCw :size="13" />
-          <span>{{ locale === 'zh' ? '重试连接' : 'Retry' }}</span>
+          <span>{{ $t('downloadsP6.retryBtn') }}</span>
         </button>
       </div>
       <details class="text-[11px] text-[var(--v2-ink-subtle)] font-mono max-w-xl mx-auto">
-        <summary class="cursor-pointer hover:text-[var(--v2-ink-muted)]">{{ locale === 'zh' ? '查看原始诊断信息' : 'Raw diagnostic details' }}</summary>
+        <summary class="cursor-pointer hover:text-[var(--v2-ink-muted)]">{{ $t('downloadsP6.rawDetails') }}</summary>
         <p class="mt-2 p-2.5 rounded-lg bg-[var(--v2-surface-2)] text-left break-all">{{ error }}</p>
       </details>
     </div>
@@ -537,7 +535,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div class="flex items-center gap-2.5 shrink-0 flex-wrap justify-end">
+          <div class="flex items-center gap-2 flex-wrap justify-between sm:justify-end sm:shrink-0">
             <span v-if="task.speed_down > 0 || task.display_status === 'downloading'" class="text-xs font-mono font-semibold text-[var(--v2-accent)] flex items-center gap-0.5 tabular-nums">
               <ArrowDown :size="12" /> {{ formatSpeed(task.speed_down) }}
             </span>
@@ -553,7 +551,7 @@ onUnmounted(() => {
               <button
                 v-if="task.can_resume"
                 type="button"
-                class="v2-btn v2-btn-sm w-7 h-7 px-0 text-[var(--v2-accent)]"
+                class="v2-btn v2-btn-sm w-9 h-9 min-w-[36px] min-h-[36px] px-0 text-[var(--v2-accent)]"
                 :title="$t('downloads.action.resume')"
                 :disabled="batchActionLoading || changingTasks.has(task.hash)"
                 @click="resumeTask(task)"
@@ -563,7 +561,7 @@ onUnmounted(() => {
               <button
                 v-else-if="task.can_pause"
                 type="button"
-                class="v2-btn v2-btn-sm w-7 h-7 px-0"
+                class="v2-btn v2-btn-sm w-9 h-9 min-w-[36px] min-h-[36px] px-0"
                 :title="$t('downloads.action.pause')"
                 :disabled="batchActionLoading || changingTasks.has(task.hash)"
                 @click="pauseTask(task)"
@@ -572,7 +570,7 @@ onUnmounted(() => {
               </button>
               <button
                 type="button"
-                class="v2-btn v2-btn-sm w-7 h-7 px-0 hover:text-red-400 hover:border-red-500/40"
+                class="v2-btn v2-btn-sm w-9 h-9 min-w-[36px] min-h-[36px] px-0 hover:text-red-400 hover:border-red-500/40"
                 :title="$t('downloads.action.delete')"
                 :disabled="batchActionLoading || changingTasks.has(task.hash)"
                 @click="openDeleteModal(task)"
@@ -584,9 +582,9 @@ onUnmounted(() => {
         </div>
 
         <div class="space-y-1.5">
-          <div class="flex items-center justify-between text-[11px] font-mono tabular-nums text-[var(--v2-ink-muted)]">
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums text-[var(--v2-ink-muted)]">
             <span>{{ formatSize(task.done) }} / {{ formatSize(task.size) }}</span>
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span v-if="task.uploaded !== undefined && task.uploaded > 0">{{ $t('downloads.stats.uploaded') }}: {{ formatSize(task.uploaded) }}</span>
               <span v-if="task.ratio !== undefined">{{ $t('downloads.stats.ratio') }}: <span class="text-emerald-400">{{ task.ratio.toFixed(2) }}</span></span>
               <span v-if="task.seeding_time && task.seeding_time > 0" class="flex items-center gap-1"><Clock :size="10" /> {{ formatDuration(task.seeding_time) }}</span>

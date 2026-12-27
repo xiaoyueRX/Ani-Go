@@ -35,16 +35,16 @@ watch(() => props.open, async (val) => {
 const actions = computed(() => {
   const q = keyword.value.trim().toLowerCase()
   const base = [
-    { id: 'subscriptions', label: t('nav.subscriptions'), group: locale.value === 'zh' ? '页面导航' : 'Navigate', icon: LayoutGrid, run: () => go('/subscriptions') },
-    { id: 'schedule', label: t('nav.schedule'), group: locale.value === 'zh' ? '页面导航' : 'Navigate', icon: Calendar, run: () => go('/schedule') },
-    { id: 'search', label: t('nav.search'), group: locale.value === 'zh' ? '页面导航' : 'Navigate', icon: Search, run: () => go('/search') },
-    { id: 'downloads', label: t('nav.downloads'), group: locale.value === 'zh' ? '页面导航' : 'Navigate', icon: Download, run: () => go('/downloads') },
-    { id: 'settings', label: t('nav.settings'), group: locale.value === 'zh' ? '页面导航' : 'Navigate', icon: Settings, run: () => go('/settings') },
-    { id: 'new-sub', label: locale.value === 'zh' ? '手动新增订阅' : 'Add Subscription', group: locale.value === 'zh' ? '快捷动作' : 'Quick Actions', icon: Plus, run: () => go('/subscriptions/new') },
+    { id: 'subscriptions', label: t('nav.subscriptions'), group: t('commandPalette.groupNav'), icon: LayoutGrid, run: () => go('/subscriptions') },
+    { id: 'schedule', label: t('nav.schedule'), group: t('commandPalette.groupNav'), icon: Calendar, run: () => go('/schedule') },
+    { id: 'search', label: t('nav.search'), group: t('commandPalette.groupNav'), icon: Search, run: () => go('/search') },
+    { id: 'downloads', label: t('nav.downloads'), group: t('commandPalette.groupNav'), icon: Download, run: () => go('/downloads') },
+    { id: 'settings', label: t('nav.settings'), group: t('commandPalette.groupNav'), icon: Settings, run: () => go('/settings') },
+    { id: 'new-sub', label: t('commandPalette.newSub'), group: t('commandPalette.groupQuick'), icon: Plus, run: () => go('/subscriptions/new') },
     {
       id: 'theme-studio',
-      label: locale.value === 'zh' ? '主题与色彩工坊 (预设 / 第三方)' : 'Theme & Color Studio',
-      group: locale.value === 'zh' ? '外观与语言' : 'Appearance',
+      label: t('commandPalette.themeStudio'),
+      group: t('commandPalette.groupAppearance'),
       icon: Palette,
       run: () => {
         window.dispatchEvent?.(new CustomEvent('anigo-open-theme-studio'))
@@ -54,14 +54,14 @@ const actions = computed(() => {
     {
       id: 'theme',
       label: isDark.value ? t('nav.themeLight') : t('nav.themeDark'),
-      group: locale.value === 'zh' ? '外观与语言' : 'Appearance',
+      group: t('commandPalette.groupAppearance'),
       icon: isDark.value ? Sun : Moon,
       run: () => { toggleTheme(); emit('close') },
     },
     {
       id: 'lang',
-      label: locale.value === 'zh' ? 'Switch to English' : '切换为简体中文',
-      group: locale.value === 'zh' ? '外观与语言' : 'Appearance',
+      label: t('commandPalette.switchLang'),
+      group: t('commandPalette.groupAppearance'),
       icon: Languages,
       run: () => {
         const next = locale.value === 'zh' ? 'en' : 'zh'
@@ -114,7 +114,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
             ref="inputRef"
             v-model="keyword"
             type="text"
-            :placeholder="locale === 'zh' ? '输入页面名称、命令或直接按回车搜番...' : 'Jump to view, toggle theme, or press Enter to search anime...'"
+            :placeholder="$t('commandPalette.placeholder')"
             class="w-full bg-transparent text-sm text-[var(--v2-ink)] placeholder:text-[var(--v2-ink-subtle)] focus:outline-none"
             @keydown.enter.prevent="submitSearch"
           />
@@ -130,7 +130,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
           >
             <span class="flex items-center gap-2.5 text-xs font-semibold">
               <Search :size="15" />
-              <span>{{ locale === 'zh' ? `全网多源检索 "${keyword.trim()}"` : `Search anime "${keyword.trim()}"` }}</span>
+              <span>{{ $t('commandPalette.searchPrompt', { q: keyword.trim() }) }}</span>
             </span>
             <ArrowRight :size="14" />
           </button>
@@ -152,7 +152,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 
         <div class="flex items-center justify-between px-4 py-2 border-t border-[var(--v2-border)] bg-[var(--v2-surface-2)]/60 text-[11px] text-[var(--v2-ink-subtle)]">
           <span class="flex items-center gap-1.5"><Command :size="12" /> Ani-Go Workbench</span>
-          <span>Enter {{ locale === 'zh' ? '执行 / 搜索' : 'Confirm / Search' }}</span>
+          <span>Enter {{ $t('commandPalette.enterHint') }}</span>
         </div>
       </div>
     </div>

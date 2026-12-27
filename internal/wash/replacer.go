@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -131,13 +132,19 @@ func ExecuteUpgrade(ctx context.Context, req UpgradeRequest) (*database.WashAudi
 		return recordFailureAudit(ctx, req.DB, req, policy, fmt.Errorf("创建暂存文件失败: %w", err))
 	}
 	stagePath := stageFile.Name()
-	_ = stageFile.Close()
-	_ = os.Remove(stagePath)
+	if err := stageFile.Close(); err != nil {
+		log.Printf("⚠️ [洗版] 关闭暂存占位文件失败 (%s): %v", stagePath, err)
+	}
+	if err := os.Remove(stagePath); err != nil && !os.IsNotExist(err) {
+		log.Printf("⚠️ [洗版] 移除暂存占位文件失败 (%s): %v", stagePath, err)
+	}
 
 	cleanupStage := true
 	defer func() {
 		if cleanupStage {
-			_ = os.Remove(stagePath)
+			if err := os.Remove(stagePath); err != nil && !os.IsNotExist(err) {
+				log.Printf("⚠️ [洗版] 清理暂存文件失败 (%s): %v", stagePath, err)
+			}
 		}
 	}()
 
@@ -175,38 +182,58 @@ func ExecuteUpgrade(ctx context.Context, req UpgradeRequest) (*database.WashAudi
 	}
 	defer func() {
 		if targetBackupPath != "" && fileExists(targetBackupPath) {
-			_ = os.Remove(targetBackupPath)
+			if err := os.Remove(targetBackupPath); err != nil && !os.IsNotExist(err) {
+				log.Printf("⚠️ [洗版] 清理目标备份文件失败 (%s): %v", targetBackupPath, err)
+			}
 		}
 	}()
 
 	rollbackFilesystem := func() {
 		if sameTarget && backupPath != "" {
 			if err := os.Rename(backupPath, oldPath); err != nil {
+				log.Printf("⚠️ [洗版回滚] 原子重命名恢复旧文件失败 (%s -> %s): %v，尝试复制回退", backupPath, oldPath, err)
 				// 极端情况回退复制恢复
-				_ = copyFileWithSync(context.Background(), backupPath, oldPath)
+				if copyErr := copyFileWithSync(context.Background(), backupPath, oldPath); copyErr != nil {
+					log.Printf("❌ [洗版回滚] 复制恢复旧文件失败 (%s -> %s): %v", backupPath, oldPath, copyErr)
+				}
 			}
-			_ = syncDir(targetDir)
+			if err := syncDir(targetDir); err != nil {
+				log.Printf("⚠️ [洗版回滚] 同步目录元数据失败 (%s): %v", targetDir, err)
+			}
 		} else if !sameTarget && targetBackupPath != "" {
 			if err := os.Rename(targetBackupPath, targetPath); err != nil {
-				_ = copyFileWithSync(context.Background(), targetBackupPath, targetPath)
+				log.Printf("⚠️ [洗版回滚] 原子重命名恢复既有目标文件失败 (%s -> %s): %v，尝试复制回退", targetBackupPath, targetPath, err)
+				if copyErr := copyFileWithSync(context.Background(), targetBackupPath, targetPath); copyErr != nil {
+					log.Printf("❌ [洗版回滚] 复制恢复既有目标文件失败 (%s -> %s): %v", targetBackupPath, targetPath, copyErr)
+				}
 			}
 			targetBackupPath = ""
-			_ = syncDir(targetDir)
+			if err := syncDir(targetDir); err != nil {
+				log.Printf("⚠️ [洗版回滚] 同步目录元数据失败 (%s): %v", targetDir, err)
+			}
 		} else if !sameTarget {
-			_ = os.Remove(targetPath)
-			_ = syncDir(targetDir)
+			if err := os.Remove(targetPath); err != nil && !os.IsNotExist(err) {
+				log.Printf("⚠️ [洗版回滚] 移除已发布新文件失败 (%s): %v", targetPath, err)
+			}
+			if err := syncDir(targetDir); err != nil {
+				log.Printf("⚠️ [洗版回滚] 同步目录元数据失败 (%s): %v", targetDir, err)
+			}
 		}
 	}
 
 	// 4. 原子发布新文件到媒体库目标路径。
 	if err := os.Rename(stagePath, targetPath); err != nil {
 		if backupPath != "" {
-			_ = os.Remove(backupPath)
+			if rmErr := os.Remove(backupPath); rmErr != nil && !os.IsNotExist(rmErr) {
+				log.Printf("⚠️ [洗版] 发布失败后清理旧版备份失败 (%s): %v", backupPath, rmErr)
+			}
 		}
 		return recordFailureAudit(ctx, req.DB, req, policy, fmt.Errorf("原子替换媒体库文件失败: %w", err))
 	}
 	cleanupStage = false
-	_ = syncDir(targetDir)
+	if err := syncDir(targetDir); err != nil {
+		log.Printf("⚠️ [洗版] 原子发布后同步目录元数据失败 (%s): %v", targetDir, err)
+	}
 
 	// 落盘后再次确认新文件存在且可读。
 	publishedInfo, err := VerifyMediaFile(targetPath, VerifyOptions{
@@ -289,11 +316,13 @@ func ExecuteUpgrade(ctx context.Context, req UpgradeRequest) (*database.WashAudi
 		if cleanErr != nil {
 			// 新版已经入库成功；旧版清理若因外部下载器暂时不可用失败，保留为 pending_cleanup 供重试而非回滚新版。
 			retryAt := now.Add(10 * time.Minute)
-			_ = req.DB.WithContext(ctx).Model(&database.WashAuditLog{}).Where("id = ?", audit.ID).Updates(map[string]any{
+			if updErr := req.DB.WithContext(ctx).Model(&database.WashAuditLog{}).Where("id = ?", audit.ID).Updates(map[string]any{
 				"status":        StatusPendingCleanup,
 				"cleanup_after": retryAt,
 				"error_msg":     cleanErr.Error(),
-			}).Error
+			}).Error; updErr != nil {
+				log.Printf("⚠️ [洗版] 更新待清理重试状态失败 (audit_id=%d): %v", audit.ID, updErr)
+			}
 			audit.Status = StatusPendingCleanup
 			audit.CleanupAfter = &retryAt
 			audit.ErrorMsg = cleanErr.Error()
@@ -404,9 +433,11 @@ func ProcessDueCleanups(ctx context.Context, db *gorm.DB, dl core.Downloader, no
 				nextTry := now.Add(backoff)
 				updates["cleanup_after"] = &nextTry
 			}
-			_ = db.WithContext(ctx).Model(&database.WashAuditLog{}).
+			if updErr := db.WithContext(ctx).Model(&database.WashAuditLog{}).
 				Where("id = ?", due[i].ID).
-				Updates(updates).Error
+				Updates(updates).Error; updErr != nil {
+				log.Printf("⚠️ [洗版清理] 更新重试记录失败 (audit_id=%d): %v", due[i].ID, updErr)
+			}
 			continue
 		}
 		cleanedCount++
@@ -439,7 +470,9 @@ func executeAuditCleanup(ctx context.Context, db *gorm.DB, dl core.Downloader, a
 		} else if err := os.Remove(fileToDelete); err != nil && !os.IsNotExist(err) {
 			return nil, fmt.Errorf("清理旧版文件失败: %w", err)
 		} else if err == nil {
-			_ = syncDir(filepath.Dir(fileToDelete))
+			if syncErr := syncDir(filepath.Dir(fileToDelete)); syncErr != nil {
+				log.Printf("⚠️ [洗版清理] 删除旧文件后同步目录失败 (%s): %v", filepath.Dir(fileToDelete), syncErr)
+			}
 		}
 	}
 
@@ -547,7 +580,9 @@ func recordFailureAudit(ctx context.Context, db *gorm.DB, req UpgradeRequest, po
 	audit.Status = StatusFailed
 	audit.ErrorMsg = cause.Error()
 	if db != nil {
-		_ = db.WithContext(ctx).Create(&audit).Error
+		if err := db.WithContext(ctx).Create(&audit).Error; err != nil {
+			log.Printf("⚠️ [洗版] 写入失败审计记录失败 (sub_id=%d, ep=%g): %v", req.Subscription.ID, audit.EpisodeNumber, err)
+		}
 	}
 	return &audit, cause
 }
@@ -556,20 +591,26 @@ func markWashCandidateFailed(ctx context.Context, db *gorm.DB, epID uint, reason
 	if db == nil || epID == 0 {
 		return
 	}
-	_ = db.WithContext(ctx).Model(&database.Episode{}).
+	if err := db.WithContext(ctx).Model(&database.Episode{}).
 		Where("id = ?", epID).
 		Updates(map[string]any{
 			"status":        "failed",
 			"review_reason": reason,
-		}).Error
+		}).Error; err != nil {
+		log.Printf("⚠️ [洗版] 标记候选剧集失败状态异常 (ep_id=%d): %v", epID, err)
+	}
 }
 
 func stageMediaFile(ctx context.Context, src, dst string) error {
 	if err := os.Link(src, dst); err == nil {
 		if runtime.GOOS != "windows" {
 			if f, openErr := os.Open(dst); openErr == nil {
-				_ = f.Sync()
-				_ = f.Close()
+				if syncErr := f.Sync(); syncErr != nil {
+					log.Printf("⚠️ [洗版] 暂存硬链文件同步失败 (%s): %v", dst, syncErr)
+				}
+				if closeErr := f.Close(); closeErr != nil {
+					log.Printf("⚠️ [洗版] 关闭暂存硬链文件失败 (%s): %v", dst, closeErr)
+				}
 			}
 		}
 		return nil

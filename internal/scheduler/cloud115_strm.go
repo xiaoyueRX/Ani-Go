@@ -52,7 +52,9 @@ func loadCloud115StrmAutoState() cloud115.StrmAutoState {
 		return st
 	}
 	if raw, ok, err := database.GetSettingOptional(database.DB, cloud115.SettingKeyStrmAutoState); err == nil && ok && strings.TrimSpace(raw) != "" {
-		_ = json.Unmarshal([]byte(raw), &st)
+		if uerr := json.Unmarshal([]byte(raw), &st); uerr != nil {
+			log.Printf("⚠️ [115 .strm 自动导出] 解析状态缓存失败，将重置为空状态: %v", uerr)
+		}
 	}
 	return st
 }
@@ -63,15 +65,18 @@ func saveCloud115StrmAutoState(st cloud115.StrmAutoState) {
 	}
 	raw, err := json.Marshal(st)
 	if err != nil {
+		log.Printf("⚠️ [115 .strm 自动导出] 序列化状态失败: %v", err)
 		return
 	}
-	_ = database.DB.Clauses(clause.OnConflict{
+	if serr := database.DB.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "key"}},
 		DoUpdates: clause.AssignmentColumns([]string{"value"}),
 	}).Create(&database.Setting{
 		Key:   cloud115.SettingKeyStrmAutoState,
 		Value: string(raw),
-	}).Error
+	}).Error; serr != nil {
+		log.Printf("⚠️ [115 .strm 自动导出] 持久化状态失败: %v", serr)
+	}
 }
 
 func (s *Scheduler) cloud115StrmInterval() time.Duration {

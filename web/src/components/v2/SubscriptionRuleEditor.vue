@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Plus, X, ChevronDown, AlertCircle } from 'lucide-vue-next'
 import {
   RESOLUTION_OPTIONS,
@@ -24,6 +25,7 @@ const emit = defineEmits<{
   'update:allowedSubgroups': [value: string]
 }>()
 
+const { t } = useI18n()
 const ruleState = ref(parseRuleState(props.filterJson, props.excludedKeywords, props.allowedSubgroups))
 const rawFilterJson = ref(props.filterJson || '')
 const rawExcludedJson = ref(props.excludedKeywords || '[]')
@@ -116,15 +118,15 @@ function applyRawJsonEdit() {
   try {
     if (rawFilterJson.value.trim()) {
       const f = JSON.parse(rawFilterJson.value)
-      if (!f || typeof f !== 'object' || Array.isArray(f)) throw new Error('过滤规则 JSON 必须为对象')
+      if (!f || typeof f !== 'object' || Array.isArray(f)) throw new Error(t('ruleEditor.errFilterObj'))
     }
     if (rawExcludedJson.value.trim()) {
       const e = JSON.parse(rawExcludedJson.value)
-      if (!Array.isArray(e)) throw new Error('排除词 JSON 必须为字符串数组')
+      if (!Array.isArray(e)) throw new Error(t('ruleEditor.errExcludedArr'))
     }
     if (rawSubgroupsJson.value.trim()) {
       const s = JSON.parse(rawSubgroupsJson.value)
-      if (!Array.isArray(s)) throw new Error('字幕组 JSON 必须为字符串数组')
+      if (!Array.isArray(s)) throw new Error(t('ruleEditor.errSubgroupsArr'))
     }
     jsonError.value = ''
     internalSync = true
@@ -134,7 +136,7 @@ function applyRawJsonEdit() {
     emit('update:allowedSubgroups', rawSubgroupsJson.value || '[]')
     internalSync = false
   } catch (e: any) {
-    jsonError.value = e?.message || 'JSON 格式不正确'
+    jsonError.value = e?.message || t('ruleEditor.errJsonInvalid')
   }
 }
 </script>
@@ -144,8 +146,8 @@ function applyRawJsonEdit() {
     <!-- 画质优选 -->
     <div class="space-y-2">
       <div class="flex items-center justify-between text-xs">
-        <span class="font-semibold text-[var(--v2-ink)]">画质偏好 (Resolution)</span>
-        <span class="text-[11px] text-[var(--v2-ink-subtle)]">留空则不限制清晰度</span>
+        <span class="font-semibold text-[var(--v2-ink)]">{{ $t('ruleEditor.resolutionLabel') }}</span>
+        <span class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('ruleEditor.resolutionHint') }}</span>
       </div>
       <div class="flex flex-wrap gap-1.5">
         <button
@@ -158,7 +160,7 @@ function applyRawJsonEdit() {
             ? 'bg-[var(--v2-accent)] text-[var(--v2-accent-ink)] border-[var(--v2-accent)]'
             : 'bg-[var(--v2-surface)] text-[var(--v2-ink-muted)] border-[var(--v2-border)] hover:text-[var(--v2-ink)]'"
         >
-          {{ res === '' ? '不限画质' : (res === '2160p' ? '4K (2160p)' : res) }}
+          {{ res === '' ? $t('ruleEditor.resolutionAny') : (res === '2160p' ? '4K (2160p)' : res) }}
         </button>
       </div>
     </div>
@@ -166,8 +168,8 @@ function applyRawJsonEdit() {
     <!-- 包含关键词 -->
     <div class="space-y-2 pt-2 border-t border-[var(--v2-border)]">
       <div class="flex items-center justify-between text-xs">
-        <span class="font-semibold text-[var(--v2-ink)]">必须包含关键词</span>
-        <span class="text-[11px] text-[var(--v2-ink-subtle)]">至少命中其中一个（回车添加）</span>
+        <span class="font-semibold text-[var(--v2-ink)]">{{ $t('ruleEditor.includeLabel') }}</span>
+        <span class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('ruleEditor.includeHint') }}</span>
       </div>
       <div v-if="ruleState.includeKeywords.length" class="flex flex-wrap gap-1.5">
         <span
@@ -186,16 +188,16 @@ function applyRawJsonEdit() {
           v-model="includeInput"
           type="text"
           class="v2-input h-8 text-xs flex-1"
-          placeholder="如：简日、CHS、Baha，按回车添加"
+          :placeholder="$t('ruleEditor.includePlaceholder')"
           @keydown.enter.prevent="addTag('include', includeInput)"
         />
         <button type="button" class="v2-btn v2-btn-sm shrink-0" :disabled="!includeInput.trim()" @click="addTag('include', includeInput)">
           <Plus :size="13" />
-          <span>添加</span>
+          <span>{{ $t('ruleEditor.addBtn') }}</span>
         </button>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-        <span class="text-[var(--v2-ink-subtle)]">常用:</span>
+        <span class="text-[var(--v2-ink-subtle)]">{{ $t('ruleEditor.commonLabel') }}</span>
         <button
           v-for="preset in PRESET_INCLUDE_TAGS"
           :key="preset"
@@ -214,8 +216,8 @@ function applyRawJsonEdit() {
     <!-- 排除关键词 -->
     <div class="space-y-2 pt-2 border-t border-[var(--v2-border)]">
       <div class="flex items-center justify-between text-xs">
-        <span class="font-semibold text-[var(--v2-ink)]">排除关键词 (Blacklist)</span>
-        <span class="text-[11px] text-[var(--v2-ink-subtle)]">命中任意词将被跳过</span>
+        <span class="font-semibold text-[var(--v2-ink)]">{{ $t('ruleEditor.excludeLabel') }}</span>
+        <span class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('ruleEditor.excludeHint') }}</span>
       </div>
       <div v-if="ruleState.excludeKeywords.length" class="flex flex-wrap gap-1.5">
         <span
@@ -234,16 +236,16 @@ function applyRawJsonEdit() {
           v-model="excludeInput"
           type="text"
           class="v2-input h-8 text-xs flex-1"
-          placeholder="如：720p、RAW、HEVC，按回车添加"
+          :placeholder="$t('ruleEditor.excludePlaceholder')"
           @keydown.enter.prevent="addTag('exclude', excludeInput)"
         />
         <button type="button" class="v2-btn v2-btn-sm shrink-0" :disabled="!excludeInput.trim()" @click="addTag('exclude', excludeInput)">
           <Plus :size="13" />
-          <span>添加</span>
+          <span>{{ $t('ruleEditor.addBtn') }}</span>
         </button>
       </div>
       <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-        <span class="text-[var(--v2-ink-subtle)]">常用:</span>
+        <span class="text-[var(--v2-ink-subtle)]">{{ $t('ruleEditor.commonLabel') }}</span>
         <button
           v-for="preset in PRESET_EXCLUDE_TAGS"
           :key="preset"
@@ -262,8 +264,8 @@ function applyRawJsonEdit() {
     <!-- 允许字幕组多选 -->
     <div class="space-y-2 pt-2 border-t border-[var(--v2-border)]">
       <div class="flex items-center justify-between text-xs">
-        <span class="font-semibold text-[var(--v2-ink)]">允许订阅的字幕组白名单</span>
-        <span class="text-[11px] text-[var(--v2-ink-subtle)]">空列表代表不限字幕组</span>
+        <span class="font-semibold text-[var(--v2-ink)]">{{ $t('ruleEditor.subgroupsLabel') }}</span>
+        <span class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('ruleEditor.subgroupsHint') }}</span>
       </div>
       <div class="flex flex-wrap gap-1.5">
         <button
@@ -284,12 +286,12 @@ function applyRawJsonEdit() {
           v-model="subgroupInput"
           type="text"
           class="v2-input h-8 text-xs flex-1"
-          placeholder="输入其他自定义字幕组名，回车添加"
+          :placeholder="$t('ruleEditor.subgroupsPlaceholder')"
           @keydown.enter.prevent="addTag('subgroup', subgroupInput)"
         />
         <button type="button" class="v2-btn v2-btn-sm shrink-0" :disabled="!subgroupInput.trim()" @click="addTag('subgroup', subgroupInput)">
           <Plus :size="13" />
-          <span>加入白名单</span>
+          <span>{{ $t('ruleEditor.subgroupsAddBtn') }}</span>
         </button>
       </div>
     </div>
@@ -298,12 +300,12 @@ function applyRawJsonEdit() {
     <details class="pt-2 border-t border-[var(--v2-border)] text-xs">
       <summary class="cursor-pointer font-semibold text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)] flex items-center gap-1.5 select-none">
         <ChevronDown :size="14" />
-        <span>高级模式：查看或直接编辑原始 JSON</span>
+        <span>{{ $t('ruleEditor.advancedToggle') }}</span>
       </summary>
       <div class="mt-3 space-y-3">
         <div class="space-y-1">
           <label class="text-[11px] font-mono text-[var(--v2-ink-subtle)]">filter_json</label>
-          <textarea v-model="rawFilterJson" @input="applyRawJsonEdit" class="textarea font-mono text-xs h-20" placeholder='{"resolution":"1080p","include_keywords":["简日"]}'></textarea>
+          <textarea v-model="rawFilterJson" @input="applyRawJsonEdit" class="textarea font-mono text-xs h-20" placeholder='{"resolution":"1080p","include_keywords":["CHS"]}'></textarea>
         </div>
         <div class="space-y-1">
           <label class="text-[11px] font-mono text-[var(--v2-ink-subtle)]">excluded_keywords</label>

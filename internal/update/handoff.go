@@ -51,7 +51,9 @@ func startHandoff(executable string, program []byte, version, healthURL string) 
 	installed := false
 	defer func() {
 		if !installed {
-			_ = os.RemoveAll(stage)
+			if rmErr := os.RemoveAll(stage); rmErr != nil && !os.IsNotExist(rmErr) {
+				log.Printf("清理更新暂存目录失败 (%s): %v", stage, rmErr)
+			}
 		}
 	}()
 	candidate := filepath.Join(stage, filepath.Base(executable))
@@ -201,8 +203,12 @@ func runReplacement(old, executable, version, healthURL string, args []string) e
 			var exitErr error
 			confirmed, exitErr = monitorProgram(cmd, done, signals, client, healthURL, version, confirmed, func() {
 				if old != "" && (runtime.GOOS != "windows" || old != supervisorImage) {
-					_ = os.Remove(old)
-					_ = os.Remove(filepath.Dir(old))
+					if rmErr := os.Remove(old); rmErr != nil && !os.IsNotExist(rmErr) {
+						log.Printf("清理旧版程序失败 (%s): %v", old, rmErr)
+					}
+					if rmErr := os.Remove(filepath.Dir(old)); rmErr != nil && !os.IsNotExist(rmErr) {
+						log.Printf("清理旧版暂存目录失败 (%s): %v", filepath.Dir(old), rmErr)
+					}
 				}
 			})
 			if confirmed {
@@ -237,7 +243,9 @@ func runReplacement(old, executable, version, healthURL string, args []string) e
 			return fmt.Errorf("%v；旧版位于 %s，回滚失败: %w", startErr, old, err)
 		}
 		log.Printf("新版未通过健康检查，已恢复旧版: %v", startErr)
-		_ = os.Remove(filepath.Dir(old))
+		if rmErr := os.Remove(filepath.Dir(old)); rmErr != nil && !os.IsNotExist(rmErr) {
+			log.Printf("回滚后清理旧版暂存目录失败 (%s): %v", filepath.Dir(old), rmErr)
+		}
 		old = ""
 	}
 }
@@ -261,10 +269,14 @@ func monitorProgram(cmd *exec.Cmd, done <-chan error, signals <-chan os.Signal, 
 			}
 			return confirmed, err
 		case sig := <-signals:
-			_ = cmd.Process.Signal(sig)
+			if sigErr := cmd.Process.Signal(sig); sigErr != nil && !errors.Is(sigErr, os.ErrProcessDone) {
+				log.Printf("转发终止信号至新进程失败 (%v): %v", sig, sigErr)
+			}
 			return true, <-done
 		case <-expires:
-			_ = cmd.Process.Kill()
+			if killErr := cmd.Process.Kill(); killErr != nil && !errors.Is(killErr, os.ErrProcessDone) {
+				log.Printf("强制结束超时新进程失败: %v", killErr)
+			}
 			<-done
 			return false, fmt.Errorf("新版健康检查超时")
 		case <-ticks:

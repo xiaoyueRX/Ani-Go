@@ -53,27 +53,9 @@ async function handleLogin() {
 }
 
 const highlights = [
-  {
-    icon: Search,
-    zhTitle: '多源并发检索',
-    enTitle: 'Multi-Source Discovery',
-    zhDesc: '聚合 Mikan、ACG.RIP、Nyaa 与 AnimeTosho 实时索引，毫秒级直达磁力与 RSS 源。',
-    enDesc: 'Aggregate Mikan, ACG.RIP, Nyaa, and AnimeTosho feeds in one unified search workbench.',
-  },
-  {
-    icon: FolderCheck,
-    zhTitle: '无感洗版与硬链入库',
-    enTitle: 'Zero-Copy Library Sync',
-    zhDesc: '精准识别季度、集数与字幕组标签，硬链接秒级入库适配 Emby / Jellyfin / Plex。',
-    enDesc: 'Parse season, episode, and release groups automatically for Emby, Jellyfin, and Plex.',
-  },
-  {
-    icon: Sparkles,
-    zhTitle: '低占轻量级守护',
-    enTitle: 'Lean NAS Footprint',
-    zhDesc: '纯 Go 单二进制引擎驱动，空载极低功耗与内存占用，全天候守护追番日历。',
-    enDesc: 'Single Go binary built for 24/7 NAS deployment with minimal CPU and memory overhead.',
-  },
+  { icon: Search, titleKey: 'loginP6.h1Title', descKey: 'loginP6.h1Desc' },
+  { icon: FolderCheck, titleKey: 'loginP6.h2Title', descKey: 'loginP6.h2Desc' },
+  { icon: Sparkles, titleKey: 'loginP6.h3Title', descKey: 'loginP6.h3Desc' },
 ]
 </script>
 
@@ -97,7 +79,7 @@ const highlights = [
         @click="toggleLanguage"
       >
         <Languages :size="14" class="text-[var(--v2-accent)]" />
-        <span>{{ locale === 'zh' ? 'EN' : '中文' }}</span>
+        <span>{{ $t('loginP6.langSwitch') }}</span>
       </button>
     </div>
 
@@ -129,7 +111,7 @@ const highlights = [
         </div>
         <span class="v2-pill font-mono text-[11px]">
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-          {{ locale === 'zh' ? '本地自动化引擎就绪' : 'Engine Ready' }}
+          {{ $t('loginP6.engineReady') }}
         </span>
       </div>
 
@@ -137,22 +119,20 @@ const highlights = [
       <div class="relative z-10 max-w-2xl space-y-8 my-auto py-8">
         <div class="space-y-4">
           <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--v2-accent)]/12 border border-[var(--v2-accent)]/25 text-[var(--v2-accent)] text-xs font-semibold">
-            <span>{{ locale === 'zh' ? '新一代 NAS 追番控制台' : 'Next-Gen Anime Tracking Workbench' }}</span>
+            <span>{{ $t('loginP6.badge') }}</span>
           </div>
           <h1 class="text-4xl xl:text-5xl font-extrabold tracking-tight leading-[1.12]">
-            {{ locale === 'zh' ? '追番，从未如此纯粹。' : 'Anime tracking, refined.' }}
+            {{ $t('loginP6.heroTitle') }}
           </h1>
           <p class="text-base text-[var(--v2-ink-muted)] leading-relaxed max-w-xl">
-            {{ locale === 'zh'
-              ? '告别繁冗的后台表格堆砌。为新番时间表、海报藏书架与多源搜索打造的高对比影院工作台。'
-              : 'A high-contrast cinema workbench built around broadcast schedules, poster libraries, and multi-source torrent search.' }}
+            {{ $t('loginP6.heroDesc') }}
           </p>
         </div>
 
         <div class="grid gap-3.5">
           <div
             v-for="item in highlights"
-            :key="item.zhTitle"
+            :key="item.titleKey"
             class="v2-panel p-4 flex items-start gap-3.5 backdrop-blur-md bg-[var(--v2-surface)]/80"
           >
             <div class="w-9 h-9 rounded-xl bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] flex items-center justify-center shrink-0 border border-[var(--v2-accent)]/20">
@@ -160,10 +140,10 @@ const highlights = [
             </div>
             <div class="min-w-0">
               <h2 class="text-sm font-semibold text-[var(--v2-ink)]">
-                {{ locale === 'zh' ? item.zhTitle : item.enTitle }}
+                {{ $t(item.titleKey) }}
               </h2>
               <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5 leading-relaxed">
-                {{ locale === 'zh' ? item.zhDesc : item.enDesc }}
+                {{ $t(item.descKey) }}
               </p>
             </div>
           </div>
@@ -193,7 +173,7 @@ const highlights = [
             />
             <div>
               <h2 class="text-xl font-bold tracking-tight text-[var(--v2-ink)]">
-                {{ locale === 'zh' ? '登录控制台' : $t('login.title') }}
+                {{ $t('loginP6.formTitle') }}
               </h2>
               <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('login.subtitle') }}</p>
             </div>
