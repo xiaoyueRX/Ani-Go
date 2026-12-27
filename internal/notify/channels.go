@@ -51,6 +51,7 @@ var standardChannelTypes = []ChannelTypeInfo{
 	{Type: ChannelWeCom, LabelZH: "企业微信群机器人", LabelEN: "WeCom Group Bot"},
 	{Type: ChannelFeishu, LabelZH: "飞书群机器人", LabelEN: "Feishu Group Bot"},
 	{Type: ChannelBark, LabelZH: "Bark 推送", LabelEN: "Bark Push"},
+	{Type: ChannelQQBot, LabelZH: "QQ 机器人（扫码绑定）", LabelEN: "QQ Bot (QR Bind)"},
 }
 
 // AllChannelTypes 返回全部受支持的渠道元数据副本
@@ -63,7 +64,7 @@ func AllChannelTypes() []ChannelTypeInfo {
 // IsValidChannelType 校验渠道类型是否受支持
 func IsValidChannelType(channelType string) bool {
 	switch strings.ToLower(strings.TrimSpace(channelType)) {
-	case ChannelWebhook, ChannelTelegram, ChannelWeCom, ChannelFeishu, ChannelBark:
+	case ChannelWebhook, ChannelTelegram, ChannelWeCom, ChannelFeishu, ChannelBark, ChannelQQBot:
 		return true
 	default:
 		return false
@@ -85,6 +86,7 @@ func BuiltinPlugins() map[string]ChannelPlugin {
 		&wecomPlugin{},
 		&feishuPlugin{},
 		&barkPlugin{},
+		&qqbotPlugin{},
 	}
 	m := make(map[string]ChannelPlugin, len(plugins))
 	for _, p := range plugins {
@@ -198,6 +200,8 @@ func secretFieldsForChannel(channelType string) []string {
 		return []string{"webhook_url", "secret"}
 	case ChannelBark:
 		return []string{"push_url", "device_key"}
+	case ChannelQQBot:
+		return []string{"app_secret"}
 	default:
 		return nil
 	}
@@ -237,6 +241,10 @@ func MaskConfig(channelType string, cfg map[string]any) (map[string]any, []strin
 		hint = endpointOriginHint(configString(cfg, "webhook_url"))
 	case ChannelBark:
 		hint = endpointOriginHint(configString(cfg, "push_url"))
+	case ChannelQQBot:
+		if appID := configString(cfg, "app_id"); appID != "" {
+			hint = "QQBot AppID " + appID
+		}
 	}
 
 	for k, v := range cfg {

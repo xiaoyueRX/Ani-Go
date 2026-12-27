@@ -191,6 +191,7 @@ test('中英文 i18n 包含全部 7 类事件、5 类渠道及设置与告警抽
     'wecom:',
     'feishu:',
     'bark:',
+    'qqbot:',
   ]
   for (const token of requiredTokens) {
     assert.ok(zh.includes(token), `zh.ts missing ${token}`)

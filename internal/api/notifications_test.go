@@ -120,7 +120,7 @@ func TestNotificationChannelsCRUDHotToggleAndTestPush(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &listResp); err != nil {
 		t.Fatalf("decode list response: %v", err)
 	}
-	if len(listResp.Channels) != 0 || len(listResp.EventTypes) != 7 || len(listResp.ChannelTypes) != 5 || listResp.CooldownSeconds != 1800 {
+	if len(listResp.Channels) != 0 || len(listResp.EventTypes) != 7 || len(listResp.ChannelTypes) != 6 || listResp.CooldownSeconds != 1800 {
 		t.Fatalf("unexpected initial metadata: channels=%d events=%d types=%d cooldown=%d",
 			len(listResp.Channels), len(listResp.EventTypes), len(listResp.ChannelTypes), listResp.CooldownSeconds)
 	}

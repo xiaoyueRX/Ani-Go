@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import {
@@ -9,6 +9,7 @@ import {
   Clock,
   Pencil,
   Plus,
+  QrCode,
   RefreshCw,
   Send,
   ShieldAlert,
@@ -17,7 +18,7 @@ import {
   XCircle,
 } from 'lucide-vue-next'
 
-export type ChannelType = 'webhook' | 'telegram' | 'wecom' | 'feishu' | 'bark'
+export type ChannelType = 'qqbot' | 'webhook' | 'telegram' | 'wecom' | 'feishu' | 'bark'
 
 export interface NotificationChannelItem {
   id: number
@@ -65,7 +66,7 @@ const DEFAULT_EVENTS: NotificationEventMeta[] = [
   { type: 'system.test', category: 'system', default_severity: 'info', label_zh: '测试事件', label_en: 'Test Event' },
 ]
 
-const CHANNEL_TYPES: ChannelType[] = ['webhook', 'telegram', 'wecom', 'feishu', 'bark']
+const CHANNEL_TYPES: ChannelType[] = ['qqbot', 'webhook', 'telegram', 'wecom', 'feishu', 'bark']
 const SECRET_PLACEHOLDER = '********'
 
 const { t, te, locale } = useI18n()
@@ -93,6 +94,97 @@ const formEvents = ref<string[]>([])
 const formConfig = ref<Record<string, string>>({})
 const formHeaders = ref<HeaderPair[]>([])
 const formClearSecret = ref(false)
+
+type QQBindPhase = 'idle' | 'loading' | 'waiting' | 'scanned' | 'bound' | 'expired' | 'error'
+const qqBindPhase = ref<QQBindPhase>('idle')
+const qqBindQrImage = ref('')
+const qqBindQrUrl = ref('')
+const qqBindMessage = ref('')
+let qqBindTimer: ReturnType<typeof setInterval> | null = null
+let qqBindSeq = 0
+let qqBindPolling = false
+
+function stopQQBindPolling(resetState = false) {
+  qqBindSeq += 1
+  qqBindPolling = false
+  if (qqBindTimer !== null) {
+    clearInterval(qqBindTimer)
+    qqBindTimer = null
+  }
+  if (resetState) {
+    qqBindPhase.value = 'idle'
+    qqBindQrImage.value = ''
+    qqBindQrUrl.value = ''
+    qqBindMessage.value = ''
+  }
+}
+
+async function startQQBind() {
+  stopQQBindPolling(false)
+  const seq = qqBindSeq
+  qqBindPhase.value = 'loading'
+  qqBindMessage.value = ''
+  qqBindQrImage.value = ''
+  qqBindQrUrl.value = ''
+
+  let sessionId = ''
+  try {
+    const { data } = await request.post('/notifications/qq/bind/start')
+    if (seq !== qqBindSeq) return
+    sessionId = String(data?.session_id || '')
+    qqBindQrImage.value = String(data?.qr_image || '')
+    qqBindQrUrl.value = String(data?.qr_url || '')
+    if (!sessionId || !qqBindQrImage.value) {
+      throw new Error(t('notifyCenter.qqBind.startFailed'))
+    }
+    qqBindPhase.value = 'waiting'
+  } catch (err: any) {
+    if (seq !== qqBindSeq) return
+    qqBindPhase.value = 'error'
+    qqBindMessage.value = err?.response?.data?.error || err?.message || t('notifyCenter.qqBind.startFailed')
+    return
+  }
+
+  qqBindTimer = setInterval(async () => {
+    if (seq !== qqBindSeq || qqBindPolling) return
+    qqBindPolling = true
+    try {
+      const { data } = await request.post('/notifications/qq/bind/poll', { session_id: sessionId })
+      if (seq !== qqBindSeq) return
+      const state = String(data?.state || 'waiting')
+      if (state === 'bound' && data?.app_id && data?.app_secret && data?.user_openid) {
+        stopQQBindPolling(false)
+        formConfig.value.app_id = String(data.app_id)
+        formConfig.value.app_secret = String(data.app_secret)
+        formConfig.value.user_openid = String(data.user_openid)
+        if (!formName.value.trim()) {
+          formName.value = t('notifyCenter.qqBind.defaultChannelName')
+        }
+        qqBindPhase.value = 'bound'
+        qqBindQrImage.value = ''
+        qqBindMessage.value = t('notifyCenter.qqBind.boundSuccess')
+        notifyToast(t('notifyCenter.qqBind.boundSuccess'), 'success')
+      } else if (state === 'scanned') {
+        qqBindPhase.value = 'scanned'
+        qqBindMessage.value = ''
+      } else if (state === 'expired') {
+        stopQQBindPolling(false)
+        qqBindPhase.value = 'expired'
+        qqBindMessage.value = String(data?.message || t('notifyCenter.qqBind.expired'))
+      } else if (state === 'error') {
+        stopQQBindPolling(false)
+        qqBindPhase.value = 'error'
+        qqBindMessage.value = String(data?.message || t('notifyCenter.qqBind.pollFailed'))
+      } else {
+        qqBindPhase.value = 'waiting'
+      }
+    } catch {
+      // 单次网络抖动不中断轮询
+    } finally {
+      qqBindPolling = false
+    }
+  }, 2500)
+}
 
 function notifyToast(message: string, type: 'success' | 'error' | 'info' = 'success') {
   if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
@@ -172,7 +264,14 @@ async function saveCooldown() {
 function resetConfigForType(chType: ChannelType, existing?: NotificationChannelItem | null) {
   const cfg = existing && existing.type === chType ? (existing.config || {}) : {}
   formClearSecret.value = false
-  if (chType === 'webhook') {
+  if (chType === 'qqbot') {
+    formConfig.value = {
+      app_id: String(cfg.app_id || ''),
+      app_secret: '',
+      user_openid: String(cfg.user_openid || ''),
+    }
+    formHeaders.value = []
+  } else if (chType === 'webhook') {
     formConfig.value = {
       url: String(cfg.url || ''),
       secret: '',
@@ -212,6 +311,7 @@ function resetConfigForType(chType: ChannelType, existing?: NotificationChannelI
 }
 
 function openCreateModal() {
+  stopQQBindPolling(true)
   editingChannel.value = null
   formError.value = ''
   formName.value = ''
@@ -225,6 +325,7 @@ function openCreateModal() {
 }
 
 function openEditModal(ch: NotificationChannelItem) {
+  stopQQBindPolling(true)
   editingChannel.value = ch
   formError.value = ''
   formName.value = ch.name
@@ -236,11 +337,13 @@ function openEditModal(ch: NotificationChannelItem) {
 }
 
 function onChannelTypeChange(nextType: ChannelType) {
+  stopQQBindPolling(true)
   formType.value = nextType
   resetConfigForType(nextType, editingChannel.value)
 }
 
 function closeEditor() {
+  stopQQBindPolling(true)
   editorOpen.value = false
   formError.value = ''
 }
@@ -278,7 +381,16 @@ function buildConfigPayload(): Record<string, any> {
   const isSameEdit = Boolean(editingChannel.value && editingChannel.value.type === chType)
   const payload: Record<string, any> = {}
 
-  if (chType === 'webhook') {
+  if (chType === 'qqbot') {
+    payload.app_id = (formConfig.value.app_id || '').trim()
+    payload.user_openid = (formConfig.value.user_openid || '').trim()
+    const sec = (formConfig.value.app_secret || '').trim()
+    if (sec) {
+      payload.app_secret = sec
+    } else if (isSameEdit && hasStoredSecret('app_secret')) {
+      payload.app_secret = SECRET_PLACEHOLDER
+    }
+  } else if (chType === 'webhook') {
     payload.url = (formConfig.value.url || '').trim()
     const sec = (formConfig.value.secret || '').trim()
     if (formClearSecret.value) {
@@ -436,6 +548,10 @@ const enabledCount = computed(() => channels.value.filter(ch => ch.enabled).leng
 
 onMounted(() => {
   void loadAll()
+})
+
+onUnmounted(() => {
+  stopQQBindPolling(true)
 })
 </script>
 
@@ -686,7 +802,112 @@ onMounted(() => {
 
           <!-- 渠道特定参数 -->
           <div class="rounded-xl border border-[var(--v2-border)] bg-[var(--v2-surface-2)]/50 p-4 space-y-3">
-            <template v-if="formType === 'webhook'">
+            <template v-if="formType === 'qqbot'">
+              <div class="rounded-xl border border-sky-500/30 bg-sky-500/8 p-3.5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="space-y-0.5">
+                    <div class="text-xs font-bold text-[var(--v2-ink)] flex items-center gap-1.5">
+                      <QrCode :size="14" class="text-sky-400" />
+                      <span>{{ t('notifyCenter.qqBind.title') }}</span>
+                    </div>
+                    <p class="text-[11px] text-[var(--v2-ink-muted)]">
+                      {{ t('notifyCenter.qqBind.hint') }}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    class="v2-btn v2-btn-primary v2-btn-sm shrink-0"
+                    :disabled="qqBindPhase === 'loading'"
+                    @click="startQQBind"
+                  >
+                    <QrCode :size="13" />
+                    <span>
+                      {{
+                        qqBindPhase === 'loading'
+                          ? t('notifyCenter.qqBind.generating')
+                          : (qqBindQrImage || qqBindPhase === 'expired' || qqBindPhase === 'error'
+                            ? t('notifyCenter.qqBind.refreshQr')
+                            : t('notifyCenter.qqBind.startBtn'))
+                      }}
+                    </span>
+                  </button>
+                </div>
+
+                <div
+                  v-if="qqBindQrImage && (qqBindPhase === 'waiting' || qqBindPhase === 'scanned')"
+                  class="flex flex-col sm:flex-row items-center gap-4 rounded-lg border border-[var(--v2-border)] bg-[var(--v2-surface)] p-3"
+                >
+                  <img
+                    :src="qqBindQrImage"
+                    alt="QQ Bot QR Code"
+                    class="w-40 h-40 rounded-lg bg-white p-1.5 shrink-0 shadow-sm"
+                  />
+                  <div class="space-y-1.5 text-center sm:text-left">
+                    <div
+                      class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full"
+                      :class="qqBindPhase === 'scanned'
+                        ? 'bg-emerald-500/15 text-emerald-400'
+                        : 'bg-sky-500/15 text-sky-400'"
+                    >
+                      <span>
+                        {{ qqBindPhase === 'scanned' ? t('notifyCenter.qqBind.scanned') : t('notifyCenter.qqBind.waiting') }}
+                      </span>
+                    </div>
+                    <p class="text-[11px] text-[var(--v2-ink-muted)] leading-relaxed">
+                      {{ t('notifyCenter.qqBind.scanTip') }}
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  v-else-if="qqBindPhase === 'bound'"
+                  class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 px-3 py-2 text-xs flex items-center gap-2"
+                >
+                  <CheckCircle2 :size="14" class="shrink-0" />
+                  <span>{{ qqBindMessage || t('notifyCenter.qqBind.boundSuccess') }}</span>
+                </div>
+
+                <div
+                  v-else-if="qqBindPhase === 'expired' || qqBindPhase === 'error'"
+                  class="rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 px-3 py-2 text-xs flex items-center gap-2"
+                >
+                  <XCircle :size="14" class="shrink-0" />
+                  <span>{{ qqBindMessage }}</span>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="space-y-1">
+                  <label class="text-xs font-semibold">{{ t('notifyCenter.fields.qqAppId') }}</label>
+                  <input
+                    v-model="formConfig.app_id"
+                    type="text"
+                    :placeholder="t('notifyCenter.fields.qqAppIdPlaceholder')"
+                    class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
+                  />
+                </div>
+                <div class="space-y-1">
+                  <label class="text-xs font-semibold">{{ t('notifyCenter.fields.qqAppSecret') }}</label>
+                  <input
+                    v-model="formConfig.app_secret"
+                    type="password"
+                    :placeholder="hasStoredSecret('app_secret') ? t('notifyCenter.secretPlaceholderHint') : t('notifyCenter.fields.qqAppSecretPlaceholder')"
+                    class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
+                  />
+                </div>
+              </div>
+              <div class="space-y-1">
+                <label class="text-xs font-semibold">{{ t('notifyCenter.fields.qqUserOpenId') }}</label>
+                <input
+                  v-model="formConfig.user_openid"
+                  type="text"
+                  :placeholder="t('notifyCenter.fields.qqUserOpenIdPlaceholder')"
+                  class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
+                />
+              </div>
+            </template>
+
+            <template v-else-if="formType === 'webhook'">
               <div class="space-y-1">
                 <label class="text-xs font-semibold">{{ t('notifyCenter.fields.webhookUrl') }}</label>
                 <input

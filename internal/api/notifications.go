@@ -318,3 +318,35 @@ func (s *Server) handleMarkAllAlertsRead(w http.ResponseWriter, r *http.Request)
 		"unread_count": 0,
 	})
 }
+
+
+// handleQQBindStart 发起 QQ 官方机器人扫码一键绑定，返回会话 ID 与二维码图像
+// POST /api/notifications/qq/bind/start
+func (s *Server) handleQQBindStart(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	res, err := notify.QQBindStart(r.Context(), nil)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, errorResponse{Error: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// handleQQBindPoll 轮询 QQ 官方机器人扫码绑定状态
+// POST /api/notifications/qq/bind/poll
+func (s *Server) handleQQBindPoll(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	var req struct {
+		SessionID string `json:"session_id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "请求格式错误"})
+		return
+	}
+	res, err := notify.QQBindPoll(r.Context(), nil, req.SessionID)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, errorResponse{Error: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

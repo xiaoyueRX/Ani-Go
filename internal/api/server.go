@@ -365,6 +365,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/notifications/channels/{id}", s.handleUpdateNotificationChannel)
 	mux.HandleFunc("DELETE /api/notifications/channels/{id}", s.handleDeleteNotificationChannel)
 	mux.HandleFunc("POST /api/notifications/channels/{id}/test", s.handleTestNotificationChannel)
+	mux.HandleFunc("POST /api/notifications/qq/bind/start", s.handleQQBindStart)
+	mux.HandleFunc("POST /api/notifications/qq/bind/poll", s.handleQQBindPoll)
 	mux.HandleFunc("GET /api/notifications/config", s.handleGetNotificationConfig)
 	mux.HandleFunc("PUT /api/notifications/config", s.handleUpdateNotificationConfig)
 	mux.HandleFunc("GET /api/notifications/alerts", s.handleListNotificationAlerts)
