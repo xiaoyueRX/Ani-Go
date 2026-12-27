@@ -255,6 +255,9 @@ func (s *Server) RegisterGovernanceTools(deps GovernanceDeps) {
 
 		return TextResult(fmt.Sprintf("✅ 已更新配置项: %s = %q", key, val)), nil
 	})
+
+	// 5. qBittorrent 只读健康诊断 & 孤儿种子 dry-run 预览
+	s.RegisterQBHealthTools(deps.Downloader)
 }
 
 func hasInvalidKeyChars(key string) bool {
