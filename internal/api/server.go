@@ -426,6 +426,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// 新番时间表（使用 yuc.wiki 数据源）
 	mux.HandleFunc("GET /api/schedule", s.handleSchedule)
 	mux.HandleFunc("GET /api/schedule/bangumi", s.handleScheduleBangumi)
+	mux.HandleFunc("GET /api/schedule/hd-cover", s.handleScheduleHDCover)
 	mux.HandleFunc("GET /api/bangumi/subject/", s.handleGetBangumiSubject)
 	mux.HandleFunc("GET /api/bangumi/auth/link", s.handleBangumiAuthLink)
 	mux.HandleFunc("GET /api/bangumi/auth/callback", s.handleBangumiAuthCallback)

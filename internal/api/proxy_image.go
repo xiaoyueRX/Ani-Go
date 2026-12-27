@@ -17,7 +17,7 @@ func allowedImageURL(u *url.URL) bool {
 		return false
 	}
 	host := strings.ToLower(u.Hostname())
-	for _, domain := range []string{"i0.hdslb.com", "lain.bgm.tv", "img.mikanani.me", "mikanani.me", "mikanani.kas.pub", "image.tmdb.org", "bilibili.com", "bgm.tv", "mikanime.tv", "yuc.wiki", "yucc.wiki", "yucwiki.net"} {
+	for _, domain := range []string{"i0.hdslb.com", "i1.hdslb.com", "i2.hdslb.com", "hdslb.com", "lain.bgm.tv", "chii.in", "img.mikanani.me", "mikanani.me", "mikanani.kas.pub", "image.tmdb.org", "bilibili.com", "bgm.tv", "mikanime.tv", "yuc.wiki", "yucc.wiki", "yucwiki.net", "s4.anilist.co", "cdn.myanimelist.net"} {
 		if host == domain || strings.HasSuffix(host, "."+domain) {
 			return true
 		}

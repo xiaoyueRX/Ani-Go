@@ -1870,6 +1870,7 @@ func (s *Server) handleScheduleBangumi(w http.ResponseWriter, r *http.Request) {
 	var subs []database.Subscription
 	database.DB.Find(&subs)
 	schedule, subscribed := scheduleSubscriptions(schedule, subs)
+	schedule = s.enrichSchedulePosters(schedule, subs)
 	subStats := make(map[uint]map[string]int)
 	for _, sub := range subs {
 		subStats[sub.ID] = map[string]int{
@@ -1990,6 +1991,7 @@ func (s *Server) handleSchedule(w http.ResponseWriter, r *http.Request) {
 	database.DB.Find(&subs)
 
 	schedule, subscribed := scheduleSubscriptions(schedule, subs)
+	schedule = s.enrichSchedulePosters(schedule, subs)
 	subStats := make(map[uint]map[string]int) // subID → {downloaded, total}
 
 	// 批量统计已下载集数（避免 N+1 查询）
@@ -2110,7 +2112,20 @@ func (s *Server) handleProxyImage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, err := client.Do(req)
-	if err != nil {
+	if (err != nil || (resp != nil && resp.StatusCode != http.StatusOK)) && (strings.Contains(imageURL, "mikanani.me") || strings.Contains(imageURL, "mikanime.tv")) {
+		if resp != nil {
+			resp.Body.Close()
+		}
+		altURL := strings.Replace(strings.Replace(imageURL, "mikanani.me", "mikanani.kas.pub", 1), "mikanime.tv", "mikanani.kas.pub", 1)
+		if altParsed, aErr := url.Parse(altURL); aErr == nil && allowedImageURL(altParsed) {
+			if altReq, rErr := http.NewRequestWithContext(r.Context(), http.MethodGet, altURL, nil); rErr == nil {
+				altReq.Header.Set("User-Agent", req.Header.Get("User-Agent"))
+				altReq.Header.Set("Referer", "https://mikanani.kas.pub/")
+				resp, err = client.Do(altReq)
+			}
+		}
+	}
+	if err != nil || resp == nil {
 		http.Error(w, "fetch failed", http.StatusBadGateway)
 		return
 	}

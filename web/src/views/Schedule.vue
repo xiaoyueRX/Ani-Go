@@ -445,12 +445,71 @@ function openCustomFormFromModal() {
   })
 }
 
+const hdCoverMap = ref<Record<string, string>>({})
+const hdCoverTried = new Set<string>()
+
 function proxyImage(url: string | undefined): string {
   if (!url) return ''
   if (url.includes('api/proxy/image')) return url
   let target = url
   if (url.startsWith('//')) target = 'https:' + url
   return `/api/proxy/image?url=${encodeURIComponent(target)}`
+}
+
+function getItemCover(item: TorrentItem): string {
+  const url = hdCoverMap.value[item.title] || item.cover_url
+  return proxyImage(url)
+}
+
+async function resolveHDCover(item: TorrentItem): Promise<string> {
+  if (!item?.title || hdCoverTried.has(item.title)) return ''
+  hdCoverTried.add(item.title)
+  try {
+    const params: Record<string, string> = { title: item.title }
+    if (item.source === 'BGM.tv' && item.bangumi_id) {
+      params.bgm_id = item.bangumi_id
+    }
+    const { data } = await request.get('/schedule/hd-cover', { params, timeout: 12000 })
+    const cover = String(data?.cover_url || '').trim()
+    if (cover) {
+      hdCoverMap.value = { ...hdCoverMap.value, [item.title]: cover }
+      return cover
+    }
+  } catch {}
+  return ''
+}
+
+async function handleCoverError(item: TorrentItem, e: Event) {
+  const img = e.target as HTMLImageElement | null
+  if (!img) return
+  if (!hdCoverTried.has(item.title)) {
+    const fallback = await resolveHDCover(item)
+    if (fallback) {
+      img.style.opacity = '1'
+      return
+    }
+  }
+  img.style.opacity = '0'
+}
+
+async function hydrateMissingCovers(days: WeekDay[]) {
+  const missing: TorrentItem[] = []
+  for (const day of days) {
+    for (const item of day.items || []) {
+      if (!item.cover_url && !hdCoverMap.value[item.title] && !hdCoverTried.has(item.title)) {
+        missing.push(item)
+      }
+    }
+  }
+  const concurrency = 4
+  let idx = 0
+  const workers = Array.from({ length: Math.min(concurrency, missing.length) }, async () => {
+    while (idx < missing.length) {
+      const current = missing[idx++]
+      if (current) await resolveHDCover(current)
+    }
+  })
+  await Promise.all(workers)
 }
 
 const seasonNotice = ref('')
@@ -468,6 +527,7 @@ function seasonLabel(season: number): string {
 
 function applyScheduleData(data: any) {
   weekDays.value = data?.days || []
+  void hydrateMissingCovers(weekDays.value)
   subscribedIds.value = data?.subscribed || {}
   subStats.value = data?.stats || data?.sub_stats || {}
 
@@ -959,14 +1019,14 @@ onUnmounted(() => {
                 </div>
 
                 <img
-                  v-if="item.cover_url"
-                  :src="proxyImage(item.cover_url)"
+                  v-if="getItemCover(item)"
+                  :src="getItemCover(item)"
                   :alt="item.title"
                   class="relative z-10 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                   loading="lazy"
                   decoding="async"
                   referrerpolicy="no-referrer"
-                  @error="(e: Event) => { (e.target as HTMLImageElement).style.opacity = '0' }"
+                  @error="(e: Event) => handleCoverError(item, e)"
                 />
 
                 <div class="absolute inset-0 z-10 bg-gradient-to-t from-black/90 via-black/25 to-transparent"></div>
@@ -1010,14 +1070,14 @@ onUnmounted(() => {
                   <Image :size="28" />
                 </div>
                 <img
-                  v-if="item.cover_url"
-                  :src="proxyImage(item.cover_url)"
+                  v-if="getItemCover(item)"
+                  :src="getItemCover(item)"
                   :alt="item.title"
                   class="relative z-10 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                   loading="lazy"
                   decoding="async"
                   referrerpolicy="no-referrer"
-                  @error="(e: Event) => { (e.target as HTMLImageElement).style.opacity = '0' }"
+                  @error="(e: Event) => handleCoverError(item, e)"
                 />
                 <div class="absolute inset-0 z-10 bg-gradient-to-t from-black/90 via-black/25 to-transparent"></div>
                 <div class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1">

@@ -286,7 +286,7 @@ func (p *TMDBProvider) SearchAnime(ctx context.Context, title string) ([]core.An
 		}
 		coverURL := ""
 		if r.PosterPath != "" {
-			coverURL = "https://image.tmdb.org/t/p/w500" + r.PosterPath
+			coverURL = "https://image.tmdb.org/t/p/w780" + r.PosterPath
 		}
 		animes = append(animes, core.Anime{
 			ID:          strconv.Itoa(r.ID),
@@ -337,7 +337,7 @@ func (p *TMDBProvider) SearchMovies(ctx context.Context, title string) ([]core.A
 		}
 		coverURL := ""
 		if r.PosterPath != "" {
-			coverURL = "https://image.tmdb.org/t/p/w500" + r.PosterPath
+			coverURL = "https://image.tmdb.org/t/p/w780" + r.PosterPath
 		}
 		idStr := strconv.Itoa(r.ID)
 		animes = append(animes, core.Anime{
@@ -436,7 +436,7 @@ func (p *TMDBProvider) GetAnimeForSeason(ctx context.Context, id string, season 
 		}
 		coverURL := ""
 		if detail.PosterPath != "" {
-			coverURL = "https://image.tmdb.org/t/p/w500" + detail.PosterPath
+			coverURL = "https://image.tmdb.org/t/p/w780" + detail.PosterPath
 		}
 		seriesID := ""
 		if detail.BelongsToCollection != nil && detail.BelongsToCollection.Name != "" {
@@ -469,7 +469,7 @@ func (p *TMDBProvider) GetAnimeForSeason(ctx context.Context, id string, season 
 	}
 	coverURL := ""
 	if detail.PosterPath != "" {
-		coverURL = "https://image.tmdb.org/t/p/w500" + detail.PosterPath
+		coverURL = "https://image.tmdb.org/t/p/w780" + detail.PosterPath
 	}
 
 	animeType := detail.Type

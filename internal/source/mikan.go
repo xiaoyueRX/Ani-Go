@@ -671,6 +671,9 @@ func (m *MikanSource) fetchPath(ctx context.Context, path string, weekLabel map[
 			if listItem.Length() > 0 {
 				src, exists := listItem.Find(".b-lazy").Attr("data-src")
 				if exists && src != "" {
+					if qIdx := strings.Index(src, "?"); qIdx > 0 {
+						src = src[:qIdx]
+					}
 					if strings.HasPrefix(src, "/") {
 						cover = "https://" + domain + src
 					} else {
