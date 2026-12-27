@@ -1569,6 +1569,7 @@ export default {
         title: 'Search Exception',
         failed: 'Search failed, please retry later',
         timeout: 'Search timeout, please check source connectivity',
+        rawDetails: 'View raw network error',
       },
       empty: {
         title: 'No Resources Found',
@@ -1577,6 +1578,7 @@ export default {
         welcomeDesc: 'Search simultaneously across Mikan, Nyaa, ACG.RIP, and AnimeTosho with one-click subscribe',
         noResults: 'No Matching Results',
         noResultsDesc: 'Check keyword spelling or switch data sources / enable AI expansion',
+        noHistory: 'No recent search history yet. Try a trending tag on the right.',
       },
       modal: {
         title: 'Select Subgroup Preference',
@@ -1592,6 +1594,12 @@ export default {
       },
       subscribed: 'Subscribed: {title}',
       subscribeFailed: 'Subscribe failed: {error}',
+      sourcesLabel: 'Sources:',
+      builtIn: 'Built-in',
+      sourceTags: { acgrip: 'CN Mirror', nyaa: 'Global', animetosho: 'Mirror Index' },
+      sourceEnabledToast: 'Enabled {label} search source',
+      sourceDisabledToast: 'Disabled {label} search source',
+      sourceToggleFailed: 'Failed to toggle {label}',
     },
     wizard: {
       title: "Welcome to Ani-Go",

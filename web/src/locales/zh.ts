@@ -1569,6 +1569,7 @@ export default {
         title: '检索异常',
         failed: '检索失败，请稍后重试',
         timeout: '检索超时，请检查数据源网络',
+        rawDetails: '查看原始网络错误',
       },
       empty: {
         title: '未找到相关资源',
@@ -1577,6 +1578,7 @@ export default {
         welcomeDesc: '聚合 Mikan、Nyaa、ACG.RIP、AnimeTosho 多源检索，支持一键追番与磁链获取',
         noResults: '未找到匹配结果',
         noResultsDesc: '请检查关键字拼写，或切换数据源 / 开启 AI 智能联想',
+        noHistory: '暂无最近搜索记录，试试从右侧热门词条发起检索。',
       },
       modal: {
         title: '选择字幕组偏好',
@@ -1592,6 +1594,12 @@ export default {
       },
       subscribed: '成功添加追番: {title}',
       subscribeFailed: '订阅失败: {error}',
+      sourcesLabel: '检索数据源:',
+      builtIn: '内置',
+      sourceTags: { acgrip: '国内友站', nyaa: '海外主站', animetosho: '镜像索引' },
+      sourceEnabledToast: '已开启 {label} 搜索源',
+      sourceDisabledToast: '已关闭 {label} 搜索源',
+      sourceToggleFailed: '切换 {label} 失败',
     },
     wizard: {
       title: "欢迎使用 Ani-Go",

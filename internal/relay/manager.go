@@ -4,11 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/url"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -18,8 +15,6 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"gorm.io/gorm"
 )
-
-const stagingParentDirName = ".anigo-relay-staging"
 
 // RemoteQBFactory 根据当前热配置构造远程 qBittorrent 客户端。
 type RemoteQBFactory func(cfg Config) (RemoteQB, error)
@@ -620,21 +615,29 @@ func (m *Manager) CancelTask(ctx context.Context, id uint) (TaskView, error) {
 
 	// 若存在未清理的远程任务，尽力清理释放远程空间
 	if row.RemoteHash != "" && !row.RemoteCleaned {
-		if cfg, err := LoadConfig(db); err == nil && cfg.RemoteQBURL != "" {
-			if remoteQB, err := m.remoteQBFactory(cfg); err == nil {
-				if err := remoteQB.DeleteTorrent(ctx, row.RemoteHash, true); err == nil {
-					row.RemoteCleaned = true
-					row.TimelineJSON = appendTimelineEntry(row.TimelineJSON, TimelineEntry{
-						At:      m.now(),
-						State:   StateCancelled,
-						Message: "已清理远程节点中转任务",
-					})
-				}
+		cfg, cfgErr := LoadConfig(db)
+		if cfgErr != nil {
+			log.Printf("⚠️ [RemoteRelay] 取消任务 #%d 时读取配置失败，跳过远程清理: %v", row.ID, cfgErr)
+		} else if cfg.RemoteQBURL != "" {
+			remoteQB, qbErr := m.remoteQBFactory(cfg)
+			if qbErr != nil {
+				log.Printf("⚠️ [RemoteRelay] 取消任务 #%d 时构造远程 qB 客户端失败: %v", row.ID, qbErr)
+			} else if delErr := remoteQB.DeleteTorrent(ctx, row.RemoteHash, true); delErr != nil {
+				log.Printf("⚠️ [RemoteRelay] 取消任务 #%d 时清理远程副本失败: %v", row.ID, delErr)
+			} else {
+				row.RemoteCleaned = true
+				row.TimelineJSON = appendTimelineEntry(row.TimelineJSON, TimelineEntry{
+					At:      m.now(),
+					State:   StateCancelled,
+					Message: "已清理远程节点中转任务",
+				})
 			}
 		}
 	}
 
-	_ = db.Save(&row).Error
+	if err := db.Save(&row).Error; err != nil {
+		log.Printf("⚠️ [RemoteRelay] 保存任务 #%d 取消后时间线失败: %v", row.ID, err)
+	}
 	return ToTaskView(row), nil
 }
 
@@ -675,15 +678,19 @@ func (m *Manager) RetryTask(ctx context.Context, id uint) (TaskView, error) {
 	nextState := StateDetectedSlow
 	resumeMsg := "手动触发重试，将重新推送至远程节点"
 	if row.RemoteHash != "" && !row.RemoteCleaned && cfg.RemoteQBURL != "" {
-		if remoteQB, err := m.remoteQBFactory(cfg); err == nil {
-			if _, err := remoteQB.GetTorrent(ctx, row.RemoteHash); err == nil {
+		if remoteQB, qbErr := m.remoteQBFactory(cfg); qbErr == nil {
+			if _, getErr := remoteQB.GetTorrent(ctx, row.RemoteHash); getErr == nil {
 				// 远程副本仍存在：先暂停本地任务（尽力）再直接进入远程轮询/回传阶段，避免重复下载
 				if m.localDL != nil && row.LocalHash != "" && !row.LocalCleaned {
-					_ = m.localDL.Pause(ctx, row.LocalHash)
+					if pauseErr := m.localDL.Pause(ctx, row.LocalHash); pauseErr != nil {
+						log.Printf("⚠️ [RemoteRelay] 重试任务 #%d 接续远程副本前暂停本地任务失败: %v", row.ID, pauseErr)
+					}
 				}
 				nextState = StateDispatchedRemote
 				resumeMsg = "手动触发重试，检测到远程副本仍存在，将直接接续拉取与校验"
 			}
+		} else {
+			log.Printf("⚠️ [RemoteRelay] 重试任务 #%d 检查远程副本时初始化客户端失败: %v", row.ID, qbErr)
 		}
 	}
 
@@ -704,7 +711,7 @@ func (m *Manager) RetryTask(ctx context.Context, id uint) (TaskView, error) {
 }
 
 // ============================================================
-// 内部状态机实现
+// 慢种判定与查询辅助
 // ============================================================
 
 func normalizeHash(hash string) string {
@@ -852,6 +859,7 @@ func (m *Manager) loadEpisodesByHash(db *gorm.DB) map[string]database.Episode {
 	res := make(map[string]database.Episode)
 	var eps []database.Episode
 	if err := db.Where("torrent_hash <> ''").Find(&eps).Error; err != nil {
+		log.Printf("⚠️ [RemoteRelay] 预加载剧集哈希映射失败: %v", err)
 		return res
 	}
 	for _, ep := range eps {
@@ -872,11 +880,15 @@ func (m *Manager) resolveTorrentSource(db *gorm.DB, hash, name string) (magnetUR
 		if err := db.Where("LOWER(torrent_hash) = ?", norm).First(&ep).Error; err == nil {
 			magnetURL = strings.TrimSpace(ep.MagnetURL)
 			torrentURL = strings.TrimSpace(ep.TorrentURL)
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			log.Printf("⚠️ [RemoteRelay] 从剧集表查询种子源失败 (hash=%s): %v", norm, err)
 		}
 		if magnetURL == "" && torrentURL == "" {
 			var rec database.DownloadRecord
 			if err := db.Where("LOWER(torrent_hash) = ?", norm).First(&rec).Error; err == nil {
 				torrentURL = strings.TrimSpace(rec.TorrentURL)
+			} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+				log.Printf("⚠️ [RemoteRelay] 从下载记录表查询种子源失败 (hash=%s): %v", norm, err)
 			}
 		}
 	}
@@ -887,630 +899,4 @@ func (m *Manager) resolveTorrentSource(db *gorm.DB, hash, name string) (magnetUR
 		}
 	}
 	return magnetURL, torrentURL
-}
-
-func (m *Manager) createAndDispatchCandidate(
-	ctx context.Context,
-	db *gorm.DB,
-	cfg Config,
-	remoteQB RemoteQB,
-	cand SlowCandidate,
-) (TaskView, error) {
-	now := m.now()
-	magnetURL, torrentURL := m.resolveTorrentSource(db, cand.Hash, cand.Name)
-
-	row := database.RelayTask{
-		EpisodeID:      cand.EpisodeID,
-		SubscriptionID: cand.SubscriptionID,
-		TorrentName:    cand.Name,
-		LocalHash:      normalizeHash(cand.Hash),
-		MagnetURL:      magnetURL,
-		TorrentURL:     torrentURL,
-		LocalSavePath:  cand.SavePath,
-		RemoteSavePath: cfg.RemoteDir,
-		TransferMode:   cfg.TransferMode,
-		State:          StateDetectedSlow,
-		DryRun:         false,
-		LocalSpeedBps:  cand.SpeedDownBps,
-		TotalBytes:     cand.Size,
-		DetectedAt:     &now,
-		TimelineJSON: encodeTimeline([]TimelineEntry{
-			{
-				At:      now,
-				State:   StateDetectedSlow,
-				Message: "检测到本地慢速下载任务，准备接力至远程下载器",
-				Detail:  cand.Reason,
-			},
-		}),
-	}
-	if err := db.Create(&row).Error; err != nil {
-		return TaskView{}, err
-	}
-
-	if err := m.dispatchTask(ctx, db, cfg, remoteQB, &row); err != nil {
-		return ToTaskView(row), err
-	}
-	return ToTaskView(row), nil
-}
-
-func (m *Manager) dispatchTask(
-	ctx context.Context,
-	db *gorm.DB,
-	cfg Config,
-	remoteQB RemoteQB,
-	row *database.RelayTask,
-) error {
-	sourceURL := strings.TrimSpace(row.MagnetURL)
-	if sourceURL == "" {
-		sourceURL = strings.TrimSpace(row.TorrentURL)
-	}
-	if sourceURL == "" {
-		sourceURL, _ = m.resolveTorrentSource(db, row.LocalHash, row.TorrentName)
-	}
-	if sourceURL == "" {
-		return m.failTask(ctx, db, row, "无法解析可用于远程投递的磁力链接或种子地址", false)
-	}
-
-	if m.localDL == nil {
-		return m.failTask(ctx, db, row, ErrDownloaderUnavailable.Error(), false)
-	}
-
-	// 1. 先暂停本地慢速任务，避免双端竞争带宽与本地磁盘写入冲突
-	if err := m.localDL.Pause(ctx, row.LocalHash); err != nil {
-		return m.failTask(ctx, db, row, fmt.Sprintf("暂停本地慢速任务失败: %v", err), false)
-	}
-
-	// 2. 推送至远程 qBittorrent；失败时自动恢复本地任务回退
-	if err := remoteQB.AddTorrent(ctx, sourceURL, cfg.RemoteDir, cfg.RemoteQBCategory, []string{"ani-go-relay"}); err != nil {
-		return m.failTask(ctx, db, row, fmt.Sprintf("推送至远程 qBittorrent 失败: %v", err), true)
-	}
-
-	now := m.now()
-	row.RemoteHash = normalizeHash(row.LocalHash)
-	if cfg.RemoteDir != "" {
-		row.RemoteSavePath = cfg.RemoteDir
-	}
-	row.TransferMode = cfg.TransferMode
-	row.State = StateDispatchedRemote
-	row.DispatchedAt = &now
-	row.LastError = ""
-	row.TimelineJSON = appendTimelineEntry(row.TimelineJSON, TimelineEntry{
-		At:      now,
-		State:   StateDispatchedRemote,
-		Message: "已暂停本地慢种并成功推送至远程 qBittorrent",
-	})
-	return db.Save(row).Error
-}
-
-func (m *Manager) registerRunningTask(id uint, parent context.Context) (context.Context, func(), bool) {
-	m.taskMu.Lock()
-	defer m.taskMu.Unlock()
-	if _, busy := m.runningTasks[id]; busy {
-		return nil, nil, false
-	}
-	taskCtx, cancel := context.WithCancel(parent)
-	m.runningTasks[id] = cancel
-	release := func() {
-		m.taskMu.Lock()
-		delete(m.runningTasks, id)
-		m.taskMu.Unlock()
-		cancel()
-	}
-	return taskCtx, release, true
-}
-
-func (m *Manager) cancelRunningTask(id uint) {
-	m.taskMu.Lock()
-	cancel, ok := m.runningTasks[id]
-	m.taskMu.Unlock()
-	if ok && cancel != nil {
-		cancel()
-	}
-}
-
-func (m *Manager) isTaskCancelled(db *gorm.DB, id uint) bool {
-	var state string
-	if err := db.Model(&database.RelayTask{}).Select("state").Where("id = ?", id).Scan(&state).Error; err != nil {
-		return false
-	}
-	return state == StateCancelled
-}
-
-func (m *Manager) advanceOneTask(
-	ctx context.Context,
-	db *gorm.DB,
-	cfg Config,
-	remoteQB RemoteQB,
-	row database.RelayTask,
-) error {
-	taskCtx, release, acquired := m.registerRunningTask(row.ID, ctx)
-	if !acquired {
-		return nil
-	}
-	defer release()
-
-	// 重新加载最新数据库行，防止并发 cancel/update 脏写
-	if err := db.First(&row, row.ID).Error; err != nil {
-		return err
-	}
-	if !IsActiveState(row.State) {
-		return nil
-	}
-
-	// Step 1: detected_slow -> dispatched_remote
-	if row.State == StateDetectedSlow {
-		if err := m.dispatchTask(taskCtx, db, cfg, remoteQB, &row); err != nil {
-			return err
-		}
-	}
-
-	var remoteFiles []TransferFile
-
-	// Step 2: dispatched_remote / remote_downloading -> transferring
-	if row.State == StateDispatchedRemote || row.State == StateRemoteDownloading {
-		remoteTask, err := remoteQB.GetTorrent(taskCtx, row.RemoteHash)
-		if err != nil {
-			// 刚推送的种子可能短暂未索引完成，在 dispatched_remote 阶段宽容等待；若已被删除且超过 5 分钟再判失败
-			if row.State == StateDispatchedRemote && row.DispatchedAt != nil && m.now().Sub(*row.DispatchedAt) < 5*time.Minute {
-				return nil
-			}
-			return m.failTask(taskCtx, db, &row, fmt.Sprintf("查询远程任务状态失败: %v", err), true)
-		}
-
-		lowerStatus := strings.ToLower(strings.TrimSpace(remoteTask.Status))
-		if lowerStatus == "error" || lowerStatus == "missingfiles" {
-			return m.failTask(taskCtx, db, &row, fmt.Sprintf("远程 qBittorrent 任务异常 (%s)", remoteTask.Status), true)
-		}
-
-		row.RemoteSpeedBps = remoteTask.SpeedDown
-		row.RemoteProgress = float64(remoteTask.Progress)
-		if remoteTask.Size > 0 {
-			row.TotalBytes = remoteTask.Size
-		}
-		if strings.TrimSpace(remoteTask.SavePath) != "" {
-			row.RemoteSavePath = remoteTask.SavePath
-		}
-
-		if row.State == StateDispatchedRemote {
-			row.State = StateRemoteDownloading
-			row.TimelineJSON = appendTimelineEntry(row.TimelineJSON, TimelineEntry{
-				At:      m.now(),
-				State:   StateRemoteDownloading,
-				Message: "远程 qBittorrent 已接管下载",
-				Detail:  fmt.Sprintf("progress=%.1f%% speed=%d B/s", remoteTask.Progress*100, remoteTask.SpeedDown),
-			})
-			if err := db.Save(&row).Error; err != nil {
-				return err
-			}
-		}
-
-		if !remoteTask.IsComplete() {
-			return db.Save(&row).Error
-		}
-
-		// 远程已下载完成：先停种再拉取文件清单
-		if err := remoteQB.StopTorrent(taskCtx, row.RemoteHash); err != nil {
-			return m.failTask(taskCtx, db, &row, fmt.Sprintf("远程任务完成后停种失败: %v", err), true)
-		}
-		files, err := remoteQB.ListFiles(taskCtx, row.RemoteHash)
-		if err != nil {
-			return m.failTask(taskCtx, db, &row, fmt.Sprintf("获取远程文件清单失败: %v", err), true)
-		}
-		remoteFiles = files
-
-		now := m.now()
-		row.State = StateTransferring
-		row.TransferMode = cfg.TransferMode
-		row.TransferStartedAt = &now
-		row.RemoteProgress = 1.0
-		row.TimelineJSON = appendTimelineEntry(row.TimelineJSON, TimelineEntry{
-			At:      now,
-			State:   StateTransferring,
-			Message: fmt.Sprintf("远程下载完成并已停种，开始通过 %s 回传 %d 个文件", cfg.TransferMode, len(files)),
-		})
-		if err := db.Save(&row).Error; err != nil {
-			return err
-		}
-	}
-
-	// Step 3: transferring -> verifying
-	if row.State == StateTransferring {
-		if len(remoteFiles) == 0 {
-			files, err := remoteQB.ListFiles(taskCtx, row.RemoteHash)
-			if err != nil {
-				return m.failTask(taskCtx, db, &row, fmt.Sprintf("重新获取远程文件清单失败: %v", err), true)
-			}
-			remoteFiles = files
-		}
-		if strings.TrimSpace(row.LocalSavePath) == "" {
-			return m.failTask(taskCtx, db, &row, "本地下载保存目录为空，无法落盘回传文件", true)
-		}
-		adapter, err := m.transferAdapterFactory(cfg)
-		if err != nil {
-			return m.failTask(taskCtx, db, &row, fmt.Sprintf("初始化回传适配器失败: %v", err), true)
-		}
-
-		stageDir := m.stageDir(row.LocalSavePath, row.ID)
-		_ = os.RemoveAll(stageDir)
-		if err := os.MkdirAll(stageDir, 0755); err != nil {
-			return m.failTask(taskCtx, db, &row, fmt.Sprintf("创建本地暂存目录失败: %v", err), true)
-		}
-
-		txRes, err := adapter.Transfer(taskCtx, TransferRequest{
-			TaskID:             row.ID,
-			TorrentName:        row.TorrentName,
-			RemoteSavePath:     row.RemoteSavePath,
-			LocalStageDir:      stageDir,
-			Files:              remoteFiles,
-			BandwidthLimitKBps: cfg.BandwidthLimitKBps,
-			OnProgress: func() func(int64, int64) {
-				var lastWrite time.Time
-				var lastBytes int64
-				return func(transferredBytes int64, speedBps int64) {
-					now := time.Now()
-					finished := row.TotalBytes > 0 && transferredBytes >= row.TotalBytes
-					if !finished && !lastWrite.IsZero() && now.Sub(lastWrite) < 1500*time.Millisecond && transferredBytes-lastBytes < 8<<20 {
-						return
-					}
-					lastWrite = now
-					lastBytes = transferredBytes
-					_ = db.Model(&database.RelayTask{}).Where("id = ?", row.ID).Updates(map[string]any{
-						"transferred_bytes":  transferredBytes,
-						"transfer_speed_bps": speedBps,
-					}).Error
-				}
-			}(),
-		})
-		if err != nil {
-			m.cleanupStageDir(row.LocalSavePath, row.ID)
-			if m.isTaskCancelled(db, row.ID) {
-				return nil
-			}
-			// 回传失败绝不删除远程副本
-			return m.failTask(taskCtx, db, &row, fmt.Sprintf("回传远程文件失败（已保留远程副本）: %v", err), true)
-		}
-
-		if m.isTaskCancelled(db, row.ID) {
-			m.cleanupStageDir(row.LocalSavePath, row.ID)
-			return nil
-		}
-
-		row.TransferredBytes = txRes.TransferredBytes
-		row.TransferSpeedBps = txRes.AverageSpeedBps
-		if txRes.TotalBytes > 0 {
-			row.TotalBytes = txRes.TotalBytes
-		}
-		row.State = StateVerifying
-		row.TimelineJSON = appendTimelineEntry(row.TimelineJSON, TimelineEntry{
-			At:      m.now(),
-			State:   StateVerifying,
-			Message: fmt.Sprintf("回传完成 (%d 字节)，开始文件大小与完整性校验", txRes.TransferredBytes),
-		})
-		if err := db.Save(&row).Error; err != nil {
-			return err
-		}
-	}
-
-	// Step 4: verifying -> completed
-	if row.State == StateVerifying {
-		if len(remoteFiles) == 0 {
-			files, err := remoteQB.ListFiles(taskCtx, row.RemoteHash)
-			if err != nil {
-				m.cleanupStageDir(row.LocalSavePath, row.ID)
-				return m.failTask(taskCtx, db, &row, fmt.Sprintf("校验阶段获取远程文件清单失败（已保留远程副本）: %v", err), true)
-			}
-			remoteFiles = files
-		}
-
-		stageDir := m.stageDir(row.LocalSavePath, row.ID)
-		verifiedFiles, verifyErr := verifyStagedFiles(stageDir, remoteFiles)
-		if verifyErr != nil {
-			// 核心红线保护：大小/完整性校验失败绝不删除远程副本！
-			m.cleanupStageDir(row.LocalSavePath, row.ID)
-			return m.failTask(taskCtx, db, &row, fmt.Sprintf("文件完整性校验失败（已保护并保留远程副本）: %v", verifyErr), true)
-		}
-
-		if m.isTaskCancelled(db, row.ID) {
-			m.cleanupStageDir(row.LocalSavePath, row.ID)
-			return nil
-		}
-
-		verifiedAt := m.now()
-		row.VerifiedAt = &verifiedAt
-		row.VerifiedFiles = len(verifiedFiles)
-
-		// 1) 校验通过后，先移除本地僵死任务（deleteFiles=false 避免误删本地目标目录中既有文件），释放句柄
-		if m.localDL != nil && row.LocalHash != "" && !row.LocalCleaned {
-			if err := m.localDL.Delete(taskCtx, row.LocalHash, false); err != nil {
-				row.TimelineJSON = appendTimelineEntry(row.TimelineJSON, TimelineEntry{
-					At:      m.now(),
-					State:   StateVerifying,
-					Message: "清理本地僵死任务返回提示（继续落盘入库）",
-					Detail:  err.Error(),
-				})
-			} else {
-				row.LocalCleaned = true
-			}
-		}
-
-		// 2) 将已校验文件从暂存目录原子落盘至本地下载目录
-		installed, installErr := installVerifiedFiles(row.LocalSavePath, verifiedFiles)
-		m.cleanupStageDir(row.LocalSavePath, row.ID)
-		if installErr != nil {
-			return m.failTask(taskCtx, db, &row, fmt.Sprintf("已校验文件落盘失败（已保留远程副本）: %v", installErr), false)
-		}
-
-		// 3) 绑定校验后的文件元数据并交由 Ani-Go 整理入库
-		m.handoffToOrganizer(taskCtx, db, row, installed)
-
-		// 4) 按热配置决定是否清理远程副本（仅在校验通过并落盘后执行）
-		if cfg.CleanupRemoteAfterVerify && row.RemoteHash != "" {
-			if err := remoteQB.DeleteTorrent(taskCtx, row.RemoteHash, true); err != nil {
-				row.TimelineJSON = appendTimelineEntry(row.TimelineJSON, TimelineEntry{
-					At:      m.now(),
-					State:   StateVerifying,
-					Message: "本地已校验落盘，但清理远程副本失败（请手动检查远程节点）",
-					Detail:  err.Error(),
-				})
-			} else {
-				row.RemoteCleaned = true
-			}
-		}
-
-		completedAt := m.now()
-		row.State = StateCompleted
-		row.CompletedAt = &completedAt
-		row.LastError = ""
-		row.TimelineJSON = appendTimelineEntry(row.TimelineJSON, TimelineEntry{
-			At:      completedAt,
-			State:   StateCompleted,
-			Message: fmt.Sprintf("中转校验与入库交接完成（文件=%d，远程已清理=%t，本地僵死任务已清理=%t）", row.VerifiedFiles, row.RemoteCleaned, row.LocalCleaned),
-		})
-		return db.Save(&row).Error
-	}
-
-	return nil
-}
-
-func (m *Manager) failTask(ctx context.Context, db *gorm.DB, row *database.RelayTask, reason string, resumeLocal bool) error {
-	now := m.now()
-	row.State = StateFailed
-	row.LastError = reason
-	row.TimelineJSON = appendTimelineEntry(row.TimelineJSON, TimelineEntry{
-		At:      now,
-		State:   StateFailed,
-		Message: "中转流程失败",
-		Detail:  reason,
-	})
-	if resumeLocal && m.localDL != nil && row.LocalHash != "" && !row.LocalCleaned {
-		if err := m.localDL.Resume(ctx, row.LocalHash); err != nil {
-			row.TimelineJSON = appendTimelineEntry(row.TimelineJSON, TimelineEntry{
-				At:      m.now(),
-				State:   StateFailed,
-				Message: "失败回退恢复本地任务警告",
-				Detail:  err.Error(),
-			})
-		} else {
-			row.TimelineJSON = appendTimelineEntry(row.TimelineJSON, TimelineEntry{
-				At:      m.now(),
-				State:   StateFailed,
-				Message: "已回退恢复本地下载任务",
-			})
-		}
-	}
-	_ = db.Save(row).Error
-	return errors.New(reason)
-}
-
-func (m *Manager) stageDir(localSavePath string, taskID uint) string {
-	return filepath.Join(localSavePath, stagingParentDirName, fmt.Sprintf("task-%d", taskID))
-}
-
-func (m *Manager) cleanupStageDir(localSavePath string, taskID uint) {
-	if strings.TrimSpace(localSavePath) == "" {
-		return
-	}
-	_ = os.RemoveAll(m.stageDir(localSavePath, taskID))
-	_ = os.Remove(filepath.Join(localSavePath, stagingParentDirName))
-}
-
-type verifiedStageFile struct {
-	RelPath      string
-	StagePath    string
-	ExpectedSize int64
-	ActualSize   int64
-}
-
-func verifyStagedFiles(stageDir string, expected []TransferFile) ([]verifiedStageFile, error) {
-	if len(expected) == 0 {
-		return nil, errors.New("待校验文件清单为空")
-	}
-	verified := make([]verifiedStageFile, 0, len(expected))
-	var expectedTotal, actualTotal int64
-	for _, f := range expected {
-		if f.Size <= 0 {
-			return nil, fmt.Errorf("文件 %s 期望大小异常: %d", f.RelPath, f.Size)
-		}
-		stagePath, err := safeStagePath(stageDir, f.RelPath)
-		if err != nil {
-			return nil, err
-		}
-		info, err := os.Lstat(stagePath)
-		if err != nil {
-			return nil, fmt.Errorf("缺少已回传文件 %s: %w", f.RelPath, err)
-		}
-		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("回传文件 %s 不是普通文件 (%s)", f.RelPath, info.Mode().Type())
-		}
-		if info.Size() != f.Size {
-			return nil, fmt.Errorf("文件大小校验失败: %s 期望 %d 字节，实际 %d 字节", f.RelPath, f.Size, info.Size())
-		}
-		expectedTotal += f.Size
-		actualTotal += info.Size()
-		verified = append(verified, verifiedStageFile{
-			RelPath:      normalizeRelPath(f.RelPath),
-			StagePath:    stagePath,
-			ExpectedSize: f.Size,
-			ActualSize:   info.Size(),
-		})
-	}
-	if actualTotal != expectedTotal || actualTotal <= 0 {
-		return nil, fmt.Errorf("总字节数校验不一致: 期望 %d，实际 %d", expectedTotal, actualTotal)
-	}
-	return verified, nil
-}
-
-type installedFile struct {
-	RelPath   string
-	FinalPath string
-	Size      int64
-	ModTime   int64
-}
-
-func installVerifiedFiles(localSavePath string, verified []verifiedStageFile) ([]installedFile, error) {
-	if err := os.MkdirAll(localSavePath, 0755); err != nil {
-		return nil, err
-	}
-	installed := make([]installedFile, 0, len(verified))
-	for _, vf := range verified {
-		destPath, err := safeStagePath(localSavePath, vf.RelPath)
-		if err != nil {
-			return nil, err
-		}
-		if err := os.MkdirAll(filepath.Dir(destPath), 0755); err != nil {
-			return nil, err
-		}
-		// 清理可能残留的 qBittorrent 未完成后缀文件
-		_ = os.Remove(destPath + ".!qB")
-		if err := moveFileAtomically(vf.StagePath, destPath); err != nil {
-			return nil, fmt.Errorf("移动 %s 至下载目录失败: %w", vf.RelPath, err)
-		}
-		info, err := os.Lstat(destPath)
-		if err != nil {
-			return nil, err
-		}
-		installed = append(installed, installedFile{
-			RelPath:   filepath.FromSlash(vf.RelPath),
-			FinalPath: destPath,
-			Size:      info.Size(),
-			ModTime:   info.ModTime().UnixNano(),
-		})
-	}
-	return installed, nil
-}
-
-func moveFileAtomically(src, dst string) error {
-	if err := os.Rename(src, dst); err == nil {
-		return nil
-	}
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-
-	tmp := dst + ".anigo-relay.swap"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		_ = os.Remove(tmp)
-		return err
-	}
-	if err := out.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	if err := os.Rename(tmp, dst); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	_ = os.Remove(src)
-	return nil
-}
-
-func (m *Manager) handoffToOrganizer(ctx context.Context, db *gorm.DB, row database.RelayTask, installed []installedFile) {
-	if db == nil {
-		return
-	}
-	var episodes []database.Episode
-	if row.LocalHash != "" {
-		_ = db.Where("LOWER(torrent_hash) = ?", normalizeHash(row.LocalHash)).Find(&episodes).Error
-	}
-	if len(episodes) == 0 && row.EpisodeID > 0 {
-		var ep database.Episode
-		if err := db.First(&ep, row.EpisodeID).Error; err == nil {
-			episodes = append(episodes, ep)
-		}
-	}
-
-	var videos []installedFile
-	for _, f := range installed {
-		if core.IsVideoFile(f.FinalPath) {
-			videos = append(videos, f)
-		}
-	}
-
-	now := m.now()
-	for _, ep := range episodes {
-		if ep.Status == "organized" {
-			continue
-		}
-		updates := map[string]any{
-			"status":               "downloaded",
-			"download_finished_at": now,
-		}
-		var bound *installedFile
-		if ep.SourceFile != "" {
-			for i := range installed {
-				if installed[i].RelPath == filepath.FromSlash(normalizeRelPath(ep.SourceFile)) {
-					bound = &installed[i]
-					break
-				}
-			}
-		} else if len(videos) == 1 {
-			bound = &videos[0]
-		} else if len(videos) > 0 && len(episodes) == 1 {
-			bound = &videos[0]
-		}
-		if bound != nil {
-			updates["download_root"] = row.LocalSavePath
-			updates["source_file"] = bound.RelPath
-			updates["file_size"] = bound.Size
-			updates["source_mod_time"] = bound.ModTime
-		}
-		if err := db.Model(&database.Episode{}).Where("id = ?", ep.ID).Updates(updates).Error; err != nil {
-			log.Printf("⚠️ [RemoteRelay] 更新剧集 %d 入库状态失败: %v", ep.ID, err)
-			continue
-		}
-
-		if m.bus != nil {
-			var animeTitle string
-			if ep.SubscriptionID > 0 {
-				var sub database.Subscription
-				if err := db.Select("title_cn").First(&sub, ep.SubscriptionID).Error; err == nil {
-					animeTitle = sub.TitleCN
-				}
-			}
-			m.bus.Publish(core.Event{
-				Type: core.EventDownloadCompleted,
-				Payload: map[string]any{
-					"episode_id":  ep.ID,
-					"title":       ep.Title,
-					"anime_title": animeTitle,
-					"episode":     ep.Number,
-					"hash":        row.LocalHash,
-					"size":        row.TotalBytes,
-					"relayed":     true,
-				},
-				Time: now,
-			})
-		}
-	}
-
-	if m.onCompleted != nil {
-		m.onCompleted(ctx)
-	}
 }
