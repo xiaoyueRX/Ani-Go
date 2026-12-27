@@ -17,16 +17,11 @@ import SettingsBackupTab from '../components/settings/SettingsBackupTab.vue'
 import SettingsLogsTab from '../components/settings/SettingsLogsTab.vue'
 import SettingsAccountTab from '../components/settings/SettingsAccountTab.vue'
 import {
-  Check, Antenna, Download,
-  Folder, Bell, BellRing, Cpu,
-  Timer, Lock, FileText,
-  Eye, EyeOff, RefreshCw,
-  Database, Sparkles, Palette,
-  Play, AlertCircle, Globe, X,
-  CloudDownload, SlidersHorizontal
+  Check, RefreshCw, Play, AlertCircle, X, Eye, EyeOff
 } from 'lucide-vue-next'
 import { useSettingsCore } from '../composables/useSettingsCore'
 import { useSettingsIntegrations } from '../composables/useSettingsIntegrations'
+import { buildSettingsTabGroups } from './settingsTabs'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -127,54 +122,18 @@ const filteredLogs = computed(() => {
 
 
 
-const tabGroups = computed(() => {
-  const rawGroups = [
-    {
-      name: t('settings.groups.core'),
-      tabs: [
-        { key: 'appearance', label: t('settings.p10.tabAppearance'), icon: Palette },
-        { key: 'paths', label: t('settings.tabs.paths'), icon: Folder },
-        { key: 'downloader', label: t('settings.tabs.downloader'), icon: Download },
-        { key: 'relay', label: t('settings.tabs.relay'), icon: CloudDownload },
-      ]
-    },
-    {
-      name: t('settings.groups.sources'),
-      tabs: [
-        { key: 'sources', label: t('settings.tabs.sources'), icon: Globe },
-        { key: 'mikan', label: t('settings.tabs.mikan'), icon: Antenna },
-        { key: 'bangumi', label: t('settings.tabs.bangumi'), icon: Antenna },
-      ]
-    },
-    {
-      name: t('settings.groups.extensions'),
-      tabs: [
-        { key: 'plugins', label: t('settings.tabs.plugins'), icon: Sparkles },
-        { key: 'ai', label: t('settings.tabs.ai'), icon: Cpu },
-        { key: 'customRegex', label: t('settings.sections.customRegex'), icon: FileText },
-        { key: 'notifications', label: t('settings.tabs.notifications'), icon: BellRing },
-        { key: 'wash', label: t('settings.tabs.wash'), icon: SlidersHorizontal },
-        { key: 'notify', label: t('settings.tabs.notify'), icon: Bell, pluginRequired: 'extended-notifiers' },
-      ]
-    },
-    {
-      name: t('settings.groups.system'),
-      tabs: [
-        { key: 'scheduler', label: t('settings.tabs.scheduler'), icon: Timer },
-        { key: 'backup', label: t('settings.tabs.backup'), icon: Database },
-        { key: 'logs', label: t('settings.tabs.logs'), icon: FileText },
-        { key: 'account', label: t('settings.tabs.account'), icon: Lock },
-      ]
-    }
-  ]
-
-  return rawGroups.map(g => ({
-    ...g,
-    tabs: g.tabs.filter((tab: any) => !tab.pluginRequired || isPluginActive(tab.pluginRequired))
-  }))
-})
+const tabGroups = computed(() => buildSettingsTabGroups(t, isPluginActive))
 
 const allFlatTabs = computed(() => tabGroups.value.flatMap(g => g.tabs))
+const tabSwitching = ref(false)
+let tabSwitchTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearTabSwitchTimer() {
+  if (tabSwitchTimer !== null) {
+    clearTimeout(tabSwitchTimer)
+    tabSwitchTimer = null
+  }
+}
 
 
 
@@ -196,6 +155,12 @@ function loadTabResources(tab: string) {
 }
 
 watch(activeTab, (newTab) => {
+  tabSwitching.value = true
+  clearTabSwitchTimer()
+  tabSwitchTimer = setTimeout(() => {
+    tabSwitching.value = false
+    tabSwitchTimer = null
+  }, 120)
   loadTabResources(newTab)
 })
 
@@ -210,6 +175,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
   if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', pollLogsIfVisible)
+  clearTabSwitchTimer()
   stopLogPolling()
 })
 
@@ -432,8 +398,18 @@ const settingsCtx = reactive({
       <button type="button" @click="error = ''"><X :size="14" /></button>
     </div>
 
-    <div v-if="loading" class="flex justify-center py-24">
-      <span class="loading loading-spinner loading-lg text-[var(--v2-accent)]"></span>
+    <div v-if="loading" data-testid="settings-loading-skeleton" class="flex flex-col lg:flex-row gap-6 items-start animate-pulse">
+      <div class="hidden lg:block w-60 shrink-0 v2-panel p-3 space-y-3">
+        <div class="h-3 w-16 rounded bg-[var(--v2-surface-2)]"></div>
+        <div v-for="i in 6" :key="`nav-${i}`" class="h-8 rounded-lg bg-[var(--v2-surface-2)]"></div>
+      </div>
+      <div class="flex-1 min-w-0 w-full space-y-4">
+        <div class="v2-panel p-5 sm:p-6 space-y-4">
+          <div class="h-4 w-40 rounded bg-[var(--v2-surface-2)]"></div>
+          <div class="h-3 w-64 rounded bg-[var(--v2-surface-2)]"></div>
+          <div v-for="i in 3" :key="`field-${i}`" class="h-10 rounded-lg bg-[var(--v2-surface-2)]"></div>
+        </div>
+      </div>
     </div>
 
     <!-- Linear 风格双栏 Preferences -->
@@ -484,6 +460,12 @@ const settingsCtx = reactive({
 
       <!-- 右侧内容区 -->
       <div class="flex-1 min-w-0 w-full space-y-5">
+        <div v-if="tabSwitching" data-testid="settings-tab-skeleton" class="v2-panel p-5 sm:p-6 space-y-3 animate-pulse">
+          <div class="h-4 w-36 rounded bg-[var(--v2-surface-2)]"></div>
+          <div class="h-3 w-56 rounded bg-[var(--v2-surface-2)]"></div>
+          <div class="h-10 rounded-lg bg-[var(--v2-surface-2)]"></div>
+        </div>
+        <div :class="{ 'opacity-60 pointer-events-none transition-opacity': tabSwitching }" class="space-y-5">
         <!-- 外观与多套主题工坊 -->
         <ThemeAppearancePanel v-if="activeTab === 'appearance'" />
 
@@ -645,6 +627,7 @@ const settingsCtx = reactive({
         <CacheStatsCard v-if="activeTab === 'logs'" />
         <SettingsLogsTab :ctx="settingsCtx" />
         <SettingsAccountTab :ctx="settingsCtx" />
+        </div>
       </div>
     </div>
   </div>

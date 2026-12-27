@@ -738,6 +738,7 @@ export default {
         strmTemplateLabel: '自定义播放地址模板',
         strmTemplateHint: '支持变量：{path}、{path_no_slash}、{path_encoded}、{pick_code}、{file_id}、{sha1}、{name}、{name_encoded}',
         strmStripPrefix: '裁切云盘根前缀（可选）',
+        strmStripPrefixPlaceholder: '/云下载',
         strmOutputDir: '自定义输出目录（留空则按 Ani-Go 媒体库规范路径输出）',
         strmUrlEncode: '对 HTTP 路径分段进行 URL 编码',
         strmOverwrite: '覆盖已存在的同名 .strm 文件',

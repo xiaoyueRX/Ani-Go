@@ -115,6 +115,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     if (name === '../composables/useMediaSyncCleanup') return loadSandboxedTs('composables/useMediaSyncCleanup')
     if (name === '../composables/useAutoWash') return loadSandboxedTs('composables/useAutoWash')
     if (name === '../composables/useNotificationCenter') return loadSandboxedTs('composables/useNotificationCenter')
+    if (name === './settingsTabs') return loadSandboxedTs('views/settingsTabs')
     return name.endsWith('.vue') ? {} : require(name)
   }
   const exports = {}

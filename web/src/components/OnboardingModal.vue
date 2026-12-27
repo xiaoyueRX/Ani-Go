@@ -86,6 +86,7 @@ async function testDownloader() {
 const mikanRssUrl = ref("")
 const bgmUserToken = ref("")
 const STORAGE_KEY = "ani-go-setup-wizard-dismissed"
+let redirectTimer: ReturnType<typeof setTimeout> | null = null
 
 function handleWizardKeydown(e: KeyboardEvent) {
   if (e.key === "Escape" && show.value && !saving.value) {
@@ -95,6 +96,10 @@ function handleWizardKeydown(e: KeyboardEvent) {
 
 onUnmounted(() => {
   window.removeEventListener?.("keydown", handleWizardKeydown)
+  if (redirectTimer !== null) {
+    clearTimeout(redirectTimer)
+    redirectTimer = null
+  }
 })
 
 async function loadInitialSetup() {
@@ -189,7 +194,11 @@ async function finishSetup() {
     show.value = false
     if (changePassword) {
       localStorage.removeItem("token")
-      setTimeout(() => window.location.assign("/login"), 1000)
+      if (redirectTimer !== null) clearTimeout(redirectTimer)
+      redirectTimer = setTimeout(() => {
+        redirectTimer = null
+        window.location.assign("/login")
+      }, 1000)
     }
   } catch (e: any) {
     errorMsg.value = e.response?.data?.error || e.message || t("wizardP5.saveFailed")
@@ -369,7 +378,7 @@ async function finishSetup() {
             </div>
           </div>
 
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2">
             <button type="button" @click="dlType = 'qbittorrent'" class="btn btn-sm rounded-xl font-bold text-xs" :class="dlType === 'qbittorrent' ? 'btn-primary' : 'btn-outline'">qBittorrent</button>
             <button type="button" @click="dlType = 'transmission'" class="btn btn-sm rounded-xl font-bold text-xs" :class="dlType === 'transmission' ? 'btn-primary' : 'btn-outline'">Transmission</button>
             <button type="button" @click="dlType = 'aria2'" class="btn btn-sm rounded-xl font-bold text-xs" :class="dlType === 'aria2' ? 'btn-primary' : 'btn-outline'">Aria2</button>

@@ -217,12 +217,14 @@ test('连通性测试、Dry-Run 扫描、取消与重试任务正常交互', asy
 
 test('SettingsPage 挂载远程中转标签页且中英文 locale 词条完整且无私有硬编码', () => {
   const settingsSrc = readFileSync(new URL('../src/views/SettingsPage.vue', import.meta.url), 'utf8')
+  const settingsTabsSrc = readFileSync(new URL('../src/views/settingsTabs.ts', import.meta.url), 'utf8')
   const panelSrc = readFileSync(new URL('../src/components/RemoteRelayPanel.vue', import.meta.url), 'utf8')
   const zhSrc = readFileSync(new URL('../src/locales/zh.ts', import.meta.url), 'utf8')
   const enSrc = readFileSync(new URL('../src/locales/en.ts', import.meta.url), 'utf8')
 
   assert.match(settingsSrc, /RemoteRelayPanel/)
-  assert.match(settingsSrc, /key:\s*'relay'/)
+  assert.match(settingsSrc, /buildSettingsTabGroups/)
+  assert.match(settingsTabsSrc, /key:\s*'relay'/)
   assert.match(zhSrc, /relay:\s*'远程中转下载'/)
   assert.match(enSrc, /relay:\s*'Remote Relay'/)
 

@@ -193,7 +193,8 @@ onMounted(async () => {
 
 onUnmounted(() => {
   ++catalogRequest; activeView = false; searchRequest?.abort(); groupRequest?.abort()
-  window.removeEventListener('focus', loadPluginTargets)
+  // 与 onMounted 中的 window.addEventListener?.('focus'/'keydown', ...) 一一配对卸载
+  window.removeEventListener?.('focus', loadPluginTargets)
   window.removeEventListener?.('keydown', handleSearchModalKeydown)
 })
 

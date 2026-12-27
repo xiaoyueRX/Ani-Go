@@ -374,7 +374,7 @@ onMounted(loadConfig)
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <label class="block">
               <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmStripPrefix') }}</span>
-              <input v-model="strmConfig.strip_prefix" type="text" placeholder="/云下载"
+              <input v-model="strmConfig.strip_prefix" type="text" :placeholder="t('settings.cloud115.strmStripPrefixPlaceholder')"
                 :spellcheck="false" autocomplete="off" :disabled="strmBusy" class="input input-bordered input-sm w-full" />
             </label>
             <label class="block">

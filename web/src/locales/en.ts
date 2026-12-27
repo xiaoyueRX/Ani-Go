@@ -738,6 +738,7 @@ export default {
         strmTemplateLabel: 'Custom Playback URL Template',
         strmTemplateHint: 'Variables: {path}, {path_no_slash}, {path_encoded}, {pick_code}, {file_id}, {sha1}, {name}, {name_encoded}',
         strmStripPrefix: 'Strip Cloud Root Prefix (optional)',
+        strmStripPrefixPlaceholder: '/Cloud Downloads',
         strmOutputDir: 'Custom Output Directory (blank = Ani-Go media library root)',
         strmUrlEncode: 'URL-encode HTTP path segments',
         strmOverwrite: 'Overwrite existing .strm files',
