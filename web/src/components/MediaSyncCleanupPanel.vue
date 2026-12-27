@@ -315,11 +315,18 @@ function buildCleanupPayload() {
   }
 }
 
+function emitBgmStatusUpdated(status: string | undefined) {
+  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined' && status) {
+    window.dispatchEvent?.(new CustomEvent('anigo-bgm-token-status-updated', { detail: { status } }))
+  }
+}
+
 async function fetchBgmStatus() {
   try {
     const { data } = await request.get('/bgm/token/status')
     if (data && typeof data === 'object') {
       bgmStatus.value = data
+      emitBgmStatusUpdated(data.status)
     }
   } catch (err: any) {
     panelError.value = err?.response?.data?.error || t('settings.syncCleanup.loadFailed')
@@ -335,7 +342,10 @@ async function loadAll() {
       request.get('/mediasync/config'),
       request.get('/seedcleanup/config'),
     ])
-    if (bgmRes?.data) bgmStatus.value = bgmRes.data
+    if (bgmRes?.data) {
+      bgmStatus.value = bgmRes.data
+      emitBgmStatusUpdated(bgmRes.data.status)
+    }
     if (syncRes?.data) applySyncConfigView(syncRes.data)
     if (cleanupRes?.data) applyCleanupConfig(cleanupRes.data)
   } catch (err: any) {
@@ -352,6 +362,7 @@ async function checkBgmToken() {
   try {
     const { data } = await request.post('/bgm/token/check', {})
     bgmStatus.value = data
+    emitBgmStatusUpdated(data?.status)
     if (data.status === 'valid') {
       window.showToast?.(t('settings.syncCleanup.bgmCheckValidToast'), 'success')
     } else if (data.status === 'expired') {
@@ -554,6 +565,19 @@ defineExpose({
         <RefreshCw :size="13" :class="{ 'animate-spin': checkingBgm }" />
         <span>{{ checkingBgm ? $t('settings.syncCleanup.checkingBgm') : $t('settings.syncCleanup.checkBgmNow') }}</span>
       </button>
+    </div>
+
+
+    <div v-if="bgmStatus.status === 'expired'" class="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 space-y-1.5 text-xs text-amber-300">
+      <div class="font-bold flex items-center gap-2">
+        <AlertTriangle :size="14" class="shrink-0" />
+        <span>{{ $t('settings.syncCleanup.bgmGuideTitle') }}</span>
+      </div>
+      <ol class="list-decimal list-inside space-y-1 text-[11px] opacity-90 pl-1">
+        <li>{{ $t('settings.syncCleanup.bgmGuideStep1') }}</li>
+        <li>{{ $t('settings.syncCleanup.bgmGuideStep2') }}</li>
+        <li>{{ $t('settings.syncCleanup.bgmGuideStep3') }}</li>
+      </ol>
     </div>
 
     <div v-if="panelError" class="rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-400">

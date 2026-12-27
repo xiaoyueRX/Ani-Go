@@ -397,14 +397,55 @@ func needsCoverHeal(coverURL string) bool {
 	return strings.Contains(u, "mikanime.tv") || strings.Contains(u, "mikanani.")
 }
 
+// coverHealStatusResult 订阅封面缺失/易失效统计
+type coverHealStatusResult struct {
+	TotalSubscriptions int `json:"total_subscriptions"`
+	MissingCount       int `json:"missing_count"`
+	MikanCount         int `json:"mikan_count"`
+	TotalNeedsHeal     int `json:"total_needs_heal"`
+}
+
+func countSubscriptionCoversNeedingHeal(ctx context.Context) coverHealStatusResult {
+	var res coverHealStatusResult
+	if database.DB == nil {
+		return res
+	}
+	var subs []database.Subscription
+	if err := database.DB.WithContext(ctx).Select("id, cover_url").Find(&subs).Error; err != nil {
+		return res
+	}
+	res.TotalSubscriptions = len(subs)
+	for _, sub := range subs {
+		if strings.TrimSpace(sub.CoverURL) == "" {
+			res.MissingCount++
+			res.TotalNeedsHeal++
+		} else if needsCoverHeal(sub.CoverURL) {
+			res.MikanCount++
+			res.TotalNeedsHeal++
+		}
+	}
+	return res
+}
+
+// handleGetHealCoversStatus 获取订阅封面补全状态统计
+// GET /api/subscriptions/heal-covers/status
+func (s *Server) handleGetHealCoversStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, countSubscriptionCoversNeedingHeal(r.Context()))
+}
+
 // HealMissingSubscriptionCovers 批量为缺失或易失效封面的订阅补全多平台高清海报
 func (s *Server) HealMissingSubscriptionCovers(ctx context.Context, forceMikan bool) (checked, healed int) {
+	checked, healed, _ = s.healMissingSubscriptionCoversDetailed(ctx, forceMikan)
+	return checked, healed
+}
+
+func (s *Server) healMissingSubscriptionCoversDetailed(ctx context.Context, forceMikan bool) (checked, healed, failed int) {
 	if database.DB == nil {
-		return 0, 0
+		return 0, 0, 0
 	}
 	var subs []database.Subscription
 	if err := database.DB.WithContext(ctx).Find(&subs).Error; err != nil {
-		return 0, 0
+		return 0, 0, 0
 	}
 	for _, sub := range subs {
 		isEmpty := strings.TrimSpace(sub.CoverURL) == ""
@@ -428,15 +469,18 @@ func (s *Server) HealMissingSubscriptionCovers(ctx context.Context, forceMikan b
 		cancel()
 		coverURL = UpgradePosterURL(coverURL)
 		if coverURL == "" || coverURL == sub.CoverURL {
+			failed++
 			continue
 		}
 		if err := database.DB.WithContext(ctx).Model(&database.Subscription{}).
 			Where("id = ?", sub.ID).
 			Update("cover_url", coverURL).Error; err == nil {
 			healed++
+		} else {
+			failed++
 		}
 	}
-	return checked, healed
+	return checked, healed, failed
 }
 
 // handleHealSubscriptionCovers 一键补全缺失或失效的订阅高清封面
@@ -445,9 +489,12 @@ func (s *Server) handleHealSubscriptionCovers(w http.ResponseWriter, r *http.Req
 	forceMikan := r.URL.Query().Get("include_mikan") != "false"
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
-	checked, healed := s.HealMissingSubscriptionCovers(ctx, forceMikan)
+	checked, healed, failed := s.healMissingSubscriptionCoversDetailed(ctx, forceMikan)
+	remaining := countSubscriptionCoversNeedingHeal(ctx).TotalNeedsHeal
 	writeJSON(w, http.StatusOK, map[string]int{
-		"checked": checked,
-		"healed":  healed,
+		"checked":   checked,
+		"healed":    healed,
+		"failed":    failed,
+		"remaining": remaining,
 	})
 }

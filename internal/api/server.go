@@ -306,6 +306,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/episodes/{id}/status", s.handleUpdateEpisodeStatus)
 	mux.HandleFunc("POST /api/episodes/{id}/retry-organize", s.handleRetryOrganization)
 	mux.HandleFunc("POST /api/subscriptions/{id}/episodes/batch-delete", s.handleBatchDeleteEpisodes)
+	mux.HandleFunc("POST /api/subscriptions/{id}/episodes/cleanup-stalled", s.handleCleanupStalledEpisodes)
 	mux.HandleFunc("POST /api/subscriptions/{id}/verify-files", s.handleVerifyFiles)
 	mux.HandleFunc("POST /api/subscriptions/{id}/episodes/{episodeID}/restore-file", s.handleRestoreFile)
 
@@ -438,6 +439,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/schedule", s.handleSchedule)
 	mux.HandleFunc("GET /api/schedule/bangumi", s.handleScheduleBangumi)
 	mux.HandleFunc("GET /api/schedule/hd-cover", s.handleScheduleHDCover)
+	mux.HandleFunc("GET /api/subscriptions/heal-covers/status", s.handleGetHealCoversStatus)
 	mux.HandleFunc("POST /api/subscriptions/heal-covers", s.handleHealSubscriptionCovers)
 	mux.HandleFunc("GET /api/bangumi/subject/", s.handleGetBangumiSubject)
 	mux.HandleFunc("GET /api/bangumi/auth/link", s.handleBangumiAuthLink)

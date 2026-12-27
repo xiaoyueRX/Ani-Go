@@ -266,6 +266,75 @@ function openDeleteModal() {
   showDeleteModal.value = true
 }
 
+
+interface StalledCleanupItem {
+  id: number
+  season: number
+  number: number
+  title: string
+  status: string
+  reason: 'superseded' | 'stalled' | string
+}
+const cleanupStalledModalOpen = ref(false)
+const cleanupStalledLoading = ref(false)
+const cleanupStalledSubmitting = ref(false)
+const cleanupStalledMode = ref<'all_stalled' | 'mark_failed'>('all_stalled')
+const cleanupStalledItems = ref<StalledCleanupItem[]>([])
+const cleanupStalledError = ref('')
+
+async function openCleanupStalledModal() {
+  if (!sub.value) return
+  cleanupStalledModalOpen.value = true
+  cleanupStalledMode.value = 'all_stalled'
+  cleanupStalledError.value = ''
+  await previewCleanupStalled()
+}
+
+async function previewCleanupStalled() {
+  if (!sub.value) return
+  cleanupStalledLoading.value = true
+  cleanupStalledError.value = ''
+  try {
+    const { data } = await request.post(`/subscriptions/${sub.value.id}/episodes/cleanup-stalled`, {
+      dry_run: true,
+      mode: cleanupStalledMode.value,
+    })
+    cleanupStalledItems.value = data?.items || []
+  } catch (e: any) {
+    cleanupStalledError.value = e?.response?.data?.error || t('detail.stalledCleanup.previewError')
+    cleanupStalledItems.value = []
+  } finally {
+    cleanupStalledLoading.value = false
+  }
+}
+
+async function confirmCleanupStalled() {
+  if (!sub.value || cleanupStalledSubmitting.value || cleanupStalledItems.value.length === 0) return
+  cleanupStalledSubmitting.value = true
+  cleanupStalledError.value = ''
+  try {
+    const { data } = await request.post(`/subscriptions/${sub.value.id}/episodes/cleanup-stalled`, {
+      dry_run: false,
+      mode: cleanupStalledMode.value,
+    })
+    const count = cleanupStalledMode.value === 'mark_failed'
+      ? Number(data?.marked_count ?? 0)
+      : Number(data?.cleaned_count ?? 0)
+    window.showToast?.(
+      cleanupStalledMode.value === 'mark_failed'
+        ? t('detail.stalledCleanup.doneMarked', { count })
+        : t('detail.stalledCleanup.doneDeleted', { count }),
+      'success'
+    )
+    cleanupStalledModalOpen.value = false
+    await fetchDetail()
+  } catch (e: any) {
+    cleanupStalledError.value = e?.response?.data?.error || t('detail.stalledCleanup.error')
+  } finally {
+    cleanupStalledSubmitting.value = false
+  }
+}
+
 async function confirmDeleteSub() {
   if (deletingSub.value) return
   deletingSub.value = true
@@ -878,17 +947,27 @@ onUnmounted(() => {
 
       <!-- 停滞告警条 -->
       <Transition name="fade">
-        <div v-if="sub.stalled_episodes > 0" class="v2-panel border-amber-500/35 bg-amber-500/10 text-amber-400 p-4 sm:p-5 flex items-start gap-4">
-          <div class="w-10 h-10 rounded-xl bg-amber-500/15 flex items-center justify-center shrink-0">
-            <AlertTriangle :size="20" />
+        <div v-if="sub.stalled_episodes > 0" class="v2-panel border-amber-500/35 bg-amber-500/10 text-amber-400 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+          <div class="flex items-start gap-3.5 flex-1 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/15 flex items-center justify-center shrink-0">
+              <AlertTriangle :size="20" />
+            </div>
+            <div class="flex-1 min-w-0">
+              <h3 class="text-sm font-bold">{{ t('detail.warning.title') }}</h3>
+              <p class="text-xs opacity-90 mt-1 leading-relaxed">
+                {{ t('detail.warning.desc', { count: sub.stalled_episodes }) }}
+                <span v-if="sub.stall_timeout_hours > 0" class="font-mono opacity-75 ml-1">({{ sub.stall_timeout_hours }}h)</span>
+              </p>
+            </div>
           </div>
-          <div class="flex-1 min-w-0">
-            <h3 class="text-sm font-bold">{{ t('detail.warning.title') }}</h3>
-            <p class="text-xs opacity-90 mt-1 leading-relaxed">
-              {{ t('detail.warning.desc', { count: sub.stalled_episodes }) }}
-              <span v-if="sub.stall_timeout_hours > 0" class="font-mono opacity-75 ml-1">({{ sub.stall_timeout_hours }}h)</span>
-            </p>
-          </div>
+          <button
+            type="button"
+            class="v2-btn v2-btn-sm border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 shrink-0 self-start sm:self-center"
+            @click="openCleanupStalledModal"
+          >
+            <Trash2 :size="13" />
+            <span>{{ t('detail.stalledCleanup.btn') }}</span>
+          </button>
         </div>
       </Transition>
 
@@ -1273,6 +1352,73 @@ onUnmounted(() => {
           </div>
         </div>
         <div class="modal-backdrop" @click="showDeleteModal = false"></div>
+      </dialog>
+
+      <!-- 残留停滞剧集核销清理 Modal -->
+      <dialog v-if="cleanupStalledModalOpen" class="modal modal-open" @click.self="cleanupStalledModalOpen = false">
+        <div class="modal-box max-w-lg space-y-4">
+          <div class="space-y-1">
+            <h3 class="text-base font-bold text-[var(--v2-ink)]">{{ t('detail.stalledCleanup.title') }}</h3>
+            <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">{{ t('detail.stalledCleanup.desc') }}</p>
+          </div>
+
+          <div class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-400">
+            {{ t('detail.stalledCleanup.safetyNote') }}
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('detail.stalledCleanup.modeLabel') }}</div>
+            <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-[var(--v2-surface-2)] border border-[var(--v2-border)] cursor-pointer text-xs">
+              <input v-model="cleanupStalledMode" type="radio" value="all_stalled" class="radio radio-xs radio-primary" @change="previewCleanupStalled" />
+              <span class="font-medium text-[var(--v2-ink)]">{{ t('detail.stalledCleanup.modeDelete') }}</span>
+            </label>
+            <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-[var(--v2-surface-2)] border border-[var(--v2-border)] cursor-pointer text-xs">
+              <input v-model="cleanupStalledMode" type="radio" value="mark_failed" class="radio radio-xs radio-primary" @change="previewCleanupStalled" />
+              <span class="font-medium text-[var(--v2-ink)]">{{ t('detail.stalledCleanup.modeMarkFailed') }}</span>
+            </label>
+          </div>
+
+          <div v-if="cleanupStalledError" class="rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+            {{ cleanupStalledError }}
+          </div>
+
+          <div v-if="cleanupStalledLoading" class="flex items-center gap-2 py-4 justify-center text-xs text-[var(--v2-ink-muted)]">
+            <RefreshCw :size="14" class="animate-spin text-[var(--v2-accent)]" />
+            <span>{{ t('detail.stalledCleanup.loading') }}</span>
+          </div>
+          <div v-else-if="cleanupStalledItems.length === 0" class="py-4 text-center text-xs text-[var(--v2-ink-muted)]">
+            {{ t('detail.stalledCleanup.empty') }}
+          </div>
+          <div v-else class="max-h-52 overflow-y-auto rounded-xl border border-[var(--v2-border)] divide-y divide-[var(--v2-border)]">
+            <div v-for="item in cleanupStalledItems" :key="item.id" class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+              <div class="min-w-0 truncate">
+                <span class="font-mono text-[var(--v2-accent)] mr-1.5">S{{ item.season || 1 }}E{{ item.number }}</span>
+                <span class="text-[var(--v2-ink)]">{{ item.title || `#${item.id}` }}</span>
+              </div>
+              <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold" :class="item.reason === 'superseded' ? 'bg-sky-500/15 text-sky-400' : 'bg-amber-500/15 text-amber-400'">
+                {{ item.reason === 'superseded' ? t('detail.stalledCleanup.reasonSuperseded') : t('detail.stalledCleanup.reasonStalled') }}
+              </span>
+            </div>
+          </div>
+
+          <div class="flex gap-2 justify-end pt-1">
+            <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" :disabled="cleanupStalledSubmitting" @click="cleanupStalledModalOpen = false">
+              {{ t('common.cancel') }}
+            </button>
+            <button
+              type="button"
+              class="v2-btn v2-btn-sm"
+              :class="cleanupStalledMode === 'mark_failed' ? 'bg-amber-500 border-amber-500 text-zinc-950' : 'bg-red-500 border-red-500 text-white'"
+              :disabled="cleanupStalledSubmitting || cleanupStalledLoading || cleanupStalledItems.length === 0"
+              @click="confirmCleanupStalled"
+            >
+              <RefreshCw v-if="cleanupStalledSubmitting" :size="13" class="animate-spin" />
+              <Trash2 v-else :size="13" />
+              <span>{{ cleanupStalledMode === 'mark_failed' ? t('detail.stalledCleanup.confirmMarkFailed', { count: cleanupStalledItems.length }) : t('detail.stalledCleanup.confirmDelete', { count: cleanupStalledItems.length }) }}</span>
+            </button>
+          </div>
+        </div>
+        <div class="modal-backdrop" @click="cleanupStalledModalOpen = false"></div>
       </dialog>
     </template>
   </div>

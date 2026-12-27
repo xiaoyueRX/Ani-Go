@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"fmt"
+	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"gorm.io/gorm"
@@ -158,4 +161,168 @@ func (s *Server) deleteSubscriptions(ctx context.Context, ids []uint, deleteFile
 		return 0, &deleteFailure{http.StatusInternalServerError, "删除订阅失败"}
 	}
 	return int(affected), nil
+}
+
+type stalledCleanupItem struct {
+	ID     uint   `json:"id"`
+	Season int    `json:"season"`
+	Number float32 `json:"number"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+	Reason string `json:"reason"`
+}
+
+type stalledCleanupRequest struct {
+	DryRun *bool  `json:"dry_run"`
+	Mode   string `json:"mode"`
+}
+
+// handleCleanupStalledEpisodes 安全核销/清理订阅下的残留停滞剧集记录（绝不删除磁盘文件，绝不触碰已整理/已完成剧集）
+// POST /api/subscriptions/{id}/episodes/cleanup-stalled
+func (s *Server) handleCleanupStalledEpisodes(w http.ResponseWriter, r *http.Request) {
+	subID, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "无效的订阅 ID"})
+		return
+	}
+	var sub database.Subscription
+	if err := database.DB.WithContext(r.Context()).First(&sub, subID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			writeJSON(w, http.StatusNotFound, errorResponse{Error: "订阅不存在"})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "查询订阅失败"})
+		return
+	}
+
+	var req stalledCleanupRequest
+	if r.Body != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "请求格式错误"})
+			return
+		}
+	}
+
+	dryRun := true
+	if req.DryRun != nil {
+		dryRun = *req.DryRun
+	}
+	mode := strings.TrimSpace(req.Mode)
+	if mode == "" {
+		mode = "all_stalled"
+	}
+	switch mode {
+	case "all_stalled", "superseded_only", "mark_failed":
+	default:
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "无效的清理模式"})
+		return
+	}
+
+	var episodes []database.Episode
+	if err := database.DB.WithContext(r.Context()).
+		Where("subscription_id = ?", sub.ID).
+		Order("season ASC, number ASC, id ASC").
+		Find(&episodes).Error; err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "查询剧集失败"})
+		return
+	}
+
+	doneSet := make(map[string]bool)
+	for _, e := range episodes {
+		if e.Number > 0 && (e.Status == "organized" || e.Status == "completed") {
+			doneSet[fmt.Sprintf("%d:%g", e.Season, e.Number)] = true
+		}
+	}
+
+	timeout := getStallTimeout()
+	if sub.StallTimeoutHours > 0 {
+		timeout = time.Duration(sub.StallTimeoutHours) * time.Hour
+	}
+
+	var targetIDs []uint
+	items := make([]stalledCleanupItem, 0)
+	supersededCount := 0
+	stalledCount := 0
+
+	for _, e := range episodes {
+		if e.Status != "pending" && e.Status != "downloading" {
+			continue
+		}
+		isSuperseded := e.Number > 0 && doneSet[fmt.Sprintf("%d:%g", e.Season, e.Number)]
+		isStalled := isEpisodeStalled(e, timeout)
+		if !isSuperseded && !isStalled {
+			continue
+		}
+		if isSuperseded {
+			supersededCount++
+		}
+		if isStalled && !isSuperseded {
+			stalledCount++
+		}
+
+		reason := "stalled"
+		if isSuperseded {
+			reason = "superseded"
+		}
+		if mode == "superseded_only" && !isSuperseded {
+			continue
+		}
+		if mode == "mark_failed" && isSuperseded {
+			continue
+		}
+
+		targetIDs = append(targetIDs, e.ID)
+		items = append(items, stalledCleanupItem{
+			ID:     e.ID,
+			Season: e.Season,
+			Number: e.Number,
+			Title:  e.Title,
+			Status: e.Status,
+			Reason: reason,
+		})
+	}
+
+	cleanedCount := 0
+	markedCount := 0
+	if !dryRun && len(targetIDs) > 0 {
+		err = database.DB.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+			if mode == "mark_failed" {
+				res := tx.Model(&database.Episode{}).
+					Where("subscription_id = ? AND id IN ? AND status IN ('pending', 'downloading')", sub.ID, targetIDs).
+					UpdateColumn("manual_status", "failed")
+				if res.Error != nil {
+					return res.Error
+				}
+				markedCount = int(res.RowsAffected)
+				return nil
+			}
+			res := tx.Where("subscription_id = ? AND id IN ? AND status IN ('pending', 'downloading')", sub.ID, targetIDs).
+				Delete(&database.Episode{})
+			if res.Error != nil {
+				return res.Error
+			}
+			cleanedCount = int(res.RowsAffected)
+			return updateEpisodeProgress(tx, sub.ID)
+		})
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "清理停滞剧集失败"})
+			return
+		}
+	}
+
+	remainingStalled := 0
+	if !sub.Completed {
+		remainingStalled = batchStalledCounts([]uint{sub.ID}, timeout)[sub.ID]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"subscription_id":   sub.ID,
+		"dry_run":           dryRun,
+		"mode":              mode,
+		"stalled_count":     stalledCount,
+		"superseded_count":  supersededCount,
+		"cleaned_count":     cleanedCount,
+		"marked_count":      markedCount,
+		"remaining_stalled": remainingStalled,
+		"items":             items,
+	})
 }

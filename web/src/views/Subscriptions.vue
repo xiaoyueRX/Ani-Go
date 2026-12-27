@@ -7,7 +7,7 @@ import request from '../utils/request'
 import {
   Search, Plus, AlertTriangle,
   X, LayoutGrid, List, RefreshCw,
-  RotateCcw, Trash2, Play, Pause, Check, Sparkles, Layers, History, Image,
+  RotateCcw, Trash2, Play, Pause, Check, Sparkles, Layers, History, Image, ImagePlus,
   SlidersHorizontal
 } from 'lucide-vue-next'
 import SubscriptionCard from '../components/SubscriptionCard.vue'
@@ -446,6 +446,48 @@ async function triggerSupplementAll() {
 }
 
 const mergingCollections = ref(false)
+const healingCovers = ref(false)
+const coverHealResult = ref<{ checked: number; healed: number; failed: number; remaining: number } | null>(null)
+
+function needsCoverHealLocal(url: string | undefined): boolean {
+  const u = (url || '').trim().toLowerCase()
+  if (!u) return true
+  return u.includes('mikanime.tv') || u.includes('mikanani.')
+}
+
+const missingCoverCount = computed(() => subs.value.filter(sub => needsCoverHealLocal(sub.cover_url)).length)
+
+async function triggerHealCovers() {
+  if (healingCovers.value) return
+  healingCovers.value = true
+  coverHealResult.value = null
+  try {
+    const { data } = await request.post('/subscriptions/heal-covers')
+    const checked = Number(data?.checked ?? 0)
+    const healed = Number(data?.healed ?? 0)
+    const failed = Number(data?.failed ?? 0)
+    const remaining = Number(data?.remaining ?? 0)
+    coverHealResult.value = { checked, healed, failed, remaining }
+    if (healed > 0 && failed > 0) {
+      window.showToast(t('subs.healCovers.partial', { checked, healed, failed }), 'info')
+    } else if (healed > 0) {
+      window.showToast(t('subs.healCovers.done', { checked, healed }), 'success')
+    } else {
+      window.showToast(t('subs.healCovers.noChanges', { checked }), 'info')
+    }
+    if (healed > 0) await fetchSubscriptions()
+  } catch (e: any) {
+    window.showToast(e.response?.data?.error || t('subs.healCovers.error'), 'error')
+  } finally {
+    healingCovers.value = false
+  }
+}
+
+function listCoverFailed(event: Event) {
+  const img = event.currentTarget as HTMLImageElement
+  if (!img || img.src.startsWith('data:')) return
+  img.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='128' viewBox='0 0 88 128'%3E%3Crect width='88' height='128' fill='%2318181b'/%3E%3Crect x='28' y='48' width='32' height='24' rx='4' fill='none' stroke='%2352525b' stroke-width='2'/%3E%3Ccircle cx='38' cy='56' r='2.5' fill='%2352525b'/%3E%3Cpath d='M30 69l10-9 8 7 4-4 6 6' fill='none' stroke='%2352525b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+}
 
 async function triggerMergeCollections() {
   mergingCollections.value = true
@@ -662,6 +704,24 @@ onUnmounted(() => {
 
             <button
               type="button"
+              class="v2-btn v2-btn-sm"
+              @click="triggerHealCovers"
+              :disabled="loading || healingCovers"
+              :title="$t('subs.healCovers.tooltip')"
+            >
+              <RefreshCw v-if="healingCovers" :size="13" class="animate-spin text-[var(--v2-accent)]" />
+              <ImagePlus v-else :size="13" class="text-[var(--v2-accent)]" />
+              <span>{{ $t('subs.healCovers.btn') }}</span>
+              <span
+                v-if="missingCoverCount > 0 && !healingCovers"
+                class="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-400 tabular-nums"
+              >
+                {{ missingCoverCount }}
+              </span>
+            </button>
+
+            <button
+              type="button"
               class="v2-btn v2-btn-sm hidden md:inline-flex"
               @click="triggerMergeCollections"
               :disabled="loading || mergingCollections"
@@ -775,6 +835,34 @@ onUnmounted(() => {
         </div>
       </Transition>
     </section>
+
+    <!-- 封面补全进度与结果提示 -->
+    <Transition name="fade">
+      <div
+        v-if="healingCovers || coverHealResult"
+        class="v2-panel px-4 py-3 flex items-center justify-between gap-3 border"
+        :class="healingCovers ? 'border-[var(--v2-accent)]/35 bg-[var(--v2-accent)]/10 text-[var(--v2-ink)]' : (coverHealResult && coverHealResult.healed > 0 ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400' : 'border-[var(--v2-border-strong)] bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)]')"
+      >
+        <div class="flex items-center gap-2.5 text-xs font-medium min-w-0">
+          <RefreshCw v-if="healingCovers" :size="15" class="animate-spin text-[var(--v2-accent)] shrink-0" />
+          <Check v-else-if="coverHealResult && coverHealResult.healed > 0" :size="15" class="shrink-0" />
+          <ImagePlus v-else :size="15" class="shrink-0" />
+          <span v-if="healingCovers">{{ $t('subs.healCovers.running') }}</span>
+          <span v-else-if="coverHealResult && coverHealResult.healed > 0 && coverHealResult.failed > 0">
+            {{ $t('subs.healCovers.partial', coverHealResult) }}
+          </span>
+          <span v-else-if="coverHealResult && coverHealResult.healed > 0">
+            {{ $t('subs.healCovers.done', coverHealResult) }}
+          </span>
+          <span v-else-if="coverHealResult">
+            {{ $t('subs.healCovers.noChanges', coverHealResult) }}
+          </span>
+        </div>
+        <button v-if="!healingCovers" type="button" class="p-1 rounded hover:bg-black/10 shrink-0" @click="coverHealResult = null">
+          <X :size="14" />
+        </button>
+      </div>
+    </Transition>
 
     <!-- 错误提示 -->
     <div v-if="error" class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 p-4 flex items-center justify-between gap-3">
@@ -895,6 +983,7 @@ onUnmounted(() => {
               class="w-full h-full object-cover"
               loading="lazy"
               decoding="async"
+              @error="listCoverFailed"
             />
             <Image v-else :size="18" class="text-[var(--v2-ink-subtle)]" />
           </div>

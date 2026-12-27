@@ -21,6 +21,8 @@ const isDrawerOpen = ref(false)
 const isUserMenuOpen = ref(false)
 const isDefaultPassword = ref(false)
 const dismissDefaultPasswordAlert = ref(false)
+const bgmTokenExpired = ref(false)
+const dismissBgmTokenAlert = ref(false)
 const unreadAlertCount = ref(0)
 
 // version.test.mjs 在仅注入有限模块的 VM 中运行 Layout，主题与头像校验在此内联
@@ -128,6 +130,12 @@ function openAlertCenter() {
   }
 }
 
+function onBgmTokenStatusUpdated(event: Event) {
+  const st = (event as CustomEvent).detail?.status
+  bgmTokenExpired.value = st === 'expired'
+  if (st === 'expired') dismissBgmTokenAlert.value = false
+}
+
 function onAlertsUnreadUpdated(event: Event) {
   const count = Number((event as CustomEvent).detail)
   if (!Number.isNaN(count) && count >= 0) {
@@ -160,6 +168,7 @@ onUnmounted(() => {
   window.removeEventListener?.('avatar-updated', updateAvatar)
   window.removeEventListener?.('anigo-theme-changed', onThemeChanged)
   window.removeEventListener?.('anigo-alerts-unread-updated', onAlertsUnreadUpdated)
+  window.removeEventListener?.('anigo-bgm-token-status-updated', onBgmTokenStatusUpdated)
   if (typeof document !== 'undefined') {
     document.removeEventListener?.('click', handleDocClick)
   }
@@ -169,6 +178,7 @@ onMounted(async () => {
   window.addEventListener('avatar-updated', updateAvatar)
   window.addEventListener('anigo-theme-changed', onThemeChanged)
   window.addEventListener('anigo-alerts-unread-updated', onAlertsUnreadUpdated)
+  window.addEventListener('anigo-bgm-token-status-updated', onBgmTokenStatusUpdated)
   if (typeof document !== 'undefined') {
     document.addEventListener?.('click', handleDocClick)
     const domTheme = document.documentElement?.getAttribute('data-theme')
@@ -200,6 +210,11 @@ onMounted(async () => {
   } catch (e) {
     console.error('Failed to fetch settings for update check:', e)
   }
+
+  try {
+    const { data: bgm } = await request.get('/bgm/token/status')
+    bgmTokenExpired.value = bgm?.status === 'expired'
+  } catch { /* ignore when endpoint unavailable */ }
 })
 
 function logout() {
@@ -480,6 +495,25 @@ function closeDrawer() {
             {{ locale === 'zh' ? '前往修改' : 'Update' }}
           </router-link>
           <button type="button" @click="dismissDefaultPasswordAlert = true" class="p-1 rounded-md hover:bg-amber-500/20 opacity-75 hover:opacity-100">
+            <X :size="14" />
+          </button>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- Bangumi Token 失效引导横幅 -->
+    <div v-if="bgmTokenExpired && !dismissBgmTokenAlert" class="bg-red-500/10 border-b border-red-500/25 px-4 py-2 text-red-400 text-xs font-medium">
+      <div class="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <TriangleAlert :size="15" class="shrink-0" />
+          <span class="truncate">{{ t('nav.bgmExpired.message') }}</span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <router-link to="/settings?tab=bangumi" class="px-2.5 py-1 rounded-md bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs font-semibold transition-colors whitespace-nowrap">
+            {{ t('nav.bgmExpired.action') }}
+          </router-link>
+          <button type="button" @click="dismissBgmTokenAlert = true" class="p-1 rounded-md hover:bg-red-500/20 opacity-75 hover:opacity-100" :aria-label="t('nav.bgmExpired.dismiss')">
             <X :size="14" />
           </button>
         </div>
