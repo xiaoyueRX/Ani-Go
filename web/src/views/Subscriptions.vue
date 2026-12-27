@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { listEntry, listView, saveListView, type ListFilter, type ListSort } from '../utils/subscriptionListHistory'
+import { extractETag, getViewCache, setViewCache } from '../utils/viewCache'
 import request from '../utils/request'
 import {
   Search, Plus, AlertTriangle,
@@ -36,8 +37,10 @@ interface Subscription {
 }
 
 const router = useRouter()
-const subs = ref<Subscription[]>([])
-const loading = ref(true)
+const cachedActiveSubs = getViewCache<Subscription[]>('subscriptions:active')
+const subs = ref<Subscription[]>(cachedActiveSubs?.data ?? [])
+const loading = ref(!cachedActiveSubs)
+let subsEtag = cachedActiveSubs?.etag
 const error = ref('')
 const deletingId = ref<number | null>(null)
 const session = localStorage.getItem('token')
@@ -293,10 +296,22 @@ function coalesceRefresh(load: () => Promise<void>) {
 const fetchSubscriptions = coalesceRefresh(async () => {
   error.value = ''
   try {
-    const { data } = await request.get('/subscriptions')
-    subs.value = data || []
+    const config = subsEtag
+      ? {
+          headers: { 'If-None-Match': subsEtag },
+          validateStatus: (status: number) => (status >= 200 && status < 300) || status === 304,
+        }
+      : undefined
+    const res = config ? await request.get('/subscriptions', config) : await request.get('/subscriptions')
+    if (res.status === 304) return
+    subs.value = res.data || []
+    const etag = extractETag(res.headers)
+    subsEtag = etag
+    setViewCache('subscriptions:active', subs.value, etag)
   } catch (e: any) {
-    error.value = e.response?.data?.error || t('subscriptions.error.load')
+    if (subs.value.length === 0) {
+      error.value = e.response?.data?.error || t('subscriptions.error.load')
+    }
   } finally {
     loading.value = false
   }

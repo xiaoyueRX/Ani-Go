@@ -64,6 +64,8 @@ type Server struct {
 	mediaSyncRunning  atomic.Bool            // 保护手动媒体双向同步并发执行
 	relayMu           sync.Mutex
 	relayManager      *relay.Manager
+	scheduleStoreOnce sync.Once
+	scheduleStore     *scheduleSnapshotStore
 }
 
 func (s *Server) jobContext() context.Context {
@@ -206,6 +208,8 @@ func StartServer(ctx context.Context, host string, port int, version string, all
 	}()
 
 	mirrorDone := make(chan struct{})
+	scheduleDone := make(chan struct{})
+	s.startScheduleRefresher(ctx, scheduleDone)
 	go func() {
 		<-ctx.Done()
 		log.Println("🛑 HTTP 服务正在关闭...")
@@ -221,6 +225,7 @@ func StartServer(ctx context.Context, host string, port int, version string, all
 			_ = srv.Close()
 		}
 		<-mirrorDone
+		<-scheduleDone
 		if opts.Stopped != nil {
 			close(opts.Stopped)
 		}

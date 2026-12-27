@@ -66,6 +66,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     '../utils/request': request,
     './utils/request': request,
     '../utils/subscriptionListHistory': require('../src/utils/subscriptionListHistory.ts'),
+    '../utils/viewCache': require('../src/utils/viewCache.ts'),
     '../utils/subscriptionRules': require('../src/utils/subscriptionRules.ts'),
     '../../utils/subscriptionRules': require('../src/utils/subscriptionRules.ts'),
     '../utils/setupDownloader': require('../src/utils/setupDownloader.ts'),

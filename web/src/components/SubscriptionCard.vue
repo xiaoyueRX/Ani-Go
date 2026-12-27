@@ -170,8 +170,8 @@ const progressBarColor = computed(() => {
     </div>
 
     <!-- 卡片信息区 -->
-    <div class="p-3 flex flex-col gap-2 flex-1">
-      <h3 class="font-semibold text-[13.5px] leading-snug line-clamp-2 min-h-[2.35rem] text-[var(--v2-ink)]" :title="sub.title_cn">
+    <div class="p-2.5 flex flex-col gap-1.5 flex-1">
+      <h3 class="font-semibold text-[13px] leading-snug line-clamp-2 text-[var(--v2-ink)]" :title="sub.title_cn">
         <button
           v-if="batchDeleteMode"
           type="button"
@@ -196,6 +196,17 @@ const progressBarColor = computed(() => {
         @click.stop
       >
         <button
+          v-if="sub.enabled && !sub.completed"
+          class="w-7 h-7 rounded-full bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-[var(--v2-accent)] hover:border-[var(--v2-accent)] shadow transition-colors cursor-pointer"
+          type="button"
+          :title="$t('card.supplement')"
+          :aria-label="$t('card.supplement')"
+          :disabled="pending"
+          @click="emit('supplement')"
+        >
+          <History :size="13" />
+        </button>
+        <button
           class="w-7 h-7 rounded-full bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-[var(--v2-accent)] hover:border-[var(--v2-accent)] shadow transition-colors cursor-pointer"
           type="button"
           :aria-label="$t(sub.enabled ? 'detail.actions.suspend' : 'detail.actions.resume')"
@@ -216,33 +227,17 @@ const progressBarColor = computed(() => {
         </button>
       </div>
 
-      <div class="flex items-center gap-1.5 flex-wrap mt-auto pt-0.5">
-        <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--v2-accent)] bg-[var(--v2-accent)]/12 px-2 py-0.5 rounded-md max-w-[140px]">
+      <div class="flex items-center gap-1.5 flex-nowrap min-w-0 mt-auto">
+        <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--v2-accent)] bg-[var(--v2-accent)]/12 px-1.5 py-0.5 rounded-md min-w-0">
           <User :size="10" class="shrink-0" />
           <span class="truncate">{{ sub.subgroup_name || $t('card.generic') }}</span>
         </span>
-        <span v-if="sub.anime_type" class="text-[10px] font-mono text-[var(--v2-ink-muted)] bg-[var(--v2-surface-2)] px-1.5 py-0.5 rounded border border-[var(--v2-border)]">
+        <span v-if="sub.anime_type" class="text-[10px] font-mono text-[var(--v2-ink-muted)] bg-[var(--v2-surface-2)] px-1.5 py-0.5 rounded border border-[var(--v2-border)] shrink-0">
           {{ sub.anime_type }}
         </span>
-        <span v-if="sub.year" class="text-[11px] text-[var(--v2-ink-subtle)] font-mono tabular-nums ml-auto">
+        <span v-if="sub.year" class="text-[11px] text-[var(--v2-ink-subtle)] font-mono tabular-nums ml-auto shrink-0">
           {{ sub.year }}
         </span>
-      </div>
-
-      <div
-        v-if="sub.enabled && !sub.completed"
-        class="pt-1.5 border-t border-[var(--v2-border)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
-        @click.stop
-      >
-        <button
-          class="text-[11px] font-semibold text-[var(--v2-accent)] hover:underline flex items-center gap-1 bg-transparent border-0 p-0 cursor-pointer"
-          type="button"
-          :disabled="pending"
-          @click="emit('supplement')"
-        >
-          <History :size="12" />
-          <span>{{ $t('card.supplement') }}</span>
-        </button>
       </div>
     </div>
   </div>

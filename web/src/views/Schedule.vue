@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { extractETag, getViewCache, setViewCache } from '../utils/viewCache'
 import request from '../utils/request'
 import {
   Antenna, LayoutGrid, RefreshCw,
@@ -565,29 +566,48 @@ function gotoPreviousSeason() {
   void fetchSchedule(false)
 }
 
-async function fetchSchedule(allowMikanFallback = false) {
-  loading.value = true
+async function fetchSchedule(allowMikanFallback = false, forceRefresh = false) {
   error.value = ''
   let endpoint = '/schedule'
   const params: Record<string, any> = { year: selectedYear.value, season: selectedSeason.value }
   if (scheduleSource.value === 'bangumi') endpoint = '/schedule/bangumi'
   else if (scheduleSource.value === 'yuc') params.source = 'yuc'
   else params.source = 'mikan'
+  if (forceRefresh) params.refresh = '1'
+
+  const cacheKey = `schedule:${scheduleSource.value}:${selectedYear.value}:${selectedSeason.value}`
+  const cached = !forceRefresh ? getViewCache<any>(cacheKey) : null
+  if (cached?.data) {
+    applyScheduleData(cached.data)
+    loading.value = false
+  } else {
+    loading.value = true
+  }
+
+  const reqConfig: Record<string, any> = { params, timeout: 30000 }
+  if (cached?.etag && !forceRefresh) {
+    reqConfig.headers = { 'If-None-Match': cached.etag }
+    reqConfig.validateStatus = (status: number) => (status >= 200 && status < 300) || status === 304
+  }
 
   try {
-    const { data } = await request.get(endpoint, { params, timeout: 30000 })
-    applyScheduleData(data)
+    const res = await request.get(endpoint, reqConfig)
+    if (res.status === 304) return
+    applyScheduleData(res.data)
+    setViewCache(cacheKey, res.data, extractETag(res.headers))
   } catch (e: any) {
     if (e.response?.status === 401) {
       await checkAuth()
       if (isAuthenticated.value) {
         try {
-          const { data } = await request.get(endpoint, { params, timeout: 30000 })
-          applyScheduleData(data)
+          const res = await request.get(endpoint, reqConfig)
+          if (res.status === 304) return
+          applyScheduleData(res.data)
+          setViewCache(cacheKey, res.data, extractETag(res.headers))
           return
         } catch {}
       } else {
-        error.value = t('schedule.error.offlineMode')
+        if (!cached?.data) error.value = t('schedule.error.offlineMode')
         loading.value = false
         return
       }
@@ -597,11 +617,12 @@ async function fetchSchedule(allowMikanFallback = false) {
     if (allowMikanFallback && scheduleSource.value === 'mikan') {
       try {
         scheduleSource.value = 'bangumi'
-        const { data } = await request.get('/schedule/bangumi', {
+        const res = await request.get('/schedule/bangumi', {
           params: { year: selectedYear.value, season: selectedSeason.value },
           timeout: 30000
         })
-        applyScheduleData(data)
+        applyScheduleData(res.data)
+        setViewCache(`schedule:bangumi:${selectedYear.value}:${selectedSeason.value}`, res.data, extractETag(res.headers))
         fallbackSourceNotice.value = locale.value === 'zh'
           ? '蜜柑计划 (mikanani.me) 当前网络不可达，已自动切换至 Bangumi 每日放送日历。'
           : 'Mikan is currently unreachable; switched automatically to Bangumi daily calendar.'
@@ -611,7 +632,9 @@ async function fetchSchedule(allowMikanFallback = false) {
       }
     }
 
-    error.value = e.code === 'ECONNABORTED' ? t('schedule.error.timeout') : t('schedule.error.failed')
+    if (!cached?.data) {
+      error.value = e.code === 'ECONNABORTED' ? t('schedule.error.timeout') : t('schedule.error.failed')
+    }
   } finally {
     loading.value = false
   }

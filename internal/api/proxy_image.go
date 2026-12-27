@@ -2,13 +2,89 @@ package api
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 )
+
+const (
+	imageDiskCacheTTL     = 14 * 24 * time.Hour
+	imageDiskCacheMaxFile = 5 << 20 // 单张缓存上限 5MB
+)
+
+func imageCachePaths(cacheDir, imageURL string) (string, string) {
+	sum := sha256.Sum256([]byte(imageURL))
+	name := hex.EncodeToString(sum[:16])
+	dir := filepath.Join(cacheDir, "images")
+	return filepath.Join(dir, name+".img"), filepath.Join(dir, name+".mime")
+}
+
+// serveCachedImage 尝试从本地磁盘缓存返回代理图片，命中时支持 If-None-Match 304。
+func serveCachedImage(w http.ResponseWriter, r *http.Request, cacheDir, imageURL string) bool {
+	if cacheDir == "" {
+		return false
+	}
+	imgPath, mimePath := imageCachePaths(cacheDir, imageURL)
+	info, err := os.Stat(imgPath)
+	if err != nil || info.IsDir() || info.Size() == 0 || time.Since(info.ModTime()) > imageDiskCacheTTL {
+		return false
+	}
+	mimeBytes, err := os.ReadFile(mimePath)
+	if err != nil {
+		return false
+	}
+	mimeType := strings.TrimSpace(string(mimeBytes))
+	if mimeType == "" {
+		return false
+	}
+	etag := fmt.Sprintf(`"%s-%d"`, filepath.Base(imgPath), info.Size())
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Cache-Control", "public, max-age=604800")
+	w.Header().Set("ETag", etag)
+	w.Header().Set("X-Image-Cache", "HIT")
+	if inm := strings.TrimSpace(r.Header.Get("If-None-Match")); inm != "" && etagMatches(inm, etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return true
+	}
+	f, err := os.Open(imgPath)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", mimeType)
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, f)
+	return true
+}
+
+func saveCachedImage(cacheDir, imageURL, mimeType string, data []byte) {
+	if cacheDir == "" || len(data) == 0 || len(data) > imageDiskCacheMaxFile {
+		return
+	}
+	imgPath, mimePath := imageCachePaths(cacheDir, imageURL)
+	if err := os.MkdirAll(filepath.Dir(imgPath), 0700); err != nil {
+		return
+	}
+	tmpImg := imgPath + ".tmp"
+	if err := os.WriteFile(tmpImg, data, 0600); err != nil {
+		return
+	}
+	if err := os.Rename(tmpImg, imgPath); err != nil {
+		_ = os.Remove(tmpImg)
+		return
+	}
+	_ = os.WriteFile(mimePath, []byte(mimeType), 0600)
+}
 
 func allowedImageURL(u *url.URL) bool {
 	if u == nil || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil {
@@ -34,6 +110,10 @@ func checkImageRedirect(req *http.Request, via []*http.Request) error {
 }
 
 func serveRasterImage(w http.ResponseWriter, resp *http.Response) {
+	serveAndCacheRasterImage(w, resp, "", "")
+}
+
+func serveAndCacheRasterImage(w http.ResponseWriter, resp *http.Response, cacheDir, imageURL string) {
 	const maxSize = 20 << 20
 	if resp.StatusCode != http.StatusOK {
 		http.Error(w, "图片服务器未返回可用图片", http.StatusBadGateway)
@@ -60,6 +140,23 @@ func serveRasterImage(w http.ResponseWriter, resp *http.Response) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Cache-Control", "public, max-age=604800")
+
+	if cacheDir != "" && imageURL != "" && (resp.ContentLength <= 0 || resp.ContentLength <= imageDiskCacheMaxFile) {
+		raw, readErr := io.ReadAll(io.LimitReader(body, imageDiskCacheMaxFile+1))
+		if readErr == nil && len(raw) > 0 {
+			if len(raw) <= imageDiskCacheMaxFile {
+				saveCachedImage(cacheDir, imageURL, mime, raw)
+				sum := sha256.Sum256(raw)
+				w.Header().Set("ETag", fmt.Sprintf(`"%s-%d"`, hex.EncodeToString(sum[:8]), len(raw)))
+				w.Header().Set("X-Image-Cache", "MISS")
+			}
+			_, _ = w.Write(raw)
+			if len(raw) > imageDiskCacheMaxFile {
+				_, _ = io.Copy(w, io.LimitReader(body, maxSize-int64(len(raw))))
+			}
+			return
+		}
+	}
 	io.Copy(w, io.LimitReader(body, maxSize))
 }
 

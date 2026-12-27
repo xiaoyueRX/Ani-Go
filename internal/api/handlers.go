@@ -339,7 +339,7 @@ func (s *Server) handleListSubscriptions(w http.ResponseWriter, r *http.Request)
 		// 虽然进度条是前端算，但这里确保基础数据正确
 		result = append(result, r)
 	}
-	writeJSON(w, http.StatusOK, result)
+	writeJSONWithETag(w, r, result)
 }
 
 // handleGetSubgroups 获取系统中可用的字幕组列表
@@ -1796,78 +1796,14 @@ func (s *Server) handleGetBangumiSubject(w http.ResponseWriter, r *http.Request)
 func (s *Server) handleScheduleBangumi(w http.ResponseWriter, r *http.Request) {
 	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
 	season, _ := strconv.Atoi(r.URL.Query().Get("season"))
+	forceRefresh := r.URL.Query().Get("refresh") == "1"
 
-	now := time.Now()
-	currYear := now.Year()
-	currSeason := int((now.Month()-1)/3) + 1 // 1: 1-3月, 2: 4-6月, 3: 7-9月, 4: 10-12月
-
-	weekLabel := map[int]string{
-		1: "星期一", 2: "星期二", 3: "星期三", 4: "星期四",
-		5: "星期五", 6: "星期六", 7: "星期日",
+	snap, cacheStatus, _ := s.getOrFetchSchedule(r.Context(), "bangumi", year, season, forceRefresh)
+	schedule := snap.Days
+	if schedule == nil {
+		schedule = []source.WeekDayItem{}
 	}
-
-	var schedule []source.WeekDayItem
-
-	// 如果选定的是其他特定历史/未来季度，则通过季度新番源获取按星期归类的番剧，实现同步历史季度
-	if year > 0 && season > 0 && (year != currYear || season != currSeason) {
-		var err error
-		if s.mikanSrc != nil {
-			schedule, err = s.mikanSrc.FetchWeekSchedule(r.Context(), year, season)
-		}
-		if (err != nil || len(schedule) == 0) && s.yucSrc != nil && s.pluginManager != nil && s.pluginManager.IsPluginActive("yuc_schedule") {
-			yucCtx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-			schedule, _ = s.yucSrc.FetchWeekSchedule(yucCtx, year, season)
-			cancel()
-		}
-	} else {
-		// 当前季度/实时：优先使用 Bangumi 每日放送官方日历接口
-		p := s.getBGMProvider()
-		if p != nil {
-			items, bErr := p.GetCalendar(r.Context())
-			if bErr == nil && len(items) > 0 {
-				groups := make(map[int][]core.TorrentItem)
-				for _, item := range items {
-					day, _ := strconv.Atoi(item.EpisodeURL)
-					if day == 0 {
-						day = 7
-					} // Bangumi 0 可能表示周日
-					item.EpisodeURL = "" // 清除 hack 字段
-					groups[day] = append(groups[day], item)
-				}
-
-				for i := 1; i <= 7; i++ {
-					dayItems := groups[i]
-					if dayItems == nil {
-						dayItems = []core.TorrentItem{}
-					}
-					schedule = append(schedule, source.WeekDayItem{
-						DayOfWeek: i,
-						Label:     weekLabel[i],
-						Items:     dayItems,
-					})
-				}
-			}
-		}
-
-		// 若 Bangumi 获取失败，回退至 Mikan 当前季度时间表
-		if len(schedule) == 0 && s.mikanSrc != nil {
-			schedule, _ = s.mikanSrc.FetchWeekSchedule(r.Context(), currYear, currSeason)
-		}
-	}
-
-	// 所选季度（含当前季度）在全部数据源均无内容时，回退至最近一个有数据的季度
-	fallbackYear, fallbackSeason := 0, 0
-	if len(schedule) == 0 {
-		targetYear, targetSeason := year, season
-		if targetYear <= 0 || targetSeason <= 0 {
-			targetYear, targetSeason = currYear, currSeason
-		}
-		if candidate, fy, fs := s.fallbackPreviousSeason(r.Context(), targetYear, targetSeason, 3); len(candidate) > 0 {
-			schedule = candidate
-			fallbackYear, fallbackSeason = fy, fs
-			log.Printf("ℹ️  [时间表/Bangumi] %d 年 %d 季度暂无内容，已自动回退至 %d 年 %d 季度", targetYear, targetSeason, fy, fs)
-		}
-	}
+	fallbackYear, fallbackSeason := snap.FallbackYear, snap.FallbackSeason
 
 	// 同时获取订阅列表，标注已订阅的番剧
 	var subs []database.Subscription
@@ -1887,13 +1823,21 @@ func (s *Server) handleScheduleBangumi(w http.ResponseWriter, r *http.Request) {
 		"subscribed": subscribed,
 		"stats":      subStats,
 	}
+	if !snap.UpdatedAt.IsZero() {
+		updatedAt := snap.UpdatedAt.UTC().Format(time.RFC3339)
+		resp["updated_at"] = updatedAt
+		w.Header().Set("X-Schedule-Updated-At", updatedAt)
+	}
+	if cacheStatus != "" {
+		w.Header().Set("X-Cache-Status", cacheStatus)
+	}
 	if fallbackYear > 0 {
 		resp["fallback_year"] = fallbackYear
 		resp["fallback_season"] = fallbackSeason
 		resp["requested_year"] = year
 		resp["requested_season"] = season
 	}
-	writeJSON(w, http.StatusOK, resp)
+	writeJSONWithETag(w, r, resp)
 }
 
 // fallbackPreviousSeason 当所选季度在数据源暂无内容时，向前回溯最近的可用季度
@@ -1942,52 +1886,22 @@ func (s *Server) fallbackPreviousSeason(ctx context.Context, year, season, maxBa
 func (s *Server) handleSchedule(w http.ResponseWriter, r *http.Request) {
 	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
 	season, _ := strconv.Atoi(r.URL.Query().Get("season"))
-	sourceParam := r.URL.Query().Get("source")
-
-	var schedule []source.WeekDayItem
-	var err error
-
-	yucEnabled := s.pluginManager != nil && s.pluginManager.IsPluginActive("yuc_schedule")
-
-	// 1. 若显式请求 yuc 且 yuc_schedule 插件已启用
-	if sourceParam == "yuc" && yucEnabled && s.yucSrc != nil {
-		yucCtx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-		schedule, err = s.yucSrc.FetchWeekSchedule(yucCtx, year, season)
-		cancel()
+	sourceParam := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source")))
+	if sourceParam != "yuc" {
+		sourceParam = "mikan"
 	}
+	forceRefresh := r.URL.Query().Get("refresh") == "1"
 
-	// 2. 默认使用 Mikan 蜜柑计划数据源
-	if len(schedule) == 0 && s.mikanSrc != nil {
-		schedule, err = s.mikanSrc.FetchWeekSchedule(r.Context(), year, season)
-		if err != nil {
-			log.Printf("⚠️  Mikan 获取时间表失败: %v", err)
-			// 若 Mikan 失败且启用了 yuc 插件，作为第二备用回退
-			if yucEnabled && s.yucSrc != nil {
-				yucCtx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-				schedule, err = s.yucSrc.FetchWeekSchedule(yucCtx, year, season)
-				cancel()
-			}
-		}
+	snap, cacheStatus, err := s.getOrFetchSchedule(r.Context(), sourceParam, year, season, forceRefresh)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "获取时间表失败: " + err.Error()})
+		return
 	}
-
-	if len(schedule) == 0 {
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "获取时间表失败: " + err.Error()})
-			return
-		}
+	schedule := snap.Days
+	if schedule == nil {
 		schedule = []source.WeekDayItem{}
 	}
-
-	// 3. 所选季度暂无数据时，自动向前回溯最近一个已发布数据的季度（最多回溯 3 个季度）
-	//    蜜柑计划对新季度时间表的发布存在延迟，此处保证界面始终有可用内容，并返回回退标记供前端提示
-	fallbackYear, fallbackSeason := 0, 0
-	if len(schedule) == 0 && year > 0 && season > 0 {
-		if candidate, fy, fs := s.fallbackPreviousSeason(r.Context(), year, season, 3); len(candidate) > 0 {
-			schedule = candidate
-			fallbackYear, fallbackSeason = fy, fs
-			log.Printf("ℹ️  [时间表] %d 年 %d 季度数据源暂无内容，已自动回退至 %d 年 %d 季度", year, season, fy, fs)
-		}
-	}
+	fallbackYear, fallbackSeason := snap.FallbackYear, snap.FallbackSeason
 
 	// 同时获取订阅列表，标注已订阅的番剧（支持 ID 匹配和标准化标题模糊匹配）
 	var subs []database.Subscription
@@ -2021,6 +1935,14 @@ func (s *Server) handleSchedule(w http.ResponseWriter, r *http.Request) {
 		"subscriptionCount": len(subs),
 		"stats":             subStats,
 	}
+	if !snap.UpdatedAt.IsZero() {
+		updatedAt := snap.UpdatedAt.UTC().Format(time.RFC3339)
+		resp["updated_at"] = updatedAt
+		w.Header().Set("X-Schedule-Updated-At", updatedAt)
+	}
+	if cacheStatus != "" {
+		w.Header().Set("X-Cache-Status", cacheStatus)
+	}
 	// 若发生过季度回退，附带标记，前端据此提示用户实际展示的季度
 	if fallbackYear > 0 {
 		resp["fallback_year"] = fallbackYear
@@ -2028,7 +1950,7 @@ func (s *Server) handleSchedule(w http.ResponseWriter, r *http.Request) {
 		resp["requested_year"] = year
 		resp["requested_season"] = season
 	}
-	writeJSON(w, http.StatusOK, resp)
+	writeJSONWithETag(w, r, resp)
 }
 
 // handleTestMirrors 测试所有 Mikan 镜像延迟
@@ -2095,6 +2017,12 @@ func (s *Server) handleProxyImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 优先命中本地磁盘缓存（支持 If-None-Match -> 304）
+	cacheDir := s.cacheDir()
+	if serveCachedImage(w, r, cacheDir, imageURL) {
+		return
+	}
+
 	client := httpx.New(15 * time.Second)
 	client.CheckRedirect = checkImageRedirect
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, imageURL, nil)
@@ -2116,18 +2044,30 @@ func (s *Server) handleProxyImage(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := client.Do(req)
 	hostLower := strings.ToLower(parsedURL.Hostname())
-	if (err != nil || (resp != nil && resp.StatusCode != http.StatusOK)) && (hostLower == "mikanani.me" || strings.HasSuffix(hostLower, ".mikanani.me") || hostLower == "mikanime.tv" || strings.HasSuffix(hostLower, ".mikanime.tv")) {
-		if resp != nil {
-			resp.Body.Close()
-		}
-		altCopy := *parsedURL
-		altCopy.Host = "mikanani.kas.pub"
-		altURL := altCopy.String()
-		if altParsed, aErr := url.Parse(altURL); aErr == nil && allowedImageURL(altParsed) {
-			if altReq, rErr := http.NewRequestWithContext(r.Context(), http.MethodGet, altURL, nil); rErr == nil {
-				altReq.Header.Set("User-Agent", req.Header.Get("User-Agent"))
-				altReq.Header.Set("Referer", "https://mikanani.kas.pub/")
-				resp, err = client.Do(altReq)
+	isMikanHost := hostLower == "mikanani.me" || strings.HasSuffix(hostLower, ".mikanani.me") ||
+		hostLower == "mikanime.tv" || strings.HasSuffix(hostLower, ".mikanime.tv")
+	if (err != nil || (resp != nil && resp.StatusCode != http.StatusOK)) && isMikanHost {
+		altHosts := []string{"mikanani.kas.pub", "mikanani.me", "mikanime.tv"}
+		for _, altHost := range altHosts {
+			if altHost == hostLower {
+				continue
+			}
+			if resp != nil {
+				resp.Body.Close()
+				resp = nil
+			}
+			altCopy := *parsedURL
+			altCopy.Host = altHost
+			altURL := altCopy.String()
+			if altParsed, aErr := url.Parse(altURL); aErr == nil && allowedImageURL(altParsed) {
+				if altReq, rErr := http.NewRequestWithContext(r.Context(), http.MethodGet, altURL, nil); rErr == nil {
+					altReq.Header.Set("User-Agent", req.Header.Get("User-Agent"))
+					altReq.Header.Set("Referer", "https://"+altHost+"/")
+					resp, err = client.Do(altReq)
+					if err == nil && resp != nil && resp.StatusCode == http.StatusOK {
+						break
+					}
+				}
 			}
 		}
 	}
@@ -2137,7 +2077,7 @@ func (s *Server) handleProxyImage(w http.ResponseWriter, r *http.Request) {
 	}
 	defer resp.Body.Close()
 
-	serveRasterImage(w, resp)
+	serveAndCacheRasterImage(w, resp, cacheDir, imageURL)
 }
 
 // getSettingValue 从数据库获取设置值
