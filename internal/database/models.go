@@ -128,3 +128,37 @@ type ParserCache struct {
 	Confidence float32 `gorm:"default:1.0"`
 	ResolvedBy string  `gorm:"size:32"` // regex, airdate, ai
 }
+
+// RelayTask 远程中转下载任务持久化记录
+type RelayTask struct {
+	gorm.Model
+	EpisodeID         uint       `gorm:"index" json:"episode_id"`
+	SubscriptionID    uint       `gorm:"index" json:"subscription_id"`
+	TorrentName       string     `gorm:"type:text" json:"torrent_name"`
+	LocalHash         string     `gorm:"index;size:128" json:"local_hash"`
+	RemoteHash        string     `gorm:"index;size:128" json:"remote_hash"`
+	MagnetURL         string     `gorm:"type:text" json:"magnet_url,omitempty"`
+	TorrentURL        string     `gorm:"type:text" json:"torrent_url,omitempty"`
+	LocalSavePath     string     `gorm:"type:text" json:"local_save_path"`
+	RemoteSavePath    string     `gorm:"type:text" json:"remote_save_path"`
+	TransferMode      string     `gorm:"size:32" json:"transfer_mode"`
+	State             string     `gorm:"index;size:32;not null" json:"state"`
+	DryRun            bool       `gorm:"default:false" json:"dry_run"`
+	LocalSpeedBps     int64      `json:"local_speed_bps"`
+	RemoteSpeedBps    int64      `json:"remote_speed_bps"`
+	TransferSpeedBps  int64      `json:"transfer_speed_bps"`
+	RemoteProgress    float64    `json:"remote_progress"`
+	TotalBytes        int64      `json:"total_bytes"`
+	TransferredBytes  int64      `json:"transferred_bytes"`
+	VerifiedFiles     int        `json:"verified_files"`
+	RemoteCleaned     bool       `gorm:"default:false" json:"remote_cleaned"`
+	LocalCleaned      bool       `gorm:"default:false" json:"local_cleaned"`
+	LastError         string     `gorm:"type:text" json:"last_error"`
+	RetryCount        int        `gorm:"default:0" json:"retry_count"`
+	TimelineJSON      string     `gorm:"type:text;default:'[]'" json:"timeline_json"`
+	DetectedAt        *time.Time `json:"detected_at,omitempty"`
+	DispatchedAt      *time.Time `json:"dispatched_at,omitempty"`
+	TransferStartedAt *time.Time `json:"transfer_started_at,omitempty"`
+	VerifiedAt        *time.Time `json:"verified_at,omitempty"`
+	CompletedAt       *time.Time `json:"completed_at,omitempty"`
+}

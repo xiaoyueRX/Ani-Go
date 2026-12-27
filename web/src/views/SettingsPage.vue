@@ -7,6 +7,7 @@ import { downloaderForms, downloaderProbe, type DownloaderType } from '../utils/
 import PluginPanel from '../components/PluginPanel.vue'
 import UserAvatar from '../components/v2/UserAvatar.vue'
 import ThemeAppearancePanel from '../components/v2/ThemeAppearancePanel.vue'
+import RemoteRelayPanel from '../components/RemoteRelayPanel.vue'
 import {
   Check, Antenna, Download,
   Folder, Bell, Cpu,
@@ -193,6 +194,7 @@ const tabGroups = computed(() => {
         { key: 'appearance', label: locale.value === 'zh' ? '外观与主题' : 'Themes & Appearance', icon: Palette },
         { key: 'paths', label: t('settings.tabs.paths'), icon: Folder },
         { key: 'downloader', label: t('settings.tabs.downloader'), icon: Download },
+        { key: 'relay', label: t('settings.tabs.relay'), icon: CloudDownload },
       ]
     },
     {
@@ -1705,6 +1707,9 @@ onUnmounted(() => {
       <div class="flex-1 min-w-0 w-full space-y-5">
         <!-- 外观与多套主题工坊 -->
         <ThemeAppearancePanel v-if="activeTab === 'appearance'" />
+
+        <!-- 远程中转下载热配置面板 -->
+        <RemoteRelayPanel v-if="activeTab === 'relay'" />
 
         <!-- Mikan / Bangumi 镜像测速与授权卡片 -->
         <div v-if="activeTab === 'mikan' || activeTab === 'bangumi'" class="v2-panel p-5 sm:p-6 space-y-4">

@@ -24,6 +24,7 @@ func setupTestDB(t *testing.T) {
 		&database.Episode{},
 		&database.DownloadRecord{},
 		&database.Setting{},
+		&database.RelayTask{},
 	); err != nil {
 		t.Fatalf("自动迁移失败: %v", err)
 	}

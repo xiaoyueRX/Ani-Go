@@ -27,6 +27,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/notifier/v2"
 	"github.com/xiaoyueRX/Ani-Go/internal/organizer"
 	"github.com/xiaoyueRX/Ani-Go/internal/plugin"
+	"github.com/xiaoyueRX/Ani-Go/internal/relay"
 	"github.com/xiaoyueRX/Ani-Go/internal/search"
 	"github.com/xiaoyueRX/Ani-Go/internal/source"
 )
@@ -56,6 +57,8 @@ type Server struct {
 	mcpServer         *mcp.Server            // MCP 服务端
 	organizer         *organizer.TVOrganizer // 文件整理器（用于 Dry-Run 预览）
 	pluginReloadMu    sync.Mutex             // 保护插件并发重载与状态切换
+	relayMu           sync.Mutex
+	relayManager      *relay.Manager
 }
 
 func (s *Server) jobContext() context.Context {
@@ -74,6 +77,7 @@ type ServerOptions struct {
 	AIChat             ai.Classifier
 	BackupManager      *backup.BackupManager
 	Organizer          *organizer.TVOrganizer
+	RelayManager       *relay.Manager
 }
 
 func StartServer(ctx context.Context, host string, port int, version string, allowedOrigins []string, dl core.Downloader, triggerSupp func(ctx context.Context, subID uint) error, pluginMgr *plugin.Manager, parser core.TaskParser, mikan *source.MikanSource, yuc *source.YucWikiSource, multi core.Source, staticHandler http.Handler, logPath string, notifyMgr *v2.NotifyManager, md core.MetadataProvider, bus core.EventBus, options ...ServerOptions) *http.Server {
@@ -145,6 +149,7 @@ func StartServer(ctx context.Context, host string, port int, version string, all
 		md:                md,
 		mcpServer:         mcpServer,
 		organizer:         opts.Organizer,
+		relayManager:      opts.RelayManager,
 	}
 
 	mux := http.NewServeMux()
@@ -197,6 +202,9 @@ func StartServer(ctx context.Context, host string, port int, version string, all
 	go func() {
 		<-ctx.Done()
 		log.Println("🛑 HTTP 服务正在关闭...")
+		if s.relayManager != nil {
+			s.relayManager.StopAll()
+		}
 		if s.mcpServer != nil {
 			s.mcpServer.Close()
 		}
@@ -301,6 +309,15 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/downloads/{hash}/pause", s.handlePauseDownload)
 	mux.HandleFunc("POST /api/downloads/{hash}/resume", s.handleResumeDownload)
 	mux.HandleFunc("POST /api/downloader/test", s.handleTestDownloader)
+
+	// 远程中转下载（开源通用热配置）
+	mux.HandleFunc("GET /api/relay/config", s.handleGetRelayConfig)
+	mux.HandleFunc("PUT /api/relay/config", s.handleUpdateRelayConfig)
+	mux.HandleFunc("POST /api/relay/test", s.handleTestRelay)
+	mux.HandleFunc("GET /api/relay/tasks", s.handleListRelayTasks)
+	mux.HandleFunc("POST /api/relay/scan", s.handleTriggerRelayScan)
+	mux.HandleFunc("POST /api/relay/tasks/{id}/cancel", s.handleCancelRelayTask)
+	mux.HandleFunc("POST /api/relay/tasks/{id}/retry", s.handleRetryRelayTask)
 
 	// 设置
 	mux.HandleFunc("GET /api/settings", s.handleGetSettings)
