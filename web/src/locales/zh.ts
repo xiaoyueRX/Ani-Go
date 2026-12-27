@@ -1030,6 +1030,10 @@ export default {
       filterPlaceholder: '按番剧名实时过滤...',
       itemsCount: '{count} 部',
       credit: '数据来源：長門番堂 (yuc.wiki) — 感谢長門有C 的精心维护',
+      todayBadge: '今日放送',
+      entriesUnit: '部番剧',
+      creditBangumi: '数据来源：Bangumi 放送日历 (bgm.tv)',
+      creditMikan: '数据来源：蜜柑计划 (mikanani.me)',
       seasons: {
         winter: '1月冬',
         spring: '4月春',

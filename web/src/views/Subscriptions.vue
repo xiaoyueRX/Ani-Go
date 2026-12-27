@@ -5,16 +5,18 @@ import { listEntry, listView, saveListView, type ListFilter, type ListSort } fro
 import { extractETag, getViewCache, setViewCache } from '../utils/viewCache'
 import request from '../utils/request'
 import {
-  Search, Plus, AlertTriangle,
-  X, LayoutGrid, List, RefreshCw,
-  RotateCcw, Trash2, Play, Pause, Check, Sparkles, Layers, History, Image, ImagePlus,
-  SlidersHorizontal
+  Search, AlertTriangle, X, LayoutGrid, RefreshCw,
+  RotateCcw, Trash2, Check, ImagePlus,
 } from 'lucide-vue-next'
 import SubscriptionCard from '../components/SubscriptionCard.vue'
 import { useI18n } from 'vue-i18n'
+import SubscriptionsHeader from '../components/subscription/SubscriptionsHeader.vue'
+import SubscriptionsAiDrawer from '../components/subscription/SubscriptionsAiDrawer.vue'
+import SubscriptionsListView from '../components/subscription/SubscriptionsListView.vue'
 import SubscriptionsTrashView from '../components/subscription/SubscriptionsTrashView.vue'
 import SubscriptionsTaskCenter from '../components/subscription/SubscriptionsTaskCenter.vue'
 import SubscriptionsBatchDeleteModal from '../components/subscription/SubscriptionsBatchDeleteModal.vue'
+import { useSubscriptionsDeleteQueue } from '../composables/useSubscriptionsDeleteQueue'
 
 const { t } = useI18n()
 
@@ -54,7 +56,6 @@ const filterText = ref(saved?.search ?? '')
 const filterType = ref<ListFilter>(saved?.filter ?? 'all')
 const sortBy = ref<ListSort>(saved?.sort ?? 'created_at')
 
-// 网格 / 列表视图模式
 const viewMode = ref<'grid' | 'list'>(
   localStorage.getItem('anigo_subs_view_mode') === 'list' ? 'list' : 'grid'
 )
@@ -63,7 +64,6 @@ function setViewMode(mode: 'grid' | 'list') {
   localStorage.setItem('anigo_subs_view_mode', mode)
 }
 
-// 可折叠 AI 一句话追番抽屉
 const aiDrawerOpen = ref(false)
 const aiInput = ref('')
 const aiParsing = ref(false)
@@ -113,111 +113,32 @@ const statusTabs = computed(() => [
   { key: 'recycle' as ListFilter, label: t('subs.filter.recycle'), count: deletedSubsCount.value },
 ])
 
-const batchDeleteMode = ref(false)
-const batchDeleteSelected = ref<Set<number>>(new Set())
-
-const undoBarVisible = ref(false)
-const remainingSeconds = ref(15)
-const UNDO_TIMEOUT_SECONDS = 15
-let undoInterval: ReturnType<typeof setInterval> | null = null
-
-const deleteModalOpen = ref(false)
-const deletingSub = ref<Subscription | null>(null)
-const deleteFilesChecked = ref(true)
-
-const batchDeleteModalOpen = ref(false)
-const batchDeleteFilesChecked = ref(true)
-
-const pendingDeletes = ref(new Map<number, boolean>())
-const undoDeleteFiles = computed(() => [...pendingDeletes.value.values()].some(Boolean))
-const undoCount = computed(() => pendingDeletes.value.size)
-let deleteTimer: ReturnType<typeof setTimeout> | undefined
-
-function enterBatchDeleteMode() {
-  batchDeleteMode.value = true
-  batchDeleteSelected.value = new Set()
-}
-
-function exitBatchDeleteMode() {
-  batchDeleteMode.value = false
-  batchDeleteSelected.value = new Set()
-}
-
-function toggleBatchSelect(id: number) {
-  const newSet = new Set(batchDeleteSelected.value)
-  if (newSet.has(id)) newSet.delete(id)
-  else newSet.add(id)
-  batchDeleteSelected.value = newSet
-}
-
-function openBatchDeleteModal() {
-  if (batchDeleteSelected.value.size === 0) return
-  batchDeleteFilesChecked.value = true
-  batchDeleteModalOpen.value = true
-}
-
-function confirmBatchDeleteWithFiles() {
-  batchDeleteModalOpen.value = false
-  const ids = Array.from(batchDeleteSelected.value)
-  scheduleDelete(ids, batchDeleteFilesChecked.value)
-  exitBatchDeleteMode()
-}
-
-function scheduleDelete(ids: number[], deleteFiles: boolean) {
-  for (const id of ids) pendingDeletes.value.set(id, deleteFiles)
-  clearTimeout(deleteTimer)
-  clearUndoTimer()
-  undoBarVisible.value = true
-  startUndoCountdown()
-  deleteTimer = setTimeout(executePendingDeletes, UNDO_TIMEOUT_SECONDS * 1000)
-}
-
-async function executePendingDeletes() {
-  const pending = pendingDeletes.value
-  undoDelete()
-  for (const deleteFiles of [false, true]) {
-    const ids = [...pending].filter(([, files]) => files === deleteFiles).map(([id]) => id)
-    for (let start = 0; start < ids.length; start += 100) {
-      const batch = ids.slice(start, start + 100)
-      try {
-        await request.post('/subscriptions/batch-delete', { ids: batch, delete_files: deleteFiles })
-        subs.value = subs.value.filter(s => !batch.includes(s.id))
-      } catch (e: any) {
-        error.value = e.response?.data?.error || t('subsP10.batchDeleteFailed')
-        window.showToast?.(error.value, 'error')
-      }
-    }
-  }
-}
-
-function undoDelete() {
-  clearTimeout(deleteTimer)
-  clearUndoTimer()
-  pendingDeletes.value = new Map()
-  undoBarVisible.value = false
-}
-
-function isPending(id: number): boolean {
-  return pendingDeletes.value.has(id)
-}
-
-function startUndoCountdown() {
-  remainingSeconds.value = UNDO_TIMEOUT_SECONDS
-  undoInterval = setInterval(() => {
-    remainingSeconds.value--
-    if (remainingSeconds.value <= 0) {
-      clearUndoTimer()
-      undoBarVisible.value = false
-    }
-  }, 1000)
-}
-
-function clearUndoTimer() {
-  if (undoInterval) {
-    clearInterval(undoInterval)
-    undoInterval = null
-  }
-}
+const {
+  batchDeleteMode,
+  batchDeleteSelected,
+  undoBarVisible,
+  remainingSeconds,
+  deleteModalOpen,
+  deletingSub,
+  deleteFilesChecked,
+  batchDeleteModalOpen,
+  batchDeleteFilesChecked,
+  pendingDeletes,
+  undoDeleteFiles,
+  undoCount,
+  enterBatchDeleteMode,
+  exitBatchDeleteMode,
+  toggleBatchSelect,
+  openBatchDeleteModal,
+  confirmBatchDeleteWithFiles,
+  scheduleDelete,
+  executePendingDeletes,
+  undoDelete,
+  isPending,
+  handleDelete,
+  confirmSingleDelete,
+  cleanup: cleanupDeleteQueue,
+} = useSubscriptionsDeleteQueue<Subscription>({ subs, error, t })
 
 function proxyImage(url: string | undefined): string {
   if (!url) return ''
@@ -344,9 +265,7 @@ async function restoreSubscription(ids: number[]) {
 }
 
 watch(filterType, (newVal) => {
-  if (newVal === 'recycle') {
-    fetchDeletedSubscriptions()
-  }
+  if (newVal === 'recycle') fetchDeletedSubscriptions()
 })
 
 async function parseAiTask() {
@@ -407,19 +326,6 @@ async function toggleEnabled(sub: Subscription) {
   } catch (e: any) {
     error.value = e.response?.data?.error || t('subscriptions.error.operation')
   }
-}
-
-function handleDelete(sub: Subscription) {
-  deletingSub.value = sub
-  deleteFilesChecked.value = true
-  deleteModalOpen.value = true
-}
-
-function confirmSingleDelete() {
-  const sub = deletingSub.value
-  if (!sub) return
-  deleteModalOpen.value = false
-  scheduleDelete([sub.id], deleteFilesChecked.value)
 }
 
 declare global {
@@ -504,8 +410,7 @@ async function triggerMergeCollections() {
       window.showToast(data?.message || t('subs.mergeCollectionsNoChanges'), 'info')
     }
   } catch (e: any) {
-    const msg = e.response?.data?.error || t('subs.error.op')
-    window.showToast(msg, 'error')
+    window.showToast(e.response?.data?.error || t('subs.error.op'), 'error')
   } finally {
     mergingCollections.value = false
   }
@@ -619,242 +524,61 @@ onUnmounted(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   clearInterval(refreshTimer)
   closeEventStream()
-  clearUndoTimer()
-  if (pendingDeletes.value.size) void executePendingDeletes()
+  cleanupDeleteQueue()
 })
+
+void scheduleDelete
+void executePendingDeletes
+void pendingDeletes
 </script>
 
 <template>
   <div class="space-y-5 pb-16">
-    <!-- Compact 2-Tier Studio Header -->
-    <section class="v2-panel p-4 sm:p-5 space-y-4">
-      <!-- Row 1: 标题 + 状态筛选胶囊带计数 + 视图切换/AI追番/批量删除/+新增 -->
-      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
-        <div class="flex flex-wrap items-center gap-3 min-w-0">
-          <div class="mr-1">
-            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-[var(--v2-ink)]">
-              {{ $t('subs.title') }}
-            </h1>
-          </div>
+    <SubscriptionsHeader
+      :status-tabs="statusTabs"
+      :filter-type="filterType"
+      :filter-text="filterText"
+      :sort-by="sortBy"
+      :view-mode="viewMode"
+      :ai-drawer-open="aiDrawerOpen"
+      :loading="loading"
+      :healing-covers="healingCovers"
+      :merging-collections="mergingCollections"
+      :missing-cover-count="missingCoverCount"
+      :batch-delete-mode="batchDeleteMode"
+      :batch-delete-selected-size="batchDeleteSelected.size"
+      :selectable-visible-count="selectableVisibleSubs.length"
+      :all-visible-selected="allVisibleSelected"
+      :filtered-count="filteredSubs.length"
+      :total-count="subs.length"
+      @update:filter-type="filterType = $event"
+      @update:filter-text="filterText = $event"
+      @update:sort-by="sortBy = $event"
+      @set-view-mode="setViewMode"
+      @toggle-ai-drawer="aiDrawerOpen = !aiDrawerOpen"
+      @toggle-select-all="toggleSelectAllBatch"
+      @exit-batch-delete="exitBatchDeleteMode"
+      @open-batch-delete-modal="openBatchDeleteModal"
+      @enter-batch-delete="enterBatchDeleteMode"
+      @trigger-supplement-all="triggerSupplementAll"
+      @trigger-heal-covers="triggerHealCovers"
+      @trigger-merge-collections="triggerMergeCollections"
+      @new-subscription="router.push('/subscriptions/new')"
+    >
+      <SubscriptionsAiDrawer
+        :open="aiDrawerOpen"
+        :ai-input="aiInput"
+        :ai-parsing="aiParsing"
+        :ai-result="aiResult"
+        :ai-subscribing="aiSubscribing"
+        @update:ai-input="aiInput = $event"
+        @parse="parseAiTask"
+        @subscribe="applyAiSubscribe"
+        @adjust-rules="adjustAiRules"
+        @search="(title) => router.push(`/search?q=${encodeURIComponent(title)}`)"
+      />
+    </SubscriptionsHeader>
 
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <button
-              v-for="tab in statusTabs"
-              :key="tab.key"
-              type="button"
-              @click="filterType = tab.key"
-              class="h-7 px-3 rounded-full text-xs font-semibold flex items-center gap-1.5 border transition-all cursor-pointer"
-              :class="filterType === tab.key
-                ? 'bg-[var(--v2-accent)] text-white border-[var(--v2-accent)] shadow-xs'
-                : 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)] hover:text-[var(--v2-ink)]'"
-            >
-              <span>{{ tab.label }}</span>
-              <span
-                class="font-mono text-[10px] px-1.5 py-0.2 rounded-full tabular-nums"
-                :class="filterType === tab.key ? 'bg-white/20 text-white' : 'bg-[var(--v2-surface)] text-[var(--v2-ink-subtle)]'"
-              >
-                {{ tab.count }}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <template v-if="batchDeleteMode && filterType !== 'recycle'">
-            <button type="button" class="v2-btn v2-btn-sm" :disabled="selectableVisibleSubs.length === 0" @click="toggleSelectAllBatch">
-              {{ allVisibleSelected ? $t('subs.unselectAll') : $t('subs.selectAll') }}
-            </button>
-            <span class="text-xs font-medium text-[var(--v2-ink-muted)]">{{ $t('subs.selectedCount', { count: batchDeleteSelected.size }) }}</span>
-            <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="exitBatchDeleteMode">
-              {{ $t('common.cancel') }}
-            </button>
-            <button type="button" class="v2-btn v2-btn-sm bg-red-500 border-red-500 text-white hover:bg-red-600" :disabled="batchDeleteSelected.size === 0" @click="openBatchDeleteModal">
-              <Trash2 :size="13" />
-              <span>{{ $t('common.delete') }} ({{ batchDeleteSelected.size }})</span>
-            </button>
-          </template>
-
-          <template v-else>
-            <!-- 网格 / 列表切换 -->
-            <div class="inline-flex items-center p-0.5 rounded-lg bg-[var(--v2-surface-2)] border border-[var(--v2-border)]">
-              <button
-                type="button"
-                class="h-7 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                :class="viewMode === 'grid' ? 'bg-[var(--v2-surface)] text-[var(--v2-ink)] shadow-xs' : 'text-[var(--v2-ink-muted)]'"
-                @click="setViewMode('grid')"
-                :title="$t('subsP10.viewPosterGrid')"
-              >
-                <LayoutGrid :size="13" />
-                <span class="hidden sm:inline">{{ $t('subsP10.viewGridShort') }}</span>
-              </button>
-              <button
-                type="button"
-                class="h-7 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                :class="viewMode === 'list' ? 'bg-[var(--v2-surface)] text-[var(--v2-ink)] shadow-xs' : 'text-[var(--v2-ink-muted)]'"
-                @click="setViewMode('list')"
-                :title="$t('subsP10.viewStudioList')"
-              >
-                <List :size="13" />
-                <span class="hidden sm:inline">{{ $t('subsP10.viewListShort') }}</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              class="v2-btn v2-btn-sm"
-              :class="aiDrawerOpen ? 'border-[var(--v2-accent)] text-[var(--v2-accent)]' : ''"
-              @click="aiDrawerOpen = !aiDrawerOpen"
-            >
-              <Sparkles :size="13" class="text-[var(--v2-accent)]" />
-              <span>{{ $t('subsP10.aiTrackShort') }}</span>
-            </button>
-
-            <button
-              type="button"
-              class="v2-btn v2-btn-sm hidden sm:inline-flex"
-              @click="triggerSupplementAll"
-              :disabled="loading"
-              :title="$t('subs.supplementAll')"
-            >
-              <RotateCcw :size="13" />
-              <span>{{ $t('subs.supplementAll') }}</span>
-            </button>
-
-            <button
-              type="button"
-              class="v2-btn v2-btn-sm"
-              @click="triggerHealCovers"
-              :disabled="loading || healingCovers"
-              :title="$t('subs.healCovers.tooltip')"
-            >
-              <RefreshCw v-if="healingCovers" :size="13" class="animate-spin text-[var(--v2-accent)]" />
-              <ImagePlus v-else :size="13" class="text-[var(--v2-accent)]" />
-              <span>{{ $t('subs.healCovers.btn') }}</span>
-              <span
-                v-if="missingCoverCount > 0 && !healingCovers"
-                class="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-400 tabular-nums"
-              >
-                {{ missingCoverCount }}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              class="v2-btn v2-btn-sm hidden md:inline-flex"
-              @click="triggerMergeCollections"
-              :disabled="loading || mergingCollections"
-              :title="$t('subs.mergeCollectionsDesc')"
-            >
-              <Layers :size="13" :class="{ 'animate-spin': mergingCollections }" />
-              <span>{{ $t('subs.mergeCollections') }}</span>
-            </button>
-
-            <button
-              v-if="filterType !== 'recycle'"
-              type="button"
-              class="v2-btn v2-btn-sm"
-              @click="enterBatchDeleteMode"
-            >
-              <Trash2 :size="13" />
-              <span>{{ $t('subs.batchDelete') }}</span>
-            </button>
-
-            <button
-              type="button"
-              class="v2-btn v2-btn-primary v2-btn-sm"
-              @click="router.push('/subscriptions/new')"
-            >
-              <Plus :size="14" />
-              <span>{{ $t('subs.new') }}</span>
-            </button>
-          </template>
-        </div>
-      </div>
-
-      <!-- Row 2: 搜索输入框 + 排序选择器 -->
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-3 border-t border-[var(--v2-border)]">
-        <div class="relative flex-1">
-          <Search :size="15" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)]" />
-          <input
-            v-model="filterText"
-            type="text"
-            :placeholder="$t('subs.searchPlaceholder')"
-            class="v2-input pl-9 pr-8"
-          />
-          <button
-            v-if="filterText"
-            type="button"
-            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)] hover:text-[var(--v2-ink)]"
-            @click="filterText = ''"
-          >
-            <X :size="14" />
-          </button>
-        </div>
-
-        <div class="flex items-center gap-2 shrink-0">
-          <select v-model="sortBy" class="v2-input w-full sm:w-44 text-xs font-medium cursor-pointer">
-            <option value="created_at">{{ $t('subs.sort.createdAt') }}</option>
-            <option value="title">{{ $t('subs.sort.title') }}</option>
-            <option value="progress">{{ $t('subs.sort.progress') }}</option>
-            <option value="year">{{ $t('subs.sort.year') }}</option>
-          </select>
-          <span class="hidden lg:inline text-xs text-[var(--v2-ink-subtle)] font-mono tabular-nums px-1">
-            {{ filteredSubs.length }} / {{ subs.length }}
-          </span>
-        </div>
-      </div>
-
-      <!-- 折叠的 AI 一句话追番抽屉 -->
-      <Transition name="fade">
-        <div v-if="aiDrawerOpen" class="v2-panel-muted p-3.5 space-y-3 border border-[var(--v2-accent)]/25">
-          <div class="flex flex-col sm:flex-row gap-2">
-            <input
-              v-model="aiInput"
-              type="text"
-              :placeholder="$t('subs.quickSubscribePlaceholder')"
-              class="v2-input flex-1"
-              @keyup.enter="parseAiTask"
-            />
-            <button
-              type="button"
-              class="v2-btn v2-btn-primary shrink-0"
-              :disabled="aiParsing || !aiInput.trim()"
-              @click="parseAiTask"
-            >
-              <RefreshCw v-if="aiParsing" :size="14" class="animate-spin" />
-              <Sparkles v-else :size="14" />
-              <span>{{ aiParsing ? $t('subs.quickSubscribeParsing') : $t('subs.quickSubscribeBtn') }}</span>
-            </button>
-          </div>
-          <div v-if="aiResult" class="v2-panel p-3 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <span class="px-2 py-0.5 rounded-full bg-[var(--v2-accent)] text-white font-semibold">
-                {{ aiResult.action === 'subscribe' ? $t('subsP10.actionSubscribe') : aiResult.action }}
-              </span>
-              <span class="font-semibold text-[var(--v2-ink)]">{{ aiResult.title }}</span>
-              <span class="v2-pill font-mono">S{{ aiResult.season || 1 }}</span>
-              <span v-if="aiResult.subgroup_pref" class="v2-pill">{{ aiResult.subgroup_pref }}</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" :disabled="aiSubscribing" @click="applyAiSubscribe">
-                <Check :size="12" />
-                <span>{{ $t('subs.oneClickSubscribe') }}</span>
-              </button>
-              <button type="button" class="v2-btn v2-btn-sm" @click="adjustAiRules">
-                <SlidersHorizontal :size="12" />
-                <span>{{ $t('subs.adjustRules') }}</span>
-              </button>
-              <button type="button" class="v2-btn v2-btn-sm" @click="router.push(`/search?q=${encodeURIComponent(aiResult.title)}`)">
-                <Search :size="12" />
-                <span>{{ $t('subs.goToSearch') }}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </section>
-
-    <!-- 封面补全进度与结果提示 -->
     <Transition name="fade">
       <div
         v-if="healingCovers || coverHealResult"
@@ -882,7 +606,6 @@ onUnmounted(() => {
       </div>
     </Transition>
 
-    <!-- 错误提示 -->
     <div v-if="error" class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 p-4 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 text-xs font-medium">
         <AlertTriangle :size="18" class="shrink-0" />
@@ -893,12 +616,10 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <!-- 加载骨架 -->
     <div v-if="loading" class="grid gap-4 sm:gap-5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 animate-pulse">
       <div v-for="i in 12" :key="i" class="aspect-[2/3] bg-[var(--v2-surface-2)] rounded-xl animate-pulse"></div>
     </div>
 
-    <!-- 空状态 -->
     <div v-else-if="filteredSubs.length === 0" class="v2-panel py-16 px-6 text-center space-y-3">
       <div class="w-12 h-12 rounded-2xl bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] flex items-center justify-center mx-auto">
         <Trash2 v-if="filterType === 'recycle'" :size="22" />
@@ -912,113 +633,39 @@ onUnmounted(() => {
       </p>
       <div class="pt-2">
         <button v-if="filterType === 'recycle'" type="button" class="v2-btn v2-btn-sm" @click="filterType = 'all'">
-          <RotateCcw :size="13" />
-          <span>{{ $t('subsP10.backToActive') }}</span>
+          <RotateCcw :size="13" /><span>{{ $t('subsP10.backToActive') }}</span>
         </button>
         <button v-else-if="subs.length === 0" type="button" class="v2-btn v2-btn-primary v2-btn-sm" @click="router.push('/search')">
-          <Search :size="13" />
-          <span>{{ $t('subs.empty.discover') }}</span>
+          <Search :size="13" /><span>{{ $t('subs.empty.discover') }}</span>
         </button>
         <button v-else type="button" class="v2-btn v2-btn-sm" @click="filterText = ''; filterType = 'all'">
-          <RefreshCw :size="13" />
-          <span>{{ $t('subs.empty.clear') }}</span>
+          <RefreshCw :size="13" /><span>{{ $t('subs.empty.clear') }}</span>
         </button>
       </div>
     </div>
 
-    <!-- 回收站视图 -->
     <SubscriptionsTrashView
       v-else-if="filterType === 'recycle'"
       :items="filteredSubs"
       :proxy-image="proxyImage"
       @restore="restoreSubscription"
     />
-    <!-- 工作室列表视图 -->
-    <div v-else-if="viewMode === 'list'" class="v2-panel overflow-hidden divide-y divide-[var(--v2-border)]">
-      <div
-        v-for="sub in filteredSubs"
-        :key="sub.id"
-        :data-subscription-id="sub.id"
-        class="p-3.5 sm:px-5 flex items-center justify-between gap-4 hover:bg-[var(--v2-surface-2)]/65 transition-colors cursor-pointer"
-        :class="{ 'opacity-65': !sub.enabled, 'opacity-40 pointer-events-none': isPending(sub.id) }"
-        @click="batchDeleteMode ? (!isPending(sub.id) && toggleBatchSelect(sub.id)) : openDetail(sub.id)"
-      >
-        <div class="flex items-center gap-3.5 min-w-0 flex-1">
-          <input
-            v-if="batchDeleteMode && !isPending(sub.id)"
-            type="checkbox"
-            :checked="batchDeleteSelected.has(sub.id)"
-            class="checkbox checkbox-primary checkbox-sm shrink-0"
-            @click.stop
-            @change="toggleBatchSelect(sub.id)"
-          />
-          <div class="w-11 h-16 rounded-lg overflow-hidden bg-[var(--v2-surface-2)] border border-[var(--v2-border)] shrink-0 flex items-center justify-center">
-            <img
-              v-if="sub.cover_url"
-              :src="proxyImage(sub.cover_url)"
-              :alt="sub.title_cn"
-              class="w-full h-full object-cover"
-              loading="lazy"
-              decoding="async"
-              @error="listCoverFailed"
-            />
-            <Image v-else :size="18" class="text-[var(--v2-ink-subtle)]" />
-          </div>
-          <div class="min-w-0 flex-1 space-y-1">
-            <div class="flex items-center gap-2 flex-wrap">
-              <a
-                :href="`/subscriptions/${sub.id}`"
-                class="font-semibold text-sm text-[var(--v2-ink)] hover:text-[var(--v2-accent)] truncate"
-                @click.stop.prevent="openDetail(sub.id)"
-              >
-                {{ sub.title_cn }}
-              </a>
-              <span v-if="sub.completed" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">{{ $t('subsP10.statusCompleted') }}</span>
-              <span v-else-if="!sub.enabled" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-500/20 text-[var(--v2-ink-muted)]">{{ $t('subsP10.statusPaused') }}</span>
-              <span v-if="sub.stalled_episodes > 0" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400">{{ $t('subsP10.statusStalledCount', { count: sub.stalled_episodes }) }}</span>
-            </div>
-            <div class="flex items-center gap-2 text-xs text-[var(--v2-ink-muted)] flex-wrap">
-              <span class="font-medium text-[var(--v2-accent)]">{{ sub.subgroup_name || $t('card.generic') }}</span>
-              <span>•</span>
-              <span class="font-mono">S{{ sub.season || 1 }}</span>
-              <span v-if="sub.year">•</span>
-              <span v-if="sub.year" class="font-mono">{{ sub.year }}</span>
-              <span v-if="sub.anime_type" class="v2-pill text-[10px] h-5">{{ sub.anime_type }}</span>
-            </div>
-          </div>
-        </div>
 
-        <div class="flex items-center gap-4 shrink-0" @click.stop>
-          <div class="hidden sm:block w-32 space-y-1">
-            <div class="flex items-center justify-between text-[11px] font-mono tabular-nums text-[var(--v2-ink-muted)]">
-              <span>{{ sub.current_episodes }} / {{ sub.total_episodes || '?' }}</span>
-              <span v-if="sub.total_episodes > 0">{{ Math.round(Math.min(100, (sub.current_episodes / sub.total_episodes) * 100)) }}%</span>
-            </div>
-            <div class="h-1.5 w-full bg-[var(--v2-surface-3)] rounded-full overflow-hidden">
-              <div
-                class="h-full rounded-full transition-all"
-                :class="sub.completed ? 'bg-emerald-500' : 'bg-[var(--v2-accent)]'"
-                :style="{ width: `${sub.total_episodes > 0 ? Math.min(100, (sub.current_episodes / sub.total_episodes) * 100) : 0}%` }"
-              ></div>
-            </div>
-          </div>
+    <SubscriptionsListView
+      v-else-if="viewMode === 'list'"
+      :items="filteredSubs"
+      :batch-delete-mode="batchDeleteMode"
+      :batch-delete-selected="batchDeleteSelected"
+      :is-pending="isPending"
+      :proxy-image="proxyImage"
+      :list-cover-failed="listCoverFailed"
+      @toggle-select="toggleBatchSelect"
+      @open-detail="openDetail"
+      @supplement="triggerSupplement"
+      @toggle-enabled="(sub) => toggleEnabled(sub as any)"
+      @delete="(sub) => handleDelete(sub as any)"
+    />
 
-          <div class="flex items-center gap-1.5">
-            <button type="button" class="v2-btn v2-btn-sm w-8 px-0" :title="$t('card.supplement')" @click="triggerSupplement(sub)">
-              <History :size="13" />
-            </button>
-            <button type="button" class="v2-btn v2-btn-sm w-8 px-0" :title="$t(sub.enabled ? 'detail.actions.suspend' : 'detail.actions.resume')" @click="toggleEnabled(sub)">
-              <component :is="sub.enabled ? Pause : Play" :size="13" />
-            </button>
-            <button type="button" class="v2-btn v2-btn-sm w-8 px-0 hover:text-red-400 hover:border-red-500/40" :title="$t('common.delete')" @click="handleDelete(sub)">
-              <Trash2 :size="13" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 海报网格视图 -->
     <div v-else class="grid gap-4 sm:gap-5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
       <SubscriptionCard
         v-for="sub in filteredSubs"
@@ -1036,7 +683,6 @@ onUnmounted(() => {
       />
     </div>
 
-    <!-- 撤回浮条 -->
     <Transition name="fade">
       <div v-if="undoBarVisible" class="fixed bottom-16 lg:bottom-5 left-0 right-0 z-50 px-4 pointer-events-none">
         <div class="max-w-lg mx-auto v2-panel border border-[var(--v2-border-strong)] shadow-2xl px-5 py-3.5 flex items-center gap-4 pointer-events-auto">
@@ -1048,7 +694,6 @@ onUnmounted(() => {
       </div>
     </Transition>
 
-    <!-- 单条删除确认 Modal -->
     <dialog v-if="deleteModalOpen" role="dialog" aria-modal="true" class="modal modal-open" @click.self="deleteModalOpen = false">
       <div class="modal-box max-h-[90vh] overflow-y-auto">
         <h3 class="text-base font-bold mb-2 min-w-0 truncate">{{ $t('subs.modal.deleteTitle', { title: deletingSub?.title_cn }) }}</h3>
@@ -1065,7 +710,6 @@ onUnmounted(() => {
       <div class="modal-backdrop" @click="deleteModalOpen = false"></div>
     </dialog>
 
-    <!-- 批量删除确认 Modal -->
     <SubscriptionsBatchDeleteModal
       :open="batchDeleteModalOpen"
       :count="batchDeleteSelected.size"
@@ -1075,7 +719,6 @@ onUnmounted(() => {
       @confirm="confirmBatchDeleteWithFiles"
     />
 
-    <!-- 聚合任务中心 -->
     <SubscriptionsTaskCenter
       :task-center="taskCenter"
       @toggle-minimize="taskCenter.minimized = !taskCenter.minimized"

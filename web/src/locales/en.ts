@@ -1030,6 +1030,10 @@ export default {
       filterPlaceholder: 'Filter anime in real-time...',
       itemsCount: '{count} anime',
       credit: 'Data source: Yuc.wiki — Special thanks to Nagato for maintenance',
+      todayBadge: 'TODAY',
+      entriesUnit: 'entries',
+      creditBangumi: 'Data source: Bangumi broadcast calendar (bgm.tv)',
+      creditMikan: 'Data source: Mikan Project (mikanani.me)',
       seasons: {
         winter: 'Jan Winter',
         spring: 'Apr Spring',

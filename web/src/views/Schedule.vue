@@ -6,12 +6,12 @@ import request from '../utils/request'
 import {
   Antenna, LayoutGrid, RefreshCw,
   AlertTriangle, X, Calendar,
-  Image, Check, SlidersHorizontal,
-  WifiOff, Info, History, Sparkles, ListChecks
+  SlidersHorizontal, WifiOff, Info, History, Sparkles, ListChecks
 } from 'lucide-vue-next'
 import OnboardingModal from '../components/OnboardingModal.vue'
 import ChangelogModal from '../components/ChangelogModal.vue'
 import ScheduleWeekdayStrip from '../components/schedule/ScheduleWeekdayStrip.vue'
+import ScheduleGrid from '../components/schedule/ScheduleGrid.vue'
 import ScheduleSubgroupModals from '../components/schedule/ScheduleSubgroupModals.vue'
 import ScheduleDetailModal from '../components/schedule/ScheduleDetailModal.vue'
 import { useVersion } from '../composables/useVersion'
@@ -19,8 +19,10 @@ import { useAuth } from '../composables/useAuth'
 import { useI18n } from 'vue-i18n'
 import { evaluateSubgroupSubmission, resolveMikanSelectionPayload } from '../utils/subscriptionRules'
 import { useDefaultSubgroups } from '../composables/useDefaultSubgroups'
+import { useScheduleCovers } from '../composables/useScheduleCovers'
+import { useScheduleBatch } from '../composables/useScheduleBatch'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const { isAuthenticated, isOfflineMode, initAuth, checkAuth } = useAuth()
 
 interface TorrentItem {
@@ -130,15 +132,7 @@ function isItemSubscribed(item: TorrentItem | null): boolean {
   return Boolean(item.info_hash || subscribedIds.value[item.bangumi_id])
 }
 
-const batchMode = ref(false)
-const selectedItems = ref<Set<string>>(new Set())
-const subgroupPickerOpen = ref(false)
-const subgroupPickerItem = ref<TorrentItem | null>(null)
-const selectedSubgroups = ref<Map<string, string[]>>(new Map())
-const currentSubgroupSet = ref<Set<string>>(new Set())
-const customSubgroupInput = ref('')
 const { defaultSubgroups, loadDefaultSubgroups, saveDefaultSubgroups, isDefaultSubgroup } = useDefaultSubgroups()
-const defaultSubgroupPickerOpen = ref(false)
 const subgroupPromptMode = ref<'missing_default' | 'no_selection' | null>(null)
 const highlightSubgroupList = ref(false)
 
@@ -148,9 +142,41 @@ const COMMON_SUBGROUPS = [
   'Haruhana', 'MingY', '星空字幕组',
 ]
 
-const batchResultModal = ref(false)
-const batchResult = ref<{ success: { title: string; id: number }[]; failed: { title: string; error: string }[] }>({ success: [], failed: [] })
-const batchSubmitting = ref(false)
+const {
+  getItemCover,
+  handleCoverError,
+  hydrateMissingCovers,
+} = useScheduleCovers<TorrentItem>()
+
+const {
+  batchMode,
+  selectedCount,
+  subgroupPickerOpen,
+  subgroupPickerItem,
+  currentSubgroupSet,
+  customSubgroupInput,
+  defaultSubgroupPickerOpen,
+  batchResultModal,
+  batchResult,
+  batchSubmitting,
+  toggleSelect,
+  confirmSubgroupPicker,
+  cancelSubgroupPicker,
+  confirmDefaultSubgroups,
+  skipDefaultSubgroups,
+  toggleSubgroup,
+  addCustomSubgroup,
+  isSelected,
+  enterBatchMode,
+  exitBatchMode,
+  confirmBatchSubscribe,
+} = useScheduleBatch<TorrentItem>({
+  weekDays,
+  defaultSubgroups,
+  saveDefaultSubgroups,
+  t,
+  onRefresh: () => fetchSchedule(false),
+})
 
 async function checkYucPlugin() {
   try {
@@ -242,7 +268,6 @@ const dayCounts = computed(() => {
 })
 
 const totalEntriesCount = computed(() => sortedDays.value.reduce((acc, d) => acc + d.items.length, 0))
-
 const scheduleSearch = ref('')
 
 function setScheduleSource(src: 'mikan' | 'bangumi' | 'yuc') {
@@ -388,19 +413,12 @@ async function subscribeFromModal(options?: { allowUnrestricted?: boolean }) {
   modalSubscribing.value = true
   modalSubError.value = ''
 
-  const mikanPayload = isMikan
-    ? resolveMikanSelectionPayload(modalGroups.value, decision.groups)
-    : null
-
+  const mikanPayload = isMikan ? resolveMikanSelectionPayload(modalGroups.value, decision.groups) : null
   const subgroupName = isMikan
     ? mikanPayload?.subgroup_name
     : (decision.groups.length === 1 ? decision.groups[0] : (decision.groups.length > 1 ? '' : undefined))
-  const subgroupNames = isMikan
-    ? mikanPayload?.subgroup_names
-    : (decision.groups.length ? decision.groups : undefined)
-  const allowedSubgroups = isMikan
-    ? mikanPayload?.allowed_subgroups
-    : (decision.groups.length ? decision.groups : undefined)
+  const subgroupNames = isMikan ? mikanPayload?.subgroup_names : (decision.groups.length ? decision.groups : undefined)
+  const allowedSubgroups = isMikan ? mikanPayload?.allowed_subgroups : (decision.groups.length ? decision.groups : undefined)
   const rssUrl = isMikan ? (mikanPayload?.rss_url || undefined) : undefined
 
   try {
@@ -441,90 +459,8 @@ function openCustomFormFromModal() {
   selectedItem.value = null
   router.push({
     path: '/subscriptions/new',
-    query: {
-      title,
-      subgroup: picked[0] || undefined,
-      bangumi_id: item.bangumi_id || undefined,
-    },
+    query: { title, subgroup: picked[0] || undefined, bangumi_id: item.bangumi_id || undefined },
   })
-}
-
-const hdCoverMap = ref<Record<string, string>>({})
-const hdCoverTried = new Set<string>()
-
-function proxyImage(url: string | undefined): string {
-  if (!url) return ''
-  if (url.includes('api/proxy/image')) return url
-  let target = url
-  if (url.startsWith('//')) target = 'https:' + url
-  return `/api/proxy/image?url=${encodeURIComponent(target)}`
-}
-
-function coverCacheKey(item: TorrentItem): string {
-  return `${item.source || ''}|${item.bangumi_id || ''}|${item.title}`
-}
-
-function getItemCover(item: TorrentItem): string {
-  const key = coverCacheKey(item)
-  const url = hdCoverMap.value[key] || item.cover_url
-  return proxyImage(url)
-}
-
-async function resolveHDCover(item: TorrentItem): Promise<string> {
-  if (!item?.title) return ''
-  const key = coverCacheKey(item)
-  if (hdCoverTried.has(key)) return ''
-  hdCoverTried.add(key)
-  try {
-    const params: Record<string, string> = { title: item.title }
-    if (item.source === 'BGM.tv' && item.bangumi_id) {
-      params.bgm_id = item.bangumi_id
-    }
-    const { data } = await request.get('/schedule/hd-cover', { params, timeout: 12000 })
-    const cover = String(data?.cover_url || '').trim()
-    if (cover) {
-      hdCoverMap.value = { ...hdCoverMap.value, [key]: cover }
-      return cover
-    }
-  } catch {
-    hdCoverTried.delete(key)
-  }
-  return ''
-}
-
-async function handleCoverError(item: TorrentItem, e: Event) {
-  const img = e.target as HTMLImageElement | null
-  if (!img) return
-  const key = coverCacheKey(item)
-  if (!hdCoverTried.has(key)) {
-    const fallback = await resolveHDCover(item)
-    if (fallback) {
-      img.style.opacity = '1'
-      return
-    }
-  }
-  img.style.opacity = '0'
-}
-
-async function hydrateMissingCovers(days: WeekDay[]) {
-  const missing: TorrentItem[] = []
-  for (const day of days) {
-    for (const item of day.items || []) {
-      const key = coverCacheKey(item)
-      if (!item.cover_url && !hdCoverMap.value[key] && !hdCoverTried.has(key)) {
-        missing.push(item)
-      }
-    }
-  }
-  const concurrency = 4
-  let idx = 0
-  const workers = Array.from({ length: Math.min(concurrency, missing.length) }, async () => {
-    while (idx < missing.length) {
-      const current = missing[idx++]
-      if (current) await resolveHDCover(current)
-    }
-  })
-  await Promise.all(workers)
 }
 
 const seasonNotice = ref('')
@@ -616,7 +552,6 @@ async function fetchSchedule(allowMikanFallback = false, forceRefresh = false) {
       }
     }
 
-    // 默认蜜柑源首次加载不可达时，自动温和回退至 Bangumi 每日放送
     if (allowMikanFallback && scheduleSource.value === 'mikan') {
       try {
         scheduleSource.value = 'bangumi'
@@ -641,166 +576,13 @@ async function fetchSchedule(allowMikanFallback = false, forceRefresh = false) {
   }
 }
 
-const MAX_BATCH_SUBSCRIBE = 20
-
-function toggleSelect(item: TorrentItem) {
-  const id = item.title
-  const newSet = new Set(selectedItems.value)
-  if (newSet.has(id)) {
-    newSet.delete(id)
-    const newMap = new Map(selectedSubgroups.value)
-    newMap.delete(id)
-    selectedSubgroups.value = newMap
-    selectedItems.value = newSet
-    return
-  }
-  if (newSet.size >= MAX_BATCH_SUBSCRIBE) return
-  if (defaultSubgroups.value.length > 0) {
-    newSet.add(id)
-    selectedItems.value = newSet
-    const newMap = new Map(selectedSubgroups.value)
-    newMap.set(id, [...defaultSubgroups.value])
-    selectedSubgroups.value = newMap
-    return
-  }
-  subgroupPickerItem.value = item
-  currentSubgroupSet.value = new Set()
-  subgroupPickerOpen.value = true
-}
-
-function confirmSubgroupPicker() {
-  if (!subgroupPickerItem.value) return
-  const id = subgroupPickerItem.value.title
-  const newSet = new Set(selectedItems.value)
-  newSet.add(id)
-  selectedItems.value = newSet
-  const newMap = new Map(selectedSubgroups.value)
-  newMap.set(id, [...currentSubgroupSet.value])
-  selectedSubgroups.value = newMap
-  subgroupPickerOpen.value = false
-  subgroupPickerItem.value = null
-}
-
-function cancelSubgroupPicker() {
-  subgroupPickerOpen.value = false
-  subgroupPickerItem.value = null
-  currentSubgroupSet.value = new Set()
-}
-
-async function confirmDefaultSubgroups() {
-  await saveDefaultSubgroups([...currentSubgroupSet.value])
-  defaultSubgroupPickerOpen.value = false
-}
-
-function skipDefaultSubgroups() {
-  defaultSubgroupPickerOpen.value = false
-}
-
-function toggleSubgroup(name: string) {
-  const newSet = new Set(currentSubgroupSet.value)
-  if (newSet.has(name)) newSet.delete(name)
-  else newSet.add(name)
-  currentSubgroupSet.value = newSet
-}
-
-function addCustomSubgroup() {
-  const val = customSubgroupInput.value.trim()
-  if (!val || val.length > 20 || currentSubgroupSet.value.has(val)) return
-  const newSet = new Set(currentSubgroupSet.value)
-  newSet.add(val)
-  currentSubgroupSet.value = newSet
-  customSubgroupInput.value = ''
-}
-
-function isSelected(item: TorrentItem): boolean {
-  return selectedItems.value.has(item.title)
-}
-
-function enterBatchMode() {
-  batchMode.value = true
-  selectedItems.value = new Set()
-  selectedSubgroups.value = new Map()
-  currentSubgroupSet.value = new Set(defaultSubgroups.value)
-  customSubgroupInput.value = ''
-  defaultSubgroupPickerOpen.value = true
-}
-
-function exitBatchMode() {
-  batchMode.value = false
-  selectedItems.value = new Set()
-  selectedSubgroups.value = new Map()
-}
-
-async function confirmBatchSubscribe() {
-  if (selectedItems.value.size === 0) return
-  const allItems: { item: TorrentItem; title: string; bangumi_id: string; cover_url: string; subgroups: string[] }[] = []
-  for (const day of weekDays.value) {
-    for (const item of day.items) {
-      if (selectedItems.value.has(item.title)) {
-        allItems.push({
-          item, title: item.title, bangumi_id: item.bangumi_id,
-          cover_url: item.cover_url || '', subgroups: selectedSubgroups.value.get(item.title) || [],
-        })
-      }
-    }
-  }
-  if (allItems.length > MAX_BATCH_SUBSCRIBE) {
-    batchResult.value = { success: [], failed: [{ title: t('schedule.batchMaxLimit', { max: MAX_BATCH_SUBSCRIBE }), error: '' }] }
-    batchResultModal.value = true
-    return
-  }
-  batchSubmitting.value = true
-  try {
-    const payload = {
-      items: allItems.map(i => ({
-        title_cn: i.title,
-        bangumi_id: i.bangumi_id,
-        mikan_id: i.item.source === 'Mikan' ? i.bangumi_id : undefined,
-        metadata_id: i.item.source === 'BGM.tv' ? i.bangumi_id : undefined,
-        metadata_provider: i.item.source === 'BGM.tv' ? 'BGM.tv' : undefined,
-        cover_url: i.cover_url,
-        subgroups: i.subgroups,
-        total_episodes: i.item.total_episodes || 0,
-        is_finished: i.item.is_finished || false,
-      }))
-    }
-    const { data } = await request.post('/subscriptions/batch', payload, { timeout: 30000 })
-    batchResult.value = data
-    await fetchSchedule(false)
-    batchMode.value = false
-    selectedItems.value = new Set()
-    batchResultModal.value = true
-  } catch (e: any) {
-    batchResult.value = { success: [], failed: [{ title: t('schedule.batchFailed'), error: e.response?.data?.error || e.message }] }
-    batchResultModal.value = true
-  } finally {
-    batchSubmitting.value = false
-  }
-}
-
-const selectedCount = computed(() => selectedItems.value.size)
-
 function handleScheduleModalKeydown(e: KeyboardEvent) {
   if (e.key !== 'Escape') return
-  if (subgroupPromptMode.value) {
-    subgroupPromptMode.value = null
-    return
-  }
-  if (defaultSubgroupPickerOpen.value) {
-    skipDefaultSubgroups()
-    return
-  }
-  if (subgroupPickerOpen.value) {
-    cancelSubgroupPicker()
-    return
-  }
-  if (batchResultModal.value) {
-    batchResultModal.value = false
-    return
-  }
-  if (selectedItem.value) {
-    selectedItem.value = null
-  }
+  if (subgroupPromptMode.value) { subgroupPromptMode.value = null; return }
+  if (defaultSubgroupPickerOpen.value) { skipDefaultSubgroups(); return }
+  if (subgroupPickerOpen.value) { cancelSubgroupPicker(); return }
+  if (batchResultModal.value) { batchResultModal.value = false; return }
+  if (selectedItem.value) { selectedItem.value = null }
 }
 
 onMounted(async () => {
@@ -842,33 +624,14 @@ onUnmounted(() => {
         <div class="flex flex-wrap items-center gap-2">
           <!-- 数据源切换 -->
           <div class="inline-flex items-center p-0.5 rounded-lg bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-xs">
-            <button
-              type="button"
-              @click="setScheduleSource('bangumi')"
-              class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-              :class="scheduleSource === 'bangumi' ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'"
-            >
-              <Calendar :size="12" />
-              <span>{{ $t('schedule.sourceBangumi') }}</span>
+            <button type="button" @click="setScheduleSource('bangumi')" class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 transition-colors cursor-pointer" :class="scheduleSource === 'bangumi' ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'">
+              <Calendar :size="12" /><span>{{ $t('schedule.sourceBangumi') }}</span>
             </button>
-            <button
-              type="button"
-              @click="setScheduleSource('mikan')"
-              class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-              :class="scheduleSource === 'mikan' ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'"
-            >
-              <Sparkles :size="12" />
-              <span>{{ $t('schedule.sourceMikan') }}</span>
+            <button type="button" @click="setScheduleSource('mikan')" class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 transition-colors cursor-pointer" :class="scheduleSource === 'mikan' ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'">
+              <Sparkles :size="12" /><span>{{ $t('schedule.sourceMikan') }}</span>
             </button>
-            <button
-              v-if="isYucPluginEnabled"
-              type="button"
-              @click="setScheduleSource('yuc')"
-              class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-              :class="scheduleSource === 'yuc' ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'"
-            >
-              <Antenna :size="12" />
-              <span>{{ $t('schedule.sourceYuc') }}</span>
+            <button v-if="isYucPluginEnabled" type="button" @click="setScheduleSource('yuc')" class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 transition-colors cursor-pointer" :class="scheduleSource === 'yuc' ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'">
+              <Antenna :size="12" /><span>{{ $t('schedule.sourceYuc') }}</span>
             </button>
           </div>
 
@@ -885,23 +648,11 @@ onUnmounted(() => {
 
           <!-- 全站时间表 / 我的订阅 -->
           <div class="inline-flex items-center p-0.5 rounded-lg bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-xs">
-            <button
-              type="button"
-              class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 cursor-pointer"
-              :class="activeTab === 'schedule' ? 'bg-[var(--v2-surface)] text-[var(--v2-ink)]' : 'text-[var(--v2-ink-muted)]'"
-              @click="activeTab = 'schedule'"
-            >
-              <Antenna :size="12" />
-              <span>{{ $t('schedule.tabs.all') }}</span>
+            <button type="button" class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 cursor-pointer" :class="activeTab === 'schedule' ? 'bg-[var(--v2-surface)] text-[var(--v2-ink)]' : 'text-[var(--v2-ink-muted)]'" @click="activeTab = 'schedule'">
+              <Antenna :size="12" /><span>{{ $t('schedule.tabs.all') }}</span>
             </button>
-            <button
-              type="button"
-              class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 cursor-pointer"
-              :class="activeTab === 'mysub' ? 'bg-[var(--v2-surface)] text-[var(--v2-ink)]' : 'text-[var(--v2-ink-muted)]'"
-              @click="activeTab = 'mysub'"
-            >
-              <LayoutGrid :size="12" />
-              <span>{{ $t('schedule.tabs.mine') }}</span>
+            <button type="button" class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 cursor-pointer" :class="activeTab === 'mysub' ? 'bg-[var(--v2-surface)] text-[var(--v2-ink)]' : 'text-[var(--v2-ink-muted)]'" @click="activeTab = 'mysub'">
+              <LayoutGrid :size="12" /><span>{{ $t('schedule.tabs.mine') }}</span>
               <span v-if="subscribedCount > 0" class="font-mono text-[10px] text-[var(--v2-accent)]">({{ subscribedCount }})</span>
             </button>
           </div>
@@ -912,8 +663,7 @@ onUnmounted(() => {
           </button>
 
           <button v-if="!batchMode" type="button" class="v2-btn v2-btn-sm" @click="enterBatchMode">
-            <ListChecks :size="14" />
-            <span>{{ $t('schedule.batchSubscribe') }}</span>
+            <ListChecks :size="14" /><span>{{ $t('schedule.batchSubscribe') }}</span>
           </button>
 
           <button type="button" class="v2-btn v2-btn-sm w-8 px-0" @click="fetchSchedule(false)" :disabled="loading" :aria-label="$t('common.refresh')">
@@ -922,7 +672,6 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Horizontal 7-Day Weekday Strip + 筛选输入框 -->
       <ScheduleWeekdayStrip
         :selected-day-filter="selectedDayFilter"
         :week-order="weekOrder"
@@ -936,51 +685,32 @@ onUnmounted(() => {
       />
     </section>
 
-    <!-- 温和的数据源自动回退提示（替代红色错误框） -->
     <div v-if="fallbackSourceNotice && !loading" class="v2-panel border-[var(--v2-accent)]/30 bg-[var(--v2-accent)]/8 px-4 py-3 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 text-xs font-medium text-[var(--v2-ink)]">
-        <Info :size="16" class="text-[var(--v2-accent)] shrink-0" />
-        <span>{{ fallbackSourceNotice }}</span>
+        <Info :size="16" class="text-[var(--v2-accent)] shrink-0" /><span>{{ fallbackSourceNotice }}</span>
       </div>
-      <button type="button" class="p-1 rounded hover:bg-black/10" @click="fallbackSourceNotice = ''">
-        <X :size="14" />
-      </button>
+      <button type="button" class="p-1 rounded hover:bg-black/10" @click="fallbackSourceNotice = ''"><X :size="14" /></button>
     </div>
 
-    <!-- 季度回退提示 -->
     <div v-if="seasonNotice && !loading" class="v2-panel border-sky-500/30 bg-sky-500/10 text-sky-300 px-4 py-3 flex items-start justify-between gap-3">
       <div class="flex items-start gap-2.5 text-xs">
         <Info :size="16" class="shrink-0 mt-0.5" />
-        <div>
-          <p class="font-semibold">{{ seasonNotice }}</p>
-          <p class="opacity-85 mt-0.5">{{ seasonNoticeDetail }}</p>
-        </div>
+        <div><p class="font-semibold">{{ seasonNotice }}</p><p class="opacity-85 mt-0.5">{{ seasonNoticeDetail }}</p></div>
       </div>
-      <button type="button" class="p-1 rounded hover:bg-sky-500/20" @click="seasonNotice = ''">
-        <X :size="14" />
-      </button>
+      <button type="button" class="p-1 rounded hover:bg-sky-500/20" @click="seasonNotice = ''"><X :size="14" /></button>
     </div>
 
-    <!-- 错误提示（仅用户主动选择某个失败数据源时触发） -->
     <div v-if="error && !loading" class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 p-4 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 text-xs font-medium">
         <AlertTriangle :size="18" class="shrink-0" />
-        <div>
-          <h3 class="font-semibold">{{ $t('schedule.error.sync') }}</h3>
-          <p class="opacity-85 mt-0.5">{{ error }}</p>
-        </div>
+        <div><h3 class="font-semibold">{{ $t('schedule.error.sync') }}</h3><p class="opacity-85 mt-0.5">{{ error }}</p></div>
       </div>
       <div class="flex items-center gap-2">
-        <button type="button" class="v2-btn v2-btn-sm" @click="setScheduleSource('bangumi')">
-          {{ $t('schedule.useBangumiSource') }}
-        </button>
-        <button type="button" class="p-1 rounded hover:bg-red-500/20" @click="error = ''">
-          <X :size="14" />
-        </button>
+        <button type="button" class="v2-btn v2-btn-sm" @click="setScheduleSource('bangumi')">{{ $t('schedule.useBangumiSource') }}</button>
+        <button type="button" class="p-1 rounded hover:bg-red-500/20" @click="error = ''"><X :size="14" /></button>
       </div>
     </div>
 
-    <!-- 加载骨架 -->
     <div v-if="loading" class="grid gap-6">
       <div v-for="i in 2" :key="i" class="space-y-3">
         <div class="h-5 w-28 bg-[var(--v2-surface-2)] rounded animate-pulse"></div>
@@ -990,11 +720,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 空状态 -->
-    <div
-      v-else-if="(activeTab === 'schedule' ? filteredDays.length === 0 : Object.keys(subscribedSchedule).length === 0)"
-      class="v2-panel py-14 px-6 text-center space-y-3"
-    >
+    <div v-else-if="(activeTab === 'schedule' ? filteredDays.length === 0 : Object.keys(subscribedSchedule).length === 0)" class="v2-panel py-14 px-6 text-center space-y-3">
       <div class="w-12 h-12 rounded-2xl bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] flex items-center justify-center mx-auto">
         <Calendar :size="22" />
       </div>
@@ -1006,8 +732,7 @@ onUnmounted(() => {
       </p>
       <div class="pt-1 flex justify-center gap-2">
         <button v-if="!scheduleSearch && selectedDayFilter === 'all'" type="button" class="v2-btn v2-btn-sm" @click="gotoPreviousSeason">
-          <History :size="13" />
-          <span>{{ $t('schedule.empty.viewPrevious') }}</span>
+          <History :size="13" /><span>{{ $t('schedule.empty.viewPrevious') }}</span>
         </button>
         <button v-else type="button" class="v2-btn v2-btn-sm" @click="scheduleSearch = ''; selectedDayFilter = 'all'">
           {{ $t('schedule.showFullWeek') }}
@@ -1015,132 +740,27 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 主时间表密集海报网格 -->
-    <div v-else class="space-y-9">
-      <template v-if="activeTab === 'schedule'">
-        <div v-for="day in filteredDays" :key="day.day_of_week + day.label" class="space-y-3.5">
-          <div class="flex items-center justify-between border-b border-[var(--v2-border)] pb-2">
-            <div class="flex items-center gap-2.5">
-              <span
-                class="w-1.5 h-5 rounded-full"
-                :class="day.day_of_week === todayWeekday ? 'bg-[var(--v2-accent)]' : 'bg-[var(--v2-border-strong)]'"
-              ></span>
-              <h2 class="text-base sm:text-lg font-bold tracking-tight text-[var(--v2-ink)]">{{ day.label }}</h2>
-              <span v-if="day.day_of_week === todayWeekday" class="px-2 py-0.5 rounded-full bg-[var(--v2-accent)]/15 text-[var(--v2-accent)] text-[10px] font-bold">
-                {{ locale === 'zh' ? '今日放送' : 'TODAY' }}
-              </span>
-            </div>
-            <span class="text-xs font-mono text-[var(--v2-ink-subtle)]">{{ day.items.length }} {{ locale === 'zh' ? '部番剧' : 'entries' }}</span>
-          </div>
+    <ScheduleGrid
+      v-else
+      :active-tab="activeTab"
+      :filtered-days="filteredDays"
+      :subscribed-schedule="subscribedSchedule"
+      :today-weekday="todayWeekday"
+      :batch-mode="batchMode"
+      :is-selected="isSelected"
+      :is-item-subscribed="isItemSubscribed"
+      :get-item-cover="getItemCover"
+      :get-item-stats="getItemStats"
+      :handle-cover-error="handleCoverError"
+      @item-click="(item) => (batchMode ? toggleSelect(item) : handleItemClick(item))"
+    />
 
-          <div class="grid gap-3.5 sm:gap-4 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-            <div
-              v-for="item in day.items"
-              :key="item.title"
-              class="group relative v2-panel overflow-hidden hover:border-[var(--v2-accent)]/50 transition-all duration-200 cursor-pointer flex flex-col"
-              @click.stop="batchMode ? toggleSelect(item) : handleItemClick(item)"
-            >
-              <div class="relative aspect-[2/3] w-full overflow-hidden bg-[var(--v2-surface-2)]">
-                <div
-                  v-if="batchMode"
-                  class="absolute top-2.5 left-2.5 z-20 w-6 h-6 rounded-full flex items-center justify-center pointer-events-none"
-                  :class="isSelected(item) ? 'bg-[var(--v2-accent)] text-white shadow' : 'bg-black/60 border border-white/30'"
-                >
-                  <Check v-if="isSelected(item)" :size="13" />
-                </div>
-
-                <div class="absolute inset-0 flex items-center justify-center text-[var(--v2-ink-subtle)]/40 pointer-events-none">
-                  <Image :size="28" />
-                </div>
-
-                <img
-                  v-if="getItemCover(item)"
-                  :src="getItemCover(item)"
-                  :alt="item.title"
-                  class="relative z-10 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  loading="lazy"
-                  decoding="async"
-                  referrerpolicy="no-referrer"
-                  @error="(e: Event) => handleCoverError(item, e)"
-                />
-
-                <div class="absolute inset-0 z-10 bg-gradient-to-t from-black/90 via-black/25 to-transparent"></div>
-
-                <div v-if="isItemSubscribed(item)" class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1">
-                  <span v-if="getItemStats(item)" class="px-1.5 py-0.5 rounded bg-black/75 font-mono text-[10px] font-bold text-white">
-                    {{ getItemStats(item)?.downloaded }}<span v-if="getItemStats(item)?.total">/{{ getItemStats(item)?.total }}</span>
-                  </span>
-                  <div class="w-6 h-6 rounded-full bg-[var(--v2-accent)] flex items-center justify-center text-white shadow">
-                    <Check :size="13" />
-                  </div>
-                </div>
-
-                <div class="absolute bottom-0 inset-x-0 p-3 z-20">
-                  <p class="text-xs font-semibold leading-snug text-white line-clamp-2 group-hover:text-[var(--v2-accent-hover)] transition-colors">
-                    {{ item.title }}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </template>
-
-      <template v-else>
-        <div v-for="(items, label) in subscribedSchedule" :key="label" class="space-y-3.5">
-          <div class="flex items-center gap-2.5 border-b border-[var(--v2-border)] pb-2">
-            <span class="w-1.5 h-5 rounded-full bg-emerald-500"></span>
-            <h2 class="text-base sm:text-lg font-bold tracking-tight text-[var(--v2-ink)]">{{ label }}</h2>
-          </div>
-
-          <div class="grid gap-3.5 sm:gap-4 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-            <div
-              v-for="item in items"
-              :key="item.title"
-              class="group relative v2-panel overflow-hidden hover:border-emerald-500/50 transition-all duration-200 cursor-pointer flex flex-col"
-              @click.stop="batchMode ? toggleSelect(item) : handleItemClick(item)"
-            >
-              <div class="relative aspect-[2/3] w-full overflow-hidden bg-[var(--v2-surface-2)]">
-                <div class="absolute inset-0 flex items-center justify-center text-[var(--v2-ink-subtle)]/40 pointer-events-none">
-                  <Image :size="28" />
-                </div>
-                <img
-                  v-if="getItemCover(item)"
-                  :src="getItemCover(item)"
-                  :alt="item.title"
-                  class="relative z-10 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  loading="lazy"
-                  decoding="async"
-                  referrerpolicy="no-referrer"
-                  @error="(e: Event) => handleCoverError(item, e)"
-                />
-                <div class="absolute inset-0 z-10 bg-gradient-to-t from-black/90 via-black/25 to-transparent"></div>
-                <div class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1">
-                  <span v-if="getItemStats(item)" class="px-1.5 py-0.5 rounded bg-black/75 font-mono text-[10px] font-bold text-white">
-                    {{ getItemStats(item)?.downloaded }}<span v-if="getItemStats(item)?.total">/{{ getItemStats(item)?.total }}</span>
-                  </span>
-                  <div class="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center text-white shadow">
-                    <Check :size="13" />
-                  </div>
-                </div>
-                <div class="absolute bottom-0 inset-x-0 p-3 z-20">
-                  <p class="text-xs font-semibold leading-snug text-white line-clamp-2">{{ item.title }}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </template>
-    </div>
-
-    <!-- 数据来源脚注 -->
     <div class="text-center py-4">
       <p class="text-xs text-[var(--v2-ink-subtle)]">
-        {{ scheduleSource === 'bangumi' ? '数据来源：Bangumi 放送日历 (bgm.tv)' : (scheduleSource === 'yuc' ? $t('schedule.credit') : '数据来源：蜜柑计划 (mikanani.me)') }}
+        {{ scheduleSource === 'bangumi' ? $t('schedule.creditBangumi') : (scheduleSource === 'yuc' ? $t('schedule.credit') : $t('schedule.creditMikan')) }}
       </p>
     </div>
 
-    <!-- 批量订阅浮动条 -->
     <div v-if="batchMode" class="fixed bottom-16 lg:bottom-5 left-0 right-0 z-50 px-4 pointer-events-none">
       <div class="max-w-3xl mx-auto v2-panel border border-[var(--v2-border-strong)] shadow-2xl px-5 py-3 flex items-center justify-between gap-4 pointer-events-auto">
         <div class="flex items-center gap-3 text-xs font-semibold">
@@ -1156,7 +776,6 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 默认字幕组 / 单部字幕组 / 批量结果 / 字幕组提示弹窗 -->
     <ScheduleSubgroupModals
       :common-subgroups="COMMON_SUBGROUPS"
       :default-subgroup-picker-open="defaultSubgroupPickerOpen"
@@ -1185,7 +804,6 @@ onUnmounted(() => {
       @subscribe-any-subgroup="subscribeFromModal({ allowUnrestricted: true })"
     />
 
-    <!-- 番剧快速详情弹窗 -->
     <ScheduleDetailModal
       :selected-item="selectedItem"
       :selected-metadata="selectedMetadata"
@@ -1219,17 +837,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.line-clamp-2 {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 </style>
