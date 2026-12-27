@@ -21,6 +21,9 @@ const { t } = useI18n()
 const show = ref(false)
 const currentStep = ref(0)
 const saving = ref(false)
+const loadingInit = ref(false)
+const initError = ref("")
+const initEmpty = ref(false)
 const errorMsg = ref("")
 
 const steps = ["security", "storage", "downloader", "source", "ready"]
@@ -30,19 +33,23 @@ const keepDefaultPassword = ref(false)
 const newPassword = ref("")
 const confirmPassword = ref("")
 
-const tvBasePath = ref("/vol2/1000/TV/Media/番剧")
-const movieBasePath = ref("/vol2/1000/TV/Media/剧场版")
+const tvBasePath = ref(`/vol2/1000/TV/Media/${t("wizard.tvDirName")}`)
+const movieBasePath = ref(`/vol2/1000/TV/Media/${t("wizard.movieDirName")}`)
 const useHardLink = ref("true")
 
-const presets = {
-  fnos: { tv: "/vol2/1000/TV/Media/番剧", movie: "/vol2/1000/TV/Media/剧场版" },
-  synology: { tv: "/volume1/video/Anime/TV", movie: "/volume1/video/Anime/Movies" },
-  linux: { tv: "/data/media/番剧", movie: "/data/media/剧场版" },
-  windows: { tv: "D:/Media/Anime/TV", movie: "D:/Media/Anime/Movies" }
+function getPresets() {
+  const tvDir = t("wizard.tvDirName")
+  const movieDir = t("wizard.movieDirName")
+  return {
+    fnos: { tv: `/vol2/1000/TV/Media/${tvDir}`, movie: `/vol2/1000/TV/Media/${movieDir}` },
+    synology: { tv: "/volume1/video/Anime/TV", movie: "/volume1/video/Anime/Movies" },
+    linux: { tv: `/data/media/${tvDir}`, movie: `/data/media/${movieDir}` },
+    windows: { tv: "D:/Media/Anime/TV", movie: "D:/Media/Anime/Movies" }
+  }
 }
 
 function applyPreset(key: "fnos" | "synology" | "linux" | "windows") {
-  const p = presets[key]
+  const p = getPresets()[key]
   if (p) {
     tvBasePath.value = p.tv
     movieBasePath.value = p.movie
@@ -90,15 +97,15 @@ onUnmounted(() => {
   window.removeEventListener?.("keydown", handleWizardKeydown)
 })
 
-onMounted(async () => {
-  window.addEventListener?.("keydown", handleWizardKeydown)
-  const dismissed = localStorage.getItem(STORAGE_KEY)
-  if (dismissed === "true") return
+async function loadInitialSetup() {
+  loadingInit.value = true
+  initError.value = ""
+  initEmpty.value = false
   try {
     const { data: me } = await request.get("/me")
     isDefaultPassword.value = !!me.is_default_password
     const { data: s } = await request.get("/settings")
-    if (s) {
+    if (s && Object.keys(s).length > 0) {
       if (s.TV_BASE_PATH) tvBasePath.value = s.TV_BASE_PATH
       if (s.MOVIE_BASE_PATH) movieBasePath.value = s.MOVIE_BASE_PATH
       if (s.USE_HARDLINK !== undefined) useHardLink.value = s.USE_HARDLINK
@@ -106,12 +113,25 @@ onMounted(async () => {
       forms.value = downloaderForms(s)
       if (s.MIKAN_RSS_URL) mikanRssUrl.value = s.MIKAN_RSS_URL
       if (s.BGMTV_USER_TOKEN) bgmUserToken.value = s.BGMTV_USER_TOKEN
+    } else {
+      initEmpty.value = true
     }
     const hostKey = dlType.value === "aria2" ? "ARIA2_HOST" : dlType.value === "transmission" ? "TR_HOST" : "QB_HOST"
     if (isDefaultPassword.value || !s?.[hostKey] || !s?.MIKAN_RSS_URL) {
       show.value = true
     }
-  } catch {}
+  } catch (e: any) {
+    initError.value = e?.response?.data?.error || e?.message || t("wizard.loadFailed")
+  } finally {
+    loadingInit.value = false
+  }
+}
+
+onMounted(async () => {
+  window.addEventListener?.("keydown", handleWizardKeydown)
+  const dismissed = localStorage.getItem(STORAGE_KEY)
+  if (dismissed === "true") return
+  await loadInitialSetup()
 })
 
 function skipWizard() {
@@ -222,6 +242,17 @@ async function finishSetup() {
       </div>
 
       <div class="p-6 sm:p-8 overflow-y-auto flex-1 space-y-5">
+        <div v-if="loadingInit" data-testid="wizard-loading" class="p-3 rounded-xl bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-[var(--v2-ink-muted)] text-xs font-medium flex items-center gap-2 animate-pulse">
+          <RefreshCw :size="14" class="animate-spin" />
+          <span>{{ $t("wizard.loadingState") }}</span>
+        </div>
+        <div v-if="initError" data-testid="wizard-init-error" class="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-medium flex items-center justify-between gap-3">
+          <span>{{ initError }}</span>
+          <button type="button" data-testid="wizard-retry-btn" class="v2-btn v2-btn-sm v2-btn-ghost shrink-0" @click="loadInitialSetup">{{ $t("wizard.retryBtn") }}</button>
+        </div>
+        <div v-else-if="initEmpty" data-testid="wizard-empty" class="p-3 rounded-xl bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-[var(--v2-ink-muted)] text-xs font-medium">
+          <span>{{ $t("wizard.emptyState") }}</span>
+        </div>
         <div v-if="errorMsg" class="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-medium">
           <span>{{ errorMsg }}</span>
         </div>

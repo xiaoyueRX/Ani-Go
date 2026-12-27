@@ -33,6 +33,7 @@ var (
 const (
 	defaultBGMMirrorCooldown      = 90 * time.Second
 	defaultBGMMirrorFailThreshold = 2
+	defaultBGMAuthCooldown        = 5 * time.Minute
 )
 
 // BGMUserProfile 表示 /v0/me 返回的认证用户信息
@@ -73,6 +74,12 @@ type BGMTVProvider struct {
 	cooldownDuration        time.Duration
 	mirrorFailThreshold     int
 	nowFunc                 func() time.Time
+
+	// 鉴权失败（401/403）冷却抑制状态（受 mu 保护）
+	authCooldownDuration time.Duration
+	authCooldownUntil    time.Time
+	authCooldownToken    string
+	authCooldownSkipped  int
 }
 
 // NewBGMTVProvider 创建 BGM.tv 元数据提供者
@@ -89,8 +96,9 @@ func NewBGMTVProvider(userToken string, mirrorDomains []string) *BGMTVProvider {
 		mirrorFailures:      make(map[string]int),
 		mirrorCooldownUntil: make(map[string]time.Time),
 		cooldownDuration:    defaultBGMMirrorCooldown,
-		mirrorFailThreshold: defaultBGMMirrorFailThreshold,
-		nowFunc:             time.Now,
+		mirrorFailThreshold:  defaultBGMMirrorFailThreshold,
+		nowFunc:              time.Now,
+		authCooldownDuration: defaultBGMAuthCooldown,
 	}
 }
 
@@ -113,10 +121,16 @@ func cleanDomains(domains []string) []string {
 
 func (p *BGMTVProvider) Name() string { return "BGM.tv" }
 
-// SetUserToken 更新认证令牌
+// SetUserToken 更新认证令牌，并在令牌变更时自动重置鉴权失败冷却状态
 func (p *BGMTVProvider) SetUserToken(token string) {
+	cleaned := strings.TrimSpace(token)
 	p.mu.Lock()
-	p.userToken = strings.TrimSpace(token)
+	if cleaned != p.userToken {
+		p.authCooldownUntil = time.Time{}
+		p.authCooldownToken = ""
+		p.authCooldownSkipped = 0
+	}
+	p.userToken = cleaned
 	p.mu.Unlock()
 }
 
@@ -871,6 +885,32 @@ func (p *BGMTVProvider) tryMirrorsRequestInternal(ctx context.Context, method, p
 	active := p.activeDomain
 	mirrors := append([]string(nil), p.mirrorDomains...)
 	userToken := p.userToken
+	var expiredAuthSkipped int
+	if !allowAnonymousFallback && userToken != "" && !p.authCooldownUntil.IsZero() && p.authCooldownToken == userToken {
+		if now.Before(p.authCooldownUntil) {
+			remain := p.authCooldownUntil.Sub(now).Round(time.Second)
+			p.mu.RUnlock()
+			p.mu.Lock()
+			if p.authCooldownToken == userToken && now.Before(p.authCooldownUntil) {
+				p.authCooldownSkipped++
+			}
+			p.mu.Unlock()
+			return nil, fmt.Errorf("%w（冷却中，剩余 %s）", ErrBGMUnauthorized, remain)
+		}
+		p.mu.RUnlock()
+		p.mu.Lock()
+		if !p.authCooldownUntil.IsZero() && !now.Before(p.authCooldownUntil) {
+			expiredAuthSkipped = p.authCooldownSkipped
+			p.authCooldownUntil = time.Time{}
+			p.authCooldownToken = ""
+			p.authCooldownSkipped = 0
+		}
+		p.mu.Unlock()
+		if expiredAuthSkipped > 0 {
+			log.Printf("ℹ️ BGM UserToken 鉴权冷却已结束（期间跳过 %d 次重复鉴权请求），恢复尝试", expiredAuthSkipped)
+		}
+		p.mu.RLock()
+	}
 	if !p.allMirrorsCooldownUntil.IsZero() && now.Before(p.allMirrorsCooldownUntil) {
 		remain := p.allMirrorsCooldownUntil.Sub(now).Round(time.Second)
 		p.mu.RUnlock()
@@ -950,10 +990,17 @@ func (p *BGMTVProvider) tryMirrorsRequestInternal(ctx context.Context, method, p
 		}
 		if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusNotFound {
 			p.recordMirrorSuccess(domain, resp.StatusCode != http.StatusNotFound)
+			if !allowAnonymousFallback && userToken != "" {
+				p.resetAuthCooldownForToken(userToken)
+			}
 			return resp, nil
 		}
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+			statusCode := resp.StatusCode
 			resp.Body.Close()
+			if !allowAnonymousFallback && userToken != "" {
+				p.recordAuthFailure(userToken, statusCode)
+			}
 			return nil, fmt.Errorf("%w", ErrBGMUnauthorized)
 		}
 		resp.Body.Close()
@@ -1039,5 +1086,50 @@ func (p *BGMTVProvider) ResetMirrorCooldown() {
 	p.mirrorFailures = make(map[string]int)
 	p.mirrorCooldownUntil = make(map[string]time.Time)
 	p.allMirrorsCooldownUntil = time.Time{}
+	p.mu.Unlock()
+}
+
+func (p *BGMTVProvider) authCooldownDur() time.Duration {
+	if p.authCooldownDuration > 0 {
+		return p.authCooldownDuration
+	}
+	return defaultBGMAuthCooldown
+}
+
+func (p *BGMTVProvider) recordAuthFailure(token string, statusCode int) {
+	cooldown := p.authCooldownDur()
+	now := p.now()
+	shouldLog := false
+	p.mu.Lock()
+	if p.userToken == token {
+		if p.authCooldownUntil.IsZero() || p.authCooldownToken != token || !now.Before(p.authCooldownUntil) {
+			shouldLog = true
+			p.authCooldownSkipped = 0
+		}
+		p.authCooldownUntil = now.Add(cooldown)
+		p.authCooldownToken = token
+	}
+	p.mu.Unlock()
+	if shouldLog {
+		log.Printf("⚠️ BGM UserToken 鉴权失败 (HTTP %d)，已进入冷却 %s，避免重复请求", statusCode, cooldown)
+	}
+}
+
+func (p *BGMTVProvider) resetAuthCooldownForToken(token string) {
+	p.mu.Lock()
+	if p.authCooldownToken == token && !p.authCooldownUntil.IsZero() {
+		p.authCooldownUntil = time.Time{}
+		p.authCooldownToken = ""
+		p.authCooldownSkipped = 0
+	}
+	p.mu.Unlock()
+}
+
+// ResetAuthCooldown 清空鉴权失败冷却状态（供测试或手动重连使用）。
+func (p *BGMTVProvider) ResetAuthCooldown() {
+	p.mu.Lock()
+	p.authCooldownUntil = time.Time{}
+	p.authCooldownToken = ""
+	p.authCooldownSkipped = 0
 	p.mu.Unlock()
 }

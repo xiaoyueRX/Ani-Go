@@ -1,5 +1,9 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Search, History, Trash2, X, Sparkles } from 'lucide-vue-next'
+
+const { t } = useI18n()
 
 defineProps<{
   hasSearched: boolean
@@ -13,10 +17,18 @@ const emit = defineEmits<{
   (e: 'clear-history'): void
 }>()
 
-const popularTags = [
-  '葬送的芙莉莲', '我推的孩子', '迷宫饭', '孤独摇滚',
-  '鬼灭之刃', '间谍过家家', '无职转生', '1080p', '4K', '简日双语',
-]
+const popularTags = computed(() => [
+  t('search.popularTags.frieren'),
+  t('search.popularTags.oshiNoKo'),
+  t('search.popularTags.dungeonMeshi'),
+  t('search.popularTags.bocchi'),
+  t('search.popularTags.demonSlayer'),
+  t('search.popularTags.spyFamily'),
+  t('search.popularTags.mushoku'),
+  t('search.popularTags.res1080p'),
+  t('search.popularTags.res4k'),
+  t('search.popularTags.bilingual'),
+])
 </script>
 
 <template>

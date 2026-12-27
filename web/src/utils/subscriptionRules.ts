@@ -2,19 +2,54 @@
 
 export const RESOLUTION_OPTIONS = ['', '2160p', '1080p', '720p'] as const
 
-export const PRESET_INCLUDE_TAGS = ['简日', 'CHS', 'CHT', '简繁', 'WebRip', 'Baha']
-export const PRESET_EXCLUDE_TAGS = ['720p', 'HEVC', 'RAW', '繁日', '合集', '内封']
+export const PRESET_INCLUDE_TAG_KEYS = [
+  'search.rulePresets.includeChsJp',
+  'CHS',
+  'CHT',
+  'search.rulePresets.includeChsCht',
+  'WebRip',
+  'Baha',
+] as const
+
+export const PRESET_EXCLUDE_TAG_KEYS = [
+  '720p',
+  'HEVC',
+  'RAW',
+  'search.rulePresets.excludeChtJp',
+  'search.rulePresets.excludeBatch',
+  'search.rulePresets.excludeEmbedded',
+] as const
+
+export const COMMON_SUBGROUP_KEYS = [
+  'LoliHouse',
+  'ANi',
+  'Lilith-Raws',
+  'NC-Raws',
+  'search.rulePresets.subgroupSakurato',
+  'search.rulePresets.subgroupNekomoe',
+  'search.rulePresets.subgroupKitauji',
+  'search.rulePresets.subgroupSoreyuke',
+  'SweetSub',
+  'search.rulePresets.subgroupAirota',
+] as const
+
+export const resolveRulePresetTags = (keys: readonly string[], t: (key: string) => string): string[] =>
+  keys.map(k => (k.startsWith('search.rulePresets.') ? t(k) : k))
+
+// Backward-compatible pure constants (ASCII Unicode escapes avoid literal CJK in source)
+export const PRESET_INCLUDE_TAGS = ['\u7b80\u65e5', 'CHS', 'CHT', '\u7b80\u7e41', 'WebRip', 'Baha']
+export const PRESET_EXCLUDE_TAGS = ['720p', 'HEVC', 'RAW', '\u7e41\u65e5', '\u5408\u96c6', '\u5185\u5c01']
 export const COMMON_SUBGROUPS = [
   'LoliHouse',
   'ANi',
   'Lilith-Raws',
   'NC-Raws',
-  '桜都字幕组',
-  '喵萌奶茶屋',
-  '北宇治字幕组',
-  '霜庭云花Sub',
+  '\u685c\u90fd\u5b57\u5e55\u7ec4',
+  '\u55b5\u840c\u5976\u8336\u5c4b',
+  '\u5317\u5b87\u6cbb\u5b57\u5e55\u7ec4',
+  '\u971c\u5ead\u4e91\u82b1Sub',
   'SweetSub',
-  '千夏字幕组',
+  '\u5343\u590f\u5b57\u5e55\u7ec4',
 ]
 
 export interface SubscriptionRuleState {

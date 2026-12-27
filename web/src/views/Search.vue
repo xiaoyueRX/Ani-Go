@@ -116,12 +116,12 @@ async function toggleSource(src: SourceToggleDef) {
 function humanizeError(raw: string): string {
   const lower = raw.toLowerCase()
   if (lower.includes('network is unreachable') || lower.includes('no such host') || lower.includes('lookup ')) {
-    return '无法解析或连接资源站域名，请检查本地 DNS、宿主网络连通性或系统代理设置。'
+    return t('search.networkErrors.dns')
   }
   if (lower.includes('timeout') || lower.includes('context deadline exceeded') || lower.includes('econnaborted')) {
-    return '连接资源站响应超时，可在多源开关中切换直连站点（如 ACG.RIP）或检查代理后重试。'
+    return t('search.networkErrors.timeout')
   }
-  if (lower.includes('connection refused')) return '目标站点或代理端口拒绝连接，请检查镜像域名或网络端口配置。'
+  if (lower.includes('connection refused')) return t('search.networkErrors.refused')
   return raw
 }
 
@@ -228,9 +228,9 @@ async function handleSearch() {
     searchDuration.value = Date.now() - start
   } catch (e: any) {
     if (current.signal.aborted) return
-    const raw = e.response?.data?.error || e.message || t('search.error.failed') || '检索失败'
+    const raw = e.response?.data?.error || e.message || t('search.error.failed')
     rawError.value = raw
-    error.value = e.code === 'ECONNABORTED' ? (t('search.error.timeout') || '检索超时') : humanizeError(raw)
+    error.value = e.code === 'ECONNABORTED' ? t('search.error.timeout') : humanizeError(raw)
   } finally { if (current === searchRequest) loading.value = false }
 }
 function quickSearch(keyword: string) { query.value = keyword; void handleSearch() }
@@ -287,9 +287,9 @@ async function directDownload(item: TorrentItem) {
   directDownloading.value[key] = true
   try {
     await queueDownload(item)
-    window.showToast?.(t('search.action.downloadDirectSuccess') || '已添加到下载队列', 'success')
+    window.showToast?.(t('search.action.downloadDirectSuccess'), 'success')
   } catch (e: any) {
-    window.showToast?.(t('search.action.downloadDirectFailed', { error: e.response?.data?.error || e.message }) || '添加下载失败', 'error')
+    window.showToast?.(t('search.action.downloadDirectFailed', { error: e.response?.data?.error || e.message }), 'error')
   } finally { directDownloading.value[key] = false }
 }
 function isItemSelected(item: TorrentItem): boolean { const key = getItemKey(item); return selectedItems.value.some(i => getItemKey(i) === key) }
@@ -381,10 +381,10 @@ async function subscribe(item: TorrentItem, rssUrl: string, subgroupName?: strin
     await saveSubscription(item, rssUrl, subgroupName, allowedSubgroups)
     window.showToast?.(usedDefaultGroups?.length
       ? t('schedule.modal.subscribeSuccessDefault', { title: item.title, groups: usedDefaultGroups.join('、') })
-      : (t('search.subscribed', { title: item.title }) || `成功订阅: ${item.title}`), 'success')
+      : t('search.subscribed', { title: item.title }), 'success')
     closeGroups()
   } catch (e: any) {
-    window.showToast?.(t('search.subscribeFailed', { error: e.response?.data?.error || e.message }) || '订阅失败', 'error')
+    window.showToast?.(t('search.subscribeFailed', { error: e.response?.data?.error || e.message }), 'error')
   } finally { groupSubmitting.value = false }
 }
 
