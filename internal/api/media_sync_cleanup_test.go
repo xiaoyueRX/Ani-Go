@@ -15,6 +15,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/downloader"
 	"github.com/xiaoyueRX/Ani-Go/internal/mediasync"
 	"github.com/xiaoyueRX/Ani-Go/internal/metadata"
+	"github.com/xiaoyueRX/Ani-Go/internal/notify"
 	"github.com/xiaoyueRX/Ani-Go/internal/seedcleanup"
 )
 
@@ -88,6 +89,13 @@ func TestBGMTokenGuardAPIAndHotSettingsCheck(t *testing.T) {
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &st); err != nil || st.Status != mediasync.BGMTokenStatusExpired || st.HTTPStatus != http.StatusUnauthorized {
 		t.Fatalf("预期 expired/401，得到: %+v", st)
+	}
+	var alertCount int64
+	if err := database.DB.Model(&database.NotificationAlert{}).Where("event_type = ?", notify.EventFaultBGMToken401).Count(&alertCount).Error; err != nil {
+		t.Fatal(err)
+	}
+	if alertCount != 1 {
+		t.Fatalf("预期触发 1 条 fault.bgm_token_401 站内告警，实际 %d", alertCount)
 	}
 
 	// 4. 临时探测一个新令牌（不覆盖 DB 持久化状态）

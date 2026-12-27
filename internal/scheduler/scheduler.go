@@ -672,6 +672,8 @@ func (s *Scheduler) pollOrganizer(ctx context.Context) {
 	}
 
 	successCount := 0
+	importedCount := 0
+	washedCount := 0
 	failureCount := 0
 	volumeIssues := make(volumeDiagnostics)
 	lastOrganizedPath := ""
@@ -738,6 +740,7 @@ func (s *Scheduler) pollOrganizer(ctx context.Context) {
 		// 3. 应用路径模板并整理（洗版候选走防误删校验与原子替换闭环）
 		var newPath string
 		var err error
+		wasWashed := false
 		if ep.WashTargetEpisodeID > 0 {
 			var handled bool
 			newPath, handled, err = s.commitWashUpgrade(ctx, ep, sub, realPath, anime, coreEp)
@@ -752,6 +755,7 @@ func (s *Scheduler) pollOrganizer(ctx context.Context) {
 				if newPath == "" {
 					continue
 				}
+				wasWashed = true
 			} else {
 				newPath, err = s.commitOrganization(ctx, ep, realPath, anime, coreEp)
 				if err != nil {
@@ -773,15 +777,22 @@ func (s *Scheduler) pollOrganizer(ctx context.Context) {
 			}
 		}
 		successCount++
-		lastOrganizedPath = newPath
-		lastOrganizedAnimeTitle = anime.TitleCN
-		if lastOrganizedAnimeTitle == "" {
-			lastOrganizedAnimeTitle = anime.TitleJP
+		if wasWashed {
+			washedCount++
+		} else {
+			importedCount++
 		}
-		if lastOrganizedAnimeTitle == "" {
-			lastOrganizedAnimeTitle = anime.TitleEN
+		if !wasWashed || importedCount == 0 {
+			lastOrganizedPath = newPath
+			lastOrganizedAnimeTitle = anime.TitleCN
+			if lastOrganizedAnimeTitle == "" {
+				lastOrganizedAnimeTitle = anime.TitleJP
+			}
+			if lastOrganizedAnimeTitle == "" {
+				lastOrganizedAnimeTitle = anime.TitleEN
+			}
+			lastOrganizedEpNum = coreEp.Number
 		}
-		lastOrganizedEpNum = coreEp.Number
 
 		if _, err := database.SyncEpisodeProgress(database.DB.WithContext(ctx), sub.ID, sub.Enabled == nil || *sub.Enabled); err != nil {
 			log.Printf("更新订阅 %d 整理进度失败: %v", sub.ID, err)
@@ -791,16 +802,25 @@ func (s *Scheduler) pollOrganizer(ctx context.Context) {
 	volumeIssues.report()
 
 	if s.bus != nil && (successCount > 0 || failureCount > 0) {
+		payload := map[string]any{
+			"success":     successCount,
+			"failed":      failureCount,
+			"final_path":  lastOrganizedPath,
+			"anime_title": lastOrganizedAnimeTitle,
+			"episode":     lastOrganizedEpNum,
+		}
+		if washedCount > 0 {
+			payload["washed_count"] = washedCount
+			payload["imported_count"] = importedCount
+			if importedCount == 0 {
+				payload["washed"] = true
+				payload["notify_handled"] = true
+			}
+		}
 		s.bus.Publish(core.Event{
-			Type: core.EventFileOrganized,
-			Payload: map[string]any{
-				"success":     successCount,
-				"failed":      failureCount,
-				"final_path":  lastOrganizedPath,
-				"anime_title": lastOrganizedAnimeTitle,
-				"episode":     lastOrganizedEpNum,
-			},
-			Time: time.Now(),
+			Type:    core.EventFileOrganized,
+			Payload: payload,
+			Time:    time.Now(),
 		})
 	}
 

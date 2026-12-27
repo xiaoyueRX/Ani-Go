@@ -4,15 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/xiaoyueRX/Ani-Go/internal/core"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"github.com/xiaoyueRX/Ani-Go/internal/mediasync"
 	"github.com/xiaoyueRX/Ani-Go/internal/metadata"
+	"github.com/xiaoyueRX/Ani-Go/internal/notify"
 	"github.com/xiaoyueRX/Ani-Go/internal/seedcleanup"
 )
 
@@ -41,17 +44,21 @@ func (s *Server) resolveLiveBGMProvider(overrideToken string) *metadata.BGMTVPro
 	var mirrors []string
 
 	if database.DB != nil {
-		var setting database.Setting
-		if err := database.DB.Where("key = ?", "BGMTV_USER_TOKEN").First(&setting).Error; err == nil {
-			token = strings.TrimSpace(setting.Value)
-		}
-		if err := database.DB.Where("key = ?", "BGMTV_DOMAIN").First(&setting).Error; err == nil && strings.TrimSpace(setting.Value) != "" {
-			mirrors = append(mirrors, strings.TrimSpace(setting.Value))
-		}
-		if err := database.DB.Where("key = ?", "BGMTV_MIRROR_DOMAINS").First(&setting).Error; err == nil && strings.TrimSpace(setting.Value) != "" {
-			for _, part := range strings.Split(setting.Value, ",") {
-				if m := strings.TrimSpace(part); m != "" {
-					mirrors = append(mirrors, m)
+		var rows []database.Setting
+		if err := database.DB.Where("key IN ?", []string{"BGMTV_USER_TOKEN", "BGMTV_DOMAIN", "BGMTV_MIRROR_DOMAINS"}).Find(&rows).Error; err == nil {
+			vals := make(map[string]string, len(rows))
+			for _, row := range rows {
+				vals[row.Key] = strings.TrimSpace(row.Value)
+			}
+			token = vals["BGMTV_USER_TOKEN"]
+			if vals["BGMTV_DOMAIN"] != "" {
+				mirrors = append(mirrors, vals["BGMTV_DOMAIN"])
+			}
+			if vals["BGMTV_MIRROR_DOMAINS"] != "" {
+				for _, part := range strings.Split(vals["BGMTV_MIRROR_DOMAINS"], ",") {
+					if m := strings.TrimSpace(part); m != "" {
+						mirrors = append(mirrors, m)
+					}
 				}
 			}
 		}
@@ -131,6 +138,9 @@ func (s *Server) handleCheckBGMToken(w http.ResponseWriter, r *http.Request) {
 
 	provider := s.resolveLiveBGMProvider("")
 	st := mediasync.CheckBGMToken(ctx, database.DB, provider, "manual")
+	if isBGMToken401Status(st) {
+		s.notifyBGMToken401(ctx, "manual", st, "")
+	}
 	writeJSON(w, http.StatusOK, st)
 }
 
@@ -236,6 +246,12 @@ func (s *Server) handleRunMediaSync(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	report, err := mediasync.RunSync(ctx, database.DB, cfg, adapter, s.resolveLiveBGMProvider(""))
+	if report.BGMTokenStatus == mediasync.BGMTokenStatusExpired {
+		st := mediasync.LoadBGMTokenStatus(database.DB, true)
+		if isBGMToken401Status(st) || st.Status == mediasync.BGMTokenStatusExpired {
+			s.notifyBGMToken401(ctx, "media_sync", st, strings.Join(report.Errors, "; "))
+		}
+	}
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]any{
 			"error":  err.Error(),
@@ -437,4 +453,63 @@ func (s *Server) handleRunSeedCleanup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
+}
+
+func isBGMToken401Status(st mediasync.BGMTokenStatus) bool {
+	if st.Status != mediasync.BGMTokenStatusExpired {
+		return false
+	}
+	if st.HTTPStatus == http.StatusUnauthorized || st.HTTPStatus == http.StatusForbidden {
+		return true
+	}
+	lowErr := strings.ToLower(st.Error)
+	return strings.Contains(st.Message, "401") || strings.Contains(lowErr, "401") || strings.Contains(lowErr, "unauthorized")
+}
+
+func (s *Server) notifyBGMToken401(ctx context.Context, trigger string, st mediasync.BGMTokenStatus, detail string) {
+	httpStatus := st.HTTPStatus
+	if httpStatus == 0 {
+		httpStatus = http.StatusUnauthorized
+	}
+	msg := strings.TrimSpace(st.Message)
+	if msg == "" {
+		msg = "Bangumi Token 已失效 (401)，请重新授权或更新令牌"
+	}
+	extra := strings.TrimSpace(detail)
+	if extra == "" {
+		extra = strings.TrimSpace(st.Error)
+	}
+	if extra != "" && !strings.Contains(msg, extra) {
+		msg = fmt.Sprintf("%s（%s）", msg, extra)
+	}
+	meta := map[string]any{
+		"http_status": httpStatus,
+		"username":    st.Username,
+		"trigger":     trigger,
+	}
+	if bus := s.notifyBus(); bus != nil {
+		bus.Emit(ctx, notify.Event{
+			Type:       notify.EventFaultBGMToken401,
+			Severity:   notify.SeverityError,
+			Title:      "Bangumi Token 失效 (401)",
+			Message:    msg,
+			Metadata:   meta,
+			OccurredAt: time.Now(),
+		})
+		return
+	}
+	if s.eventBus != nil {
+		s.eventBus.Publish(core.Event{
+			Type: notify.EventFaultBGMToken401,
+			Time: time.Now(),
+			Payload: map[string]any{
+				"title":       "Bangumi Token 失效 (401)",
+				"message":     msg,
+				"severity":    notify.SeverityError,
+				"http_status": httpStatus,
+				"username":    st.Username,
+				"trigger":     trigger,
+			},
+		})
+	}
 }

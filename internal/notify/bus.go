@@ -950,7 +950,7 @@ func (b *Bus) AttachCoreBus(coreBus core.EventBus) {
 		eventType: core.EventFileOrganized,
 		id: coreBus.Subscribe(core.EventFileOrganized, func(raw core.Event) {
 			payload := raw.Payload
-			if payload == nil {
+			if payload == nil || toBool(payload["notify_handled"]) {
 				return
 			}
 			success := toInt(payload["success"])

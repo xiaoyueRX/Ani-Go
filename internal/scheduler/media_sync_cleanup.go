@@ -2,13 +2,17 @@ package scheduler
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"net/http"
 	"strings"
 	"time"
 
+	"github.com/xiaoyueRX/Ani-Go/internal/core"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"github.com/xiaoyueRX/Ani-Go/internal/mediasync"
 	"github.com/xiaoyueRX/Ani-Go/internal/metadata"
+	"github.com/xiaoyueRX/Ani-Go/internal/notify"
 	"github.com/xiaoyueRX/Ani-Go/internal/seedcleanup"
 )
 
@@ -74,6 +78,9 @@ func (s *Scheduler) pollBGMTokenGuard(ctx context.Context) {
 		log.Printf("✅ [BGM Token 守护] 令牌校验正常 (用户: %s)", st.Username)
 	case mediasync.BGMTokenStatusExpired:
 		log.Printf("⚠️ [BGM Token 守护] 令牌已失效 (HTTP %d): %s", st.HTTPStatus, st.Message)
+		if isBGMToken401Status(st) {
+			s.emitBGMToken401("scheduled", st, "")
+		}
 	}
 }
 
@@ -102,6 +109,12 @@ func (s *Scheduler) pollMediaSync(ctx context.Context) {
 	defer cancel()
 
 	report, err := mediasync.RunSync(runCtx, database.DB, cfg, adapter, s.resolveBGMProvider())
+	if report.BGMTokenStatus == mediasync.BGMTokenStatusExpired {
+		st := mediasync.LoadBGMTokenStatus(database.DB, true)
+		if isBGMToken401Status(st) || st.Status == mediasync.BGMTokenStatusExpired {
+			s.emitBGMToken401("media_sync", st, strings.Join(report.Errors, "; "))
+		}
+	}
 	if err != nil {
 		log.Printf("❌ [媒体同步] 定时同步失败 (%s): %v", cfg.Adapter, err)
 		return
@@ -133,4 +146,48 @@ func (s *Scheduler) pollAutoSeedCleanup(ctx context.Context) {
 		return
 	}
 	log.Printf("🧹 [清旧种] 定时执行完成: %s", report.Message)
+}
+
+func isBGMToken401Status(st mediasync.BGMTokenStatus) bool {
+	if st.Status != mediasync.BGMTokenStatusExpired {
+		return false
+	}
+	if st.HTTPStatus == http.StatusUnauthorized || st.HTTPStatus == http.StatusForbidden {
+		return true
+	}
+	lowErr := strings.ToLower(st.Error)
+	return strings.Contains(st.Message, "401") || strings.Contains(lowErr, "401") || strings.Contains(lowErr, "unauthorized")
+}
+
+func (s *Scheduler) emitBGMToken401(trigger string, st mediasync.BGMTokenStatus, detail string) {
+	if s.bus == nil {
+		return
+	}
+	httpStatus := st.HTTPStatus
+	if httpStatus == 0 {
+		httpStatus = http.StatusUnauthorized
+	}
+	msg := strings.TrimSpace(st.Message)
+	if msg == "" {
+		msg = "Bangumi Token 已失效 (401)，请重新授权或更新令牌"
+	}
+	extra := strings.TrimSpace(detail)
+	if extra == "" {
+		extra = strings.TrimSpace(st.Error)
+	}
+	if extra != "" && !strings.Contains(msg, extra) {
+		msg = fmt.Sprintf("%s（%s）", msg, extra)
+	}
+	s.bus.Publish(core.Event{
+		Type: notify.EventFaultBGMToken401,
+		Time: time.Now(),
+		Payload: map[string]any{
+			"title":       "Bangumi Token 失效 (401)",
+			"message":     msg,
+			"severity":    notify.SeverityError,
+			"http_status": httpStatus,
+			"username":    st.Username,
+			"trigger":     trigger,
+		},
+	})
 }

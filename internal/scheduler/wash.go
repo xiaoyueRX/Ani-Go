@@ -11,6 +11,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"github.com/xiaoyueRX/Ani-Go/internal/magnet"
+	"github.com/xiaoyueRX/Ani-Go/internal/notify"
 	"github.com/xiaoyueRX/Ani-Go/internal/organizer"
 	"github.com/xiaoyueRX/Ani-Go/internal/wash"
 	"gorm.io/gorm"
@@ -233,6 +234,7 @@ func (s *Scheduler) commitWashUpgrade(ctx context.Context, ep database.Episode, 
 	if audit != nil {
 		log.Printf("✅ [自动洗版] 替换完成: %s S%02dE%g (%d -> %d, +%d, status=%s)",
 			sub.TitleCN, ep.Season, ep.Number, audit.OldScore, audit.NewScore, audit.ScoreDelta, audit.Status)
+		s.emitWashCompletedEvent(sub, ep, audit)
 		return audit.NewFilePath, true, nil
 	}
 	return targetPath, true, nil
@@ -256,4 +258,56 @@ func (s *Scheduler) pollWashCleanup(ctx context.Context) {
 	if cleaned > 0 {
 		log.Printf("🧹 洗版延迟清理完成：共清理 %d 条到期旧版本", cleaned)
 	}
+}
+
+func (s *Scheduler) emitWashCompletedEvent(sub database.Subscription, ep database.Episode, audit *database.WashAuditLog) {
+	if s.bus == nil || audit == nil {
+		return
+	}
+	animeTitle := strings.TrimSpace(sub.TitleCN)
+	if animeTitle == "" {
+		animeTitle = strings.TrimSpace(sub.TitleJP)
+	}
+	if animeTitle == "" {
+		animeTitle = strings.TrimSpace(sub.TitleEN)
+	}
+	title := "自动洗版替换完成"
+	if animeTitle != "" {
+		title = fmt.Sprintf("自动洗版替换完成 · %s S%02dE%g", animeTitle, ep.Season, ep.Number)
+	}
+	msg := fmt.Sprintf("评分 %d -> %d (+%d)，清理策略: %s，路径: %s",
+		audit.OldScore, audit.NewScore, audit.ScoreDelta, audit.CleanupPolicy, audit.NewFilePath)
+	oldGroup := strings.TrimSpace(audit.OldGroup)
+	newGroup := strings.TrimSpace(audit.NewGroup)
+	if newGroup != "" {
+		if oldGroup != "" && oldGroup != newGroup {
+			msg = fmt.Sprintf("字幕组 %s -> %s，%s", oldGroup, newGroup, msg)
+		} else {
+			msg = fmt.Sprintf("字幕组 %s，%s", newGroup, msg)
+		}
+	}
+	s.bus.Publish(core.Event{
+		Type: notify.EventMediaWashed,
+		Time: time.Now(),
+		Payload: map[string]any{
+			"title":           title,
+			"message":         msg,
+			"severity":        notify.SeverityInfo,
+			"dedupe_key":      fmt.Sprintf("wash:%d", audit.ID),
+			"anime_title":     animeTitle,
+			"subscription_id": sub.ID,
+			"season":          ep.Season,
+			"episode":         ep.Number,
+			"audit_id":        audit.ID,
+			"old_score":       audit.OldScore,
+			"new_score":       audit.NewScore,
+			"score_delta":     audit.ScoreDelta,
+			"old_group":       oldGroup,
+			"new_group":       newGroup,
+			"cleanup_policy":  audit.CleanupPolicy,
+			"status":          audit.Status,
+			"final_path":      audit.NewFilePath,
+			"washed":          true,
+		},
+	})
 }

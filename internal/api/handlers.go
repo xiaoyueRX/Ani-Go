@@ -1503,6 +1503,9 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		checkCtx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		bgmStatus := mediasync.CheckBGMToken(checkCtx, database.DB, provider, "settings_update")
+		if isBGMToken401Status(bgmStatus) {
+			s.notifyBGMToken401(checkCtx, "settings_update", bgmStatus, "")
+		}
 		cancel()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"message":          "设置已更新",
