@@ -395,3 +395,56 @@ func (a *embyLikeAdapter) findEpisodeItemID(ctx context.Context, baseURL, userID
 	_ = strconv.Itoa(target.Episode)
 	return ""
 }
+
+// RefreshLibrary 向 Emby / Jellyfin 触发一次全库扫描刷新（POST /Library/Refresh）。
+func (a *embyLikeAdapter) RefreshLibrary(ctx context.Context) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	baseURL := strings.TrimRight(strings.TrimSpace(a.cfg.URL), "/")
+	if baseURL == "" || strings.TrimSpace(a.cfg.Token) == "" {
+		return fmt.Errorf("%s 未配置完整的服务地址或 API Token", a.Name())
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/Library/Refresh", nil)
+	if err != nil {
+		return fmt.Errorf("构造 %s 刷新请求失败: %w", a.Name(), err)
+	}
+	a.applyHeaders(req)
+	client := a.httpClient
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("请求 %s 刷新媒体库失败: %s", a.Name(), sanitizeError(err))
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("%s 刷新媒体库返回异常状态码: HTTP %d", a.Name(), resp.StatusCode)
+	}
+	return nil
+}
+
+// TriggerLibraryRefresh 复用现有媒体服务器配置，仅在 Emby/Jellyfin 配置完整时触发刷新。
+// 返回 (triggered, err)：若当前适配器未配置或非 Emby/Jellyfin，返回 (false, nil)。
+func TriggerLibraryRefresh(ctx context.Context, cfg Config, httpClient *http.Client) (bool, error) {
+	adapterType, ok := ParseAdapterType(string(cfg.Adapter))
+	if !ok || (adapterType != AdapterEmby && adapterType != AdapterJellyfin) {
+		return false, nil
+	}
+	if strings.TrimSpace(cfg.URL) == "" || strings.TrimSpace(cfg.Token) == "" {
+		return false, nil
+	}
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 15 * time.Second}
+	}
+	adapter := &embyLikeAdapter{
+		kind:       adapterType,
+		cfg:        cfg,
+		httpClient: httpClient,
+	}
+	if err := adapter.RefreshLibrary(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
+}

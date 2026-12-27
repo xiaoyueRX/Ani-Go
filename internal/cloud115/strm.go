@@ -15,32 +15,43 @@ import (
 )
 
 const (
-	SettingKeyStrmConfig = "CLOUD115_STRM_CONFIG"
+	SettingKeyStrmConfig    = "CLOUD115_STRM_CONFIG"
+	SettingKeyStrmAutoState = "CLOUD115_STRM_AUTO_STATE"
+
+	DefaultAutoExportIntervalMinutes = 15
+	MinAutoExportIntervalMinutes     = 5
+	MaxAutoExportRetries             = 3
 
 	StrmPresetLocalMount = "local_mount"
 	StrmPresetOpenList   = "openlist"
 	StrmPresetCustom     = "custom"
 )
 
-// StrmConfig 定义 115 离线完成后的 .strm 输出规则与播放地址预设。
+// StrmConfig 定义 115 离线完成后的 .strm 输出规则、自动导出与媒体库刷新配置。
 type StrmConfig struct {
-	Enabled     bool   `json:"enabled"`
-	Preset      string `json:"preset"`       // local_mount | openlist | custom
-	BasePrefix  string `json:"base_prefix"`  // 本地挂载前缀或 OpenList/AList HTTP 前缀
-	URLTemplate string `json:"url_template"` // custom 预设下的变量模板
-	StripPrefix string `json:"strip_prefix"` // 可选：裁切云盘根前缀，例如 /云下载
-	OutputDir   string `json:"output_dir"`   // 可选：覆盖输出根目录；留空则沿用 Ani-Go 媒体库根目录
-	URLEncode   bool   `json:"url_encode"`   // HTTP 路径是否逐段 URL 编码
-	Overwrite   bool   `json:"overwrite"`    // 是否覆盖已存在的 .strm 文件
+	Enabled                   bool   `json:"enabled"`
+	Preset                    string `json:"preset"`                       // local_mount | openlist | custom
+	BasePrefix                string `json:"base_prefix"`                  // 本地挂载前缀或 OpenList/AList HTTP 前缀
+	URLTemplate               string `json:"url_template"`                 // custom 预设下的变量模板
+	StripPrefix               string `json:"strip_prefix"`                 // 可选：裁切云盘根前缀，例如 /云下载
+	OutputDir                 string `json:"output_dir"`                   // 可选：覆盖输出根目录；留空则沿用 Ani-Go 媒体库根目录
+	URLEncode                 bool   `json:"url_encode"`                   // HTTP 路径是否逐段 URL 编码
+	Overwrite                 bool   `json:"overwrite"`                    // 是否覆盖已存在的 .strm 文件
+	AutoExport                bool   `json:"auto_export"`                  // 离线完成后后台自动导出 .strm（默认 false）
+	AutoExportIntervalMinutes int    `json:"auto_export_interval_minutes"` // 自动轮询间隔（分钟，最小 5）
+	RefreshMediaLibrary       bool   `json:"refresh_media_library"`        // 导出新 .strm 后自动刷新已配置的 Emby/Jellyfin 媒体库
 }
 
 // DefaultStrmConfig 返回默认 .strm 配置。
 func DefaultStrmConfig() StrmConfig {
 	return StrmConfig{
-		Enabled:   false,
-		Preset:    StrmPresetOpenList,
-		URLEncode: true,
-		Overwrite: true,
+		Enabled:                   false,
+		Preset:                    StrmPresetOpenList,
+		URLEncode:                 true,
+		Overwrite:                 true,
+		AutoExport:                false,
+		AutoExportIntervalMinutes: DefaultAutoExportIntervalMinutes,
+		RefreshMediaLibrary:       false,
 	}
 }
 
@@ -55,6 +66,11 @@ func NormalizeAndValidateStrmConfig(cfg StrmConfig) (StrmConfig, error) {
 	default:
 		return cfg, fmt.Errorf("不支持的 .strm 预设类型: %s", cfg.Preset)
 	}
+	if cfg.AutoExportIntervalMinutes <= 0 {
+		cfg.AutoExportIntervalMinutes = DefaultAutoExportIntervalMinutes
+	} else if cfg.AutoExportIntervalMinutes < MinAutoExportIntervalMinutes {
+		cfg.AutoExportIntervalMinutes = MinAutoExportIntervalMinutes
+	}
 	cfg.BasePrefix = strings.TrimSpace(cfg.BasePrefix)
 	cfg.URLTemplate = strings.TrimSpace(cfg.URLTemplate)
 	cfg.StripPrefix = strings.TrimSpace(cfg.StripPrefix)
@@ -67,6 +83,9 @@ func NormalizeAndValidateStrmConfig(cfg StrmConfig) (StrmConfig, error) {
 			return cfg, errors.New("输出目录包含非法路径段")
 		}
 		cfg.OutputDir = filepath.Clean(cfg.OutputDir)
+	}
+	if cfg.AutoExport && !cfg.Enabled {
+		return cfg, errors.New("启用自动导出前请先启用 .strm 输出配置")
 	}
 	if cfg.Enabled {
 		switch cfg.Preset {
@@ -189,14 +208,16 @@ type StrmItemResult struct {
 
 // StrmExportResult 汇总一次 .strm 输出任务的结果。
 type StrmExportResult struct {
-	DryRun    bool             `json:"dry_run"`
-	TaskName  string           `json:"task_name,omitempty"`
-	FileID    string           `json:"file_id,omitempty"`
-	Total     int              `json:"total"`
-	Generated int              `json:"generated"`
-	Skipped   int              `json:"skipped"`
-	Failed    int              `json:"failed"`
-	Items     []StrmItemResult `json:"items"`
+	DryRun                bool             `json:"dry_run"`
+	TaskName              string           `json:"task_name,omitempty"`
+	FileID                string           `json:"file_id,omitempty"`
+	Total                 int              `json:"total"`
+	Generated             int              `json:"generated"`
+	Skipped               int              `json:"skipped"`
+	Failed                int              `json:"failed"`
+	MediaLibraryRefreshed bool             `json:"media_library_refreshed,omitempty"`
+	MediaLibraryError     string           `json:"media_library_error,omitempty"`
+	Items                 []StrmItemResult `json:"items"`
 }
 
 // StrmPathPlan 描述单集 .strm 的规范目标路径（由整理器预览返回）。

@@ -34,6 +34,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/httpx"
 	"github.com/xiaoyueRX/Ani-Go/internal/magnet"
 	"github.com/xiaoyueRX/Ani-Go/internal/mediasync"
+	"github.com/xiaoyueRX/Ani-Go/internal/plugin"
 	"github.com/xiaoyueRX/Ani-Go/internal/parser"
 	"github.com/xiaoyueRX/Ani-Go/internal/relay"
 	"github.com/xiaoyueRX/Ani-Go/internal/seedcleanup"
@@ -67,6 +68,9 @@ type Scheduler struct {
 	pollBGMGuardRunning        atomic.Bool
 	pollMediaSyncRunning       atomic.Bool
 	pollAutoSeedCleanupRunning atomic.Bool
+	pollCloud115StrmRunning    atomic.Bool
+	pluginManager              *plugin.Manager
+	taskParser                 core.TaskParser
 	pollRelayRunning           atomic.Bool
 }
 
@@ -250,6 +254,11 @@ func (s *Scheduler) runTimers(ctx context.Context, settingsChanged <-chan struct
 
 	autoSeedTicker := s.scheduleTicker(seedcleanup.SettingInterval, seedcleanup.DefaultInterval)
 	defer autoSeedTicker.Stop()
+
+	// 115 离线完成自动导出 .strm 定时器（响应热配置）
+	cloud115Interval := s.cloud115StrmInterval()
+	cloud115Ticker := jitteredTicker(cloud115Interval)
+	defer cloud115Ticker.Stop()
 	if s.isSeedCleanupEnabled() {
 		log.Printf("🧹 种子自动清理已启用：间隔=%v, 最小做种时间=%v, 最小比率=%.1f",
 			seedCleanupTicker.interval, schedule.SeedCleanupMinSeedTime, schedule.SeedCleanupMinRatio)
@@ -290,6 +299,10 @@ func (s *Scheduler) runTimers(ctx context.Context, settingsChanged <-chan struct
 			for _, ticker := range []*scheduleTicker{rssTicker, orgTicker, bgmTicker, suppTicker, seedCleanupTicker, washCleanupTicker, bgmGuardTicker, mediaSyncTicker, autoSeedTicker} {
 				ticker.refresh(s, false)
 			}
+			if next := s.cloud115StrmInterval(); next != cloud115Interval {
+				cloud115Interval = next
+				resetWithJitter(cloud115Ticker, cloud115Interval)
+			}
 		case <-rssTicker.C:
 			// 每次触发后按基础间隔重新抖动，避免抖动量被反复累加或固化
 			rssTicker.refresh(s, true)
@@ -326,6 +339,10 @@ func (s *Scheduler) runTimers(ctx context.Context, settingsChanged <-chan struct
 		case <-autoSeedTicker.C:
 			autoSeedTicker.refresh(s, true)
 			s.launch(ctx, s.pollAutoSeedCleanup)
+		case <-cloud115Ticker.C:
+			cloud115Interval = s.cloud115StrmInterval()
+			resetWithJitter(cloud115Ticker, cloud115Interval)
+			s.launch(ctx, s.pollCloud115Strm)
 		}
 	}
 }

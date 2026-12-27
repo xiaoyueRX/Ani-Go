@@ -227,6 +227,8 @@ func main() {
 			log.Printf("🔔 已配置 %d 个通知渠道: %v", len(names), names)
 		}
 	}
+	sched.SetPluginManager(pluginMgr)
+	sched.SetTaskParser(taskParser)
 	schedulerDone := sched.StartAsync(ctx)
 
 	// 启动 HTTP API 服务（含 JWT 鉴权中间件 + 嵌入式前端静态文件）

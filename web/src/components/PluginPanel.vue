@@ -26,6 +26,20 @@ interface TaskPage {
   page_count: number
   tasks: { info_hash: string; name: string; status: string; progress: number }[]
 }
+interface StrmAutoStatus {
+  last_run_at?: string
+  last_success_at?: string
+  last_error?: string
+  last_scanned: number
+  last_exported: number
+  last_refreshed: boolean
+  last_refresh_at?: string
+  last_refresh_error?: string
+  total_exported: number
+  exported_tasks: number
+  failed_tasks: number
+  retry_exhausted: number
+}
 interface StrmConfig {
   enabled: boolean
   preset: 'local_mount' | 'openlist' | 'custom'
@@ -35,6 +49,10 @@ interface StrmConfig {
   output_dir: string
   url_encode: boolean
   overwrite: boolean
+  auto_export: boolean
+  auto_export_interval_minutes: number
+  refresh_media_library: boolean
+  auto_status?: StrmAutoStatus
 }
 interface StrmItemResult {
   source_name: string
@@ -51,6 +69,8 @@ interface StrmExportResult {
   generated: number
   skipped: number
   failed: number
+  media_library_refreshed?: boolean
+  media_library_error?: string
   items: StrmItemResult[]
 }
 
@@ -85,7 +105,11 @@ const strmConfig = ref<StrmConfig>({
   output_dir: '',
   url_encode: true,
   overwrite: true,
+  auto_export: false,
+  auto_export_interval_minutes: 15,
+  refresh_media_library: false,
 })
+const strmAutoStatus = ref<StrmAutoStatus | null>(null)
 const strmExportResult = ref<StrmExportResult | null>(null)
 
 function label(value: string) {
@@ -212,7 +236,11 @@ async function loadStrmConfig() {
       output_dir: data.output_dir ?? '',
       url_encode: data.url_encode !== undefined ? Boolean(data.url_encode) : true,
       overwrite: data.overwrite !== undefined ? Boolean(data.overwrite) : true,
+      auto_export: Boolean(data.auto_export),
+      auto_export_interval_minutes: data.auto_export_interval_minutes && data.auto_export_interval_minutes >= 5 ? data.auto_export_interval_minutes : 15,
+      refresh_media_library: Boolean(data.refresh_media_library),
     }
+    strmAutoStatus.value = data.auto_status ?? null
     strmLoaded.value = true
   } catch {
     strmError.value = t('settings.cloud115.strmLoadFailed')
@@ -228,7 +256,9 @@ async function saveStrmConfig() {
   strmError.value = ''
   try {
     const { data } = await request.put<StrmConfig>('/plugins/cloud-115/strm/config', strmConfig.value)
-    strmConfig.value = { ...strmConfig.value, ...data }
+    const { auto_status, ...rest } = data
+    strmConfig.value = { ...strmConfig.value, ...rest }
+    if (auto_status) strmAutoStatus.value = auto_status
     strmLoaded.value = true
     strmNotice.value = t('settings.cloud115.strmSaved')
   } catch (cause) {
@@ -261,7 +291,10 @@ async function exportTaskStrm(task: { info_hash: string; name: string }, dryRun:
         generated: data.generated,
         skipped: data.skipped,
         failed: data.failed,
-      })
+      }) + (data.media_library_refreshed ? t('settings.cloud115.strmExportRefreshed') : '')
+      if (data.media_library_error) {
+        strmError.value = t('settings.cloud115.strmAutoRefreshError', { error: data.media_library_error })
+      }
     }
   } catch (cause) {
     const msg = isAxiosError(cause) ? (cause.response?.data as { error?: string } | undefined)?.error : undefined
@@ -359,6 +392,33 @@ onMounted(loadConfig)
               <input v-model="strmConfig.overwrite" type="checkbox" class="checkbox checkbox-xs" :disabled="strmBusy" />
               <span>{{ t('settings.cloud115.strmOverwrite') }}</span>
             </label>
+          </div>
+          <div class="space-y-2 border-t border-[var(--v2-border)] pt-2">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input v-model="strmConfig.auto_export" type="checkbox" class="checkbox checkbox-xs" :disabled="strmBusy || !strmConfig.enabled" />
+              <span>{{ t('settings.cloud115.strmAutoExport') }}</span>
+            </label>
+            <label v-if="strmConfig.auto_export" class="block max-w-xs">
+              <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmAutoExportInterval') }}</span>
+              <input v-model.number="strmConfig.auto_export_interval_minutes" type="number" min="5" step="1"
+                :disabled="strmBusy" class="input input-bordered input-sm w-full" />
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input v-model="strmConfig.refresh_media_library" type="checkbox" class="checkbox checkbox-xs" :disabled="strmBusy || !strmConfig.enabled" />
+              <span>{{ t('settings.cloud115.strmRefreshMediaLibrary') }}</span>
+            </label>
+          </div>
+          <div v-if="strmAutoStatus && (strmAutoStatus.last_run_at || strmAutoStatus.exported_tasks > 0 || strmAutoStatus.failed_tasks > 0)"
+            class="space-y-0.5 rounded bg-base-200/60 p-2 text-[11px] text-[var(--v2-ink-muted)]">
+            <div class="font-semibold text-[var(--v2-ink)]">{{ t('settings.cloud115.strmAutoStatusTitle') }}</div>
+            <div v-if="strmAutoStatus.last_run_at">{{ t('settings.cloud115.strmAutoLastRun', { time: strmAutoStatus.last_run_at }) }}</div>
+            <div>
+              {{ t('settings.cloud115.strmAutoExportedCount', { tasks: strmAutoStatus.exported_tasks, total: strmAutoStatus.total_exported }) }}
+              <span v-if="strmAutoStatus.failed_tasks > 0"> · {{ t('settings.cloud115.strmAutoFailedCount', { count: strmAutoStatus.failed_tasks }) }}</span>
+            </div>
+            <div v-if="strmAutoStatus.last_refreshed" class="text-success">{{ t('settings.cloud115.strmAutoRefreshed') }}</div>
+            <div v-if="strmAutoStatus.last_refresh_error" class="text-error">{{ t('settings.cloud115.strmAutoRefreshError', { error: strmAutoStatus.last_refresh_error }) }}</div>
+            <div v-if="strmAutoStatus.last_error" class="text-error break-all">{{ strmAutoStatus.last_error }}</div>
           </div>
           <div>
             <button type="submit" class="btn btn-primary btn-xs" :disabled="strmBusy">{{ t('settings.cloud115.strmSave') }}</button>

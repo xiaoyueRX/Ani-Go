@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/cloud115"
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
+	"github.com/xiaoyueRX/Ani-Go/internal/mediasync"
 	"github.com/xiaoyueRX/Ani-Go/internal/plugin"
 	"gorm.io/gorm/clause"
 )
@@ -22,6 +24,11 @@ type cloud115Tasks interface {
 
 type cloud115VideoCollector interface {
 	CollectTaskVideos(context.Context, string, string) ([]cloud115.CloudFile, error)
+}
+
+type cloud115StrmConfigResponse struct {
+	cloud115.StrmConfig
+	AutoStatus cloud115.StrmAutoStatusSummary `json:"auto_status"`
 }
 
 func (s *Server) withCloud115(next func(http.ResponseWriter, *http.Request, cloud115Tasks, plugin.PluginContext)) http.HandlerFunc {
@@ -119,9 +126,43 @@ func loadCloud115StrmConfig() cloud115.StrmConfig {
 	return cfg
 }
 
+func loadCloud115StrmAutoState() cloud115.StrmAutoState {
+	var st cloud115.StrmAutoState
+	if database.DB == nil {
+		return st
+	}
+	var row database.Setting
+	if err := database.DB.Where("key = ?", cloud115.SettingKeyStrmAutoState).First(&row).Error; err == nil && strings.TrimSpace(row.Value) != "" {
+		_ = json.Unmarshal([]byte(row.Value), &st)
+	}
+	return st
+}
+
+func (s *Server) saveCloud115StrmAutoState(st cloud115.StrmAutoState) {
+	if database.DB == nil {
+		return
+	}
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return
+	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	_ = database.DB.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "key"}},
+		DoUpdates: clause.AssignmentColumns([]string{"value"}),
+	}).Create(&database.Setting{
+		Key:   cloud115.SettingKeyStrmAutoState,
+		Value: string(raw),
+	}).Error
+}
+
 func (s *Server) handleCloud115StrmConfig(w http.ResponseWriter, r *http.Request, _ cloud115Tasks, _ plugin.PluginContext) {
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		writeJSON(w, http.StatusOK, loadCloud115StrmConfig())
+		writeJSON(w, http.StatusOK, cloud115StrmConfigResponse{
+			StrmConfig: loadCloud115StrmConfig(),
+			AutoStatus: loadCloud115StrmAutoState().Summary(cloud115.MaxAutoExportRetries),
+		})
 		return
 	}
 	if r.Method != http.MethodPut {
@@ -160,7 +201,13 @@ func (s *Server) handleCloud115StrmConfig(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "保存 .strm 配置失败"})
 		return
 	}
-	writeJSON(w, http.StatusOK, norm)
+	if s.reloadIntervals != nil {
+		s.reloadIntervals()
+	}
+	writeJSON(w, http.StatusOK, cloud115StrmConfigResponse{
+		StrmConfig: norm,
+		AutoStatus: loadCloud115StrmAutoState().Summary(cloud115.MaxAutoExportRetries),
+	})
 }
 
 func (s *Server) handleCloud115StrmExport(w http.ResponseWriter, r *http.Request, client cloud115Tasks, scope plugin.PluginContext) {
@@ -290,6 +337,32 @@ func (s *Server) handleCloud115StrmExport(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		writeJSON(w, http.StatusConflict, errorResponse{Error: err.Error()})
 		return
+	}
+	if !req.DryRun && result.Failed == 0 && result.Generated > 0 {
+		st := loadCloud115StrmAutoState()
+		now := time.Now().UTC()
+		st.RecordExported(cloud115.Task{
+			InfoHash: req.InfoHash,
+			FileID:   req.FileID,
+			Name:     req.TaskName,
+			Status:   "completed",
+		}, result, now)
+		if cfg.RefreshMediaLibrary && database.DB != nil {
+			msCfg := mediasync.LoadConfig(database.DB)
+			refreshCtx, rcancel := context.WithTimeout(r.Context(), 15*time.Second)
+			refreshed, rerr := mediasync.TriggerLibraryRefresh(refreshCtx, msCfg, nil)
+			rcancel()
+			if rerr != nil {
+				result.MediaLibraryError = rerr.Error()
+				st.LastRefreshError = rerr.Error()
+			} else if refreshed {
+				result.MediaLibraryRefreshed = true
+				st.LastRefreshed = true
+				st.LastRefreshAt = now.Format(time.RFC3339)
+				st.LastRefreshError = ""
+			}
+		}
+		s.saveCloud115StrmAutoState(st)
 	}
 	writeJSON(w, http.StatusOK, result)
 }
