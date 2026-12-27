@@ -10,7 +10,10 @@ import (
 
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"github.com/xiaoyueRX/Ani-Go/internal/parser"
+	"github.com/xiaoyueRX/Ani-Go/internal/source"
 )
+
+var processStartTime = time.Now()
 
 // CacheLayerStats 单个缓存层的可观测性统计信息
 type CacheLayerStats struct {
@@ -24,13 +27,23 @@ type CacheLayerStats struct {
 	EntryCount  int64   `json:"entry_count"`
 }
 
-// SystemCacheStatsResponse 汇总各缓存层命中率、磁盘占用与条目数
+// SourceHealthStats 上游资源站熔断与跳过统计
+type SourceHealthStats struct {
+	AnimeToshoCooldownActive       bool   `json:"animetosho_cooldown_active"`
+	AnimeToshoCooldownRemainingSec int64  `json:"animetosho_cooldown_remaining_sec"`
+	AnimeToshoCooldownSkipped      uint64 `json:"animetosho_cooldown_skipped"`
+}
+
+// SystemCacheStatsResponse 汇总各缓存层命中率、磁盘占用、资源站健康与运行时长
 type SystemCacheStatsResponse struct {
-	ImageProxy     CacheLayerStats `json:"image_proxy"`
-	Schedule       CacheLayerStats `json:"schedule"`
-	Parser         CacheLayerStats `json:"parser"`
-	DiskTotalBytes int64           `json:"disk_total_bytes"`
-	UpdatedAt      time.Time       `json:"updated_at"`
+	ImageProxy     CacheLayerStats    `json:"image_proxy"`
+	Schedule       CacheLayerStats    `json:"schedule"`
+	Parser         CacheLayerStats    `json:"parser"`
+	MikanSource    *CacheLayerStats   `json:"mikan_source,omitempty"`
+	SourceHealth   *SourceHealthStats `json:"source_health,omitempty"`
+	UptimeSeconds  int64              `json:"uptime_seconds,omitempty"`
+	DiskTotalBytes int64              `json:"disk_total_bytes"`
+	UpdatedAt      time.Time          `json:"updated_at"`
 }
 
 func calcHitRate(hits, misses uint64) float64 {
@@ -130,10 +143,60 @@ func (s *Server) buildCacheStatsResponse() SystemCacheStatsResponse {
 		EntryCount:  parserEntries,
 	}
 
+	// 4. Mikan 资源站内存缓存（搜索 LRU + 时间表/字幕组 TTL）
+	var mStats source.MikanCacheStats
+	if s.mikanSrc != nil {
+		mStats = s.mikanSrc.CacheStats()
+	} else {
+		mStats = source.GetMikanCacheStats()
+	}
+	mikanStats := &CacheLayerStats{
+		Hits:       mStats.Hits,
+		Misses:     mStats.Misses,
+		HitRate:    calcHitRate(mStats.Hits, mStats.Misses),
+		DiskBytes:  0,
+		EntryCount: mStats.EntryCount,
+	}
+
+	// 5. 上游资源站熔断健康状态（AnimeTosho EOF 熔断窗口）
+	sourceHealth := &SourceHealthStats{}
+	switch src := s.multiSrc.(type) {
+	case *source.MultiSource:
+		snap := src.AnimeToshoHealth()
+		sourceHealth.AnimeToshoCooldownActive = snap.AnimeToshoCooldownActive
+		sourceHealth.AnimeToshoCooldownRemainingSec = snap.AnimeToshoCooldownRemainingSec
+		sourceHealth.AnimeToshoCooldownSkipped = snap.AnimeToshoCooldownSkipped
+	case *source.AnimeToshoSource:
+		rem := src.CooldownRemaining()
+		var remSec int64
+		if rem > 0 {
+			remSec = int64(math.Ceil(rem.Seconds()))
+			if remSec < 1 {
+				remSec = 1
+			}
+		}
+		sourceHealth.AnimeToshoCooldownActive = rem > 0
+		sourceHealth.AnimeToshoCooldownRemainingSec = remSec
+		sourceHealth.AnimeToshoCooldownSkipped = src.CooldownSkippedCount()
+	}
+
+	// 6. 服务运行时长（秒）
+	startedAt := s.startedAt
+	if startedAt.IsZero() {
+		startedAt = processStartTime
+	}
+	uptimeSec := int64(time.Since(startedAt).Seconds())
+	if uptimeSec < 0 {
+		uptimeSec = 0
+	}
+
 	return SystemCacheStatsResponse{
 		ImageProxy:     imgStats,
 		Schedule:       schedStats,
 		Parser:         parserStats,
+		MikanSource:    mikanStats,
+		SourceHealth:   sourceHealth,
+		UptimeSeconds:  uptimeSec,
 		DiskTotalBytes: imgBytes + schedBytes,
 		UpdatedAt:      time.Now().UTC(),
 	}

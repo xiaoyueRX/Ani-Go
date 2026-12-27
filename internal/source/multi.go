@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"math"
 	"strings"
 	"sync"
 
@@ -15,16 +16,16 @@ import (
 // MultiSource 聚合多个资源站，按优先级依次查询
 
 type MultiSource struct {
-	sources          []core.Source
-	initSearchSlots  sync.Once
-	searchSlots      chan struct{}
-	cacheMu          sync.Mutex
-	cachedNyaa       *NyaaSource
-	cachedNyaaKey    string
-	cachedACGRIP     *ACGRIPSource
-	cachedACGRIPKey  string
-	cachedTosho      *AnimeToshoSource
-	cachedToshoKey   string
+	sources         []core.Source
+	initSearchSlots sync.Once
+	searchSlots     chan struct{}
+	cacheMu         sync.Mutex
+	cachedNyaa      *NyaaSource
+	cachedNyaaKey   string
+	cachedACGRIP    *ACGRIPSource
+	cachedACGRIPKey string
+	cachedTosho     *AnimeToshoSource
+	cachedToshoKey  string
 }
 
 func NewMultiSource(sources ...core.Source) *MultiSource {
@@ -143,6 +144,47 @@ func (ms *MultiSource) AddSource(s core.Source) {
 // Sources 返回所有当前启用的资源站
 func (ms *MultiSource) Sources() []core.Source {
 	return ms.getActiveSources()
+}
+
+// SourceHealthSnapshot 资源站熔断与跳过计数快照
+type SourceHealthSnapshot struct {
+	AnimeToshoCooldownActive       bool   `json:"animetosho_cooldown_active"`
+	AnimeToshoCooldownRemainingSec int64  `json:"animetosho_cooldown_remaining_sec"`
+	AnimeToshoCooldownSkipped      uint64 `json:"animetosho_cooldown_skipped"`
+}
+
+// AnimeToshoHealth 返回 AnimeTosho 当前熔断状态、剩余冷却秒数与累计跳过请求数
+func (ms *MultiSource) AnimeToshoHealth() SourceHealthSnapshot {
+	if ms == nil {
+		return SourceHealthSnapshot{}
+	}
+	ms.cacheMu.Lock()
+	tosho := ms.cachedTosho
+	ms.cacheMu.Unlock()
+	if tosho == nil {
+		for _, src := range ms.sources {
+			if at, ok := src.(*AnimeToshoSource); ok {
+				tosho = at
+				break
+			}
+		}
+	}
+	if tosho == nil {
+		return SourceHealthSnapshot{}
+	}
+	rem := tosho.CooldownRemaining()
+	var remSec int64
+	if rem > 0 {
+		remSec = int64(math.Ceil(rem.Seconds()))
+		if remSec < 1 {
+			remSec = 1
+		}
+	}
+	return SourceHealthSnapshot{
+		AnimeToshoCooldownActive:       rem > 0,
+		AnimeToshoCooldownRemainingSec: remSec,
+		AnimeToshoCooldownSkipped:      tosho.CooldownSkippedCount(),
+	}
 }
 
 func (ms *MultiSource) FetchRSS(ctx context.Context, url string) ([]core.TorrentItem, error) {

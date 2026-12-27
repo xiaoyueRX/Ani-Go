@@ -1967,10 +1967,14 @@ export default {
     empty: '暂无缓存统计数据，发起请求后将自动累计。',
     loadError: '无法加载缓存统计：{error}',
     updatedAt: '更新于 {time}',
+    uptime: '运行时长',
+    sourceHealthActive: 'AnimeTosho 熔断冷却中（剩余 {sec}s，已跳过 {skipped} 次）',
+    sourceHealthIdle: 'AnimeTosho 正常（累计节省 {skipped} 次请求）',
     layers: {
       image_proxy: '图片代理缓存',
       schedule: '时间表快照缓存',
       parser: '标题解析缓存',
+      mikan_source: 'Mikan 资源站缓存',
     },
   },
   themePanel: {

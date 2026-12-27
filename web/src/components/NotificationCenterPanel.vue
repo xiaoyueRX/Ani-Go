@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, onUnmounted, reactive, ref } from 'vue'
+import NotificationEditorModal from './notification/NotificationEditorModal.vue'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import {
@@ -9,12 +10,10 @@ import {
   Clock,
   Pencil,
   Plus,
-  QrCode,
   RefreshCw,
   Send,
   ShieldAlert,
   Trash2,
-  X,
   XCircle,
 } from 'lucide-vue-next'
 
@@ -546,8 +545,49 @@ async function removeChannel(ch: NotificationChannelItem) {
 
 const enabledCount = computed(() => channels.value.filter(ch => ch.enabled).length)
 
+function handleEditorEscape(e: KeyboardEvent) {
+  if (e.key === 'Escape' && editorOpen.value) {
+    closeEditor()
+  }
+}
+
+const editorCtx = reactive({
+  editorOpen,
+  editingChannel,
+  formError,
+  formName,
+  formType,
+  formConfig,
+  formClearSecret,
+  formHeaders,
+  formEvents,
+  formEnabled,
+  savingChannel,
+  CHANNEL_TYPES,
+  eventTypes,
+  qqBindPhase,
+  qqBindQrImage,
+  qqBindMessage,
+  closeEditor,
+  onChannelTypeChange,
+  channelTypeLabel,
+  startQQBind,
+  hasStoredSecret,
+  addHeaderRow,
+  removeHeaderRow,
+  selectEventPreset,
+  toggleEventInForm,
+  eventLabel,
+  submitChannel,
+})
+
 onMounted(() => {
   void loadAll()
+  window.addEventListener?.('keydown', handleEditorEscape)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener?.('keydown', handleEditorEscape)
 })
 
 onUnmounted(() => {
@@ -577,7 +617,7 @@ onUnmounted(() => {
             <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ t('notifyCenter.subtitle') }}</p>
           </div>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
           <button type="button" class="v2-btn v2-btn-sm" :disabled="loading" @click="loadAll">
             <RefreshCw :size="13" :class="{ 'animate-spin': loading }" />
             <span>{{ t('notifyCenter.drawer.refresh') }}</span>
@@ -634,8 +674,15 @@ onUnmounted(() => {
         <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ t('notifyCenter.channelsSubtitle') }}</p>
       </div>
 
-      <div v-if="loading && channels.length === 0" class="flex justify-center py-12">
-        <span class="loading loading-spinner loading-md text-[var(--v2-accent)]"></span>
+      <div
+        v-if="loading && channels.length === 0"
+        data-testid="notify-center-skeleton"
+        class="space-y-3"
+      >
+        <div v-for="i in 2" :key="i" class="v2-panel-muted p-4 space-y-2.5 animate-pulse">
+          <div class="h-4 w-36 rounded bg-[var(--v2-surface-2)]"></div>
+          <div class="h-3 w-64 max-w-full rounded bg-[var(--v2-surface-2)]"></div>
+        </div>
       </div>
 
       <div
@@ -753,372 +800,6 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 新增 / 编辑渠道弹窗 -->
-    <Teleport to="body">
-      <div v-if="editorOpen" class="fixed inset-0 z-[130] flex items-center justify-center p-4">
-        <div class="fixed inset-0 bg-black/65 backdrop-blur-xs" @click="closeEditor"></div>
-        <div
-          role="dialog"
-          aria-modal="true"
-          class="relative z-10 w-full max-w-xl max-h-[90vh] overflow-y-auto v2-panel border border-[var(--v2-border-strong)] p-5 sm:p-6 space-y-4 shadow-2xl"
-        >
-          <div class="flex items-center justify-between gap-3">
-            <h3 class="text-base font-bold text-[var(--v2-ink)]">
-              {{ editingChannel ? t('notifyCenter.editChannel') : t('notifyCenter.addChannel') }}
-            </h3>
-            <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="closeEditor">
-              <X :size="16" />
-            </button>
-          </div>
-
-          <div v-if="formError" class="rounded-lg border border-red-500/30 bg-red-500/10 text-red-400 px-3 py-2 text-xs">
-            {{ formError }}
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="space-y-1">
-              <label class="text-xs font-semibold text-[var(--v2-ink)]">{{ t('notifyCenter.channelName') }}</label>
-              <input
-                v-model="formName"
-                type="text"
-                :placeholder="t('notifyCenter.channelNamePlaceholder')"
-                class="input input-sm input-bordered w-full bg-[var(--v2-surface-2)]"
-              />
-            </div>
-
-            <div class="space-y-1">
-              <label class="text-xs font-semibold text-[var(--v2-ink)]">{{ t('notifyCenter.channelType') }}</label>
-              <select
-                :value="formType"
-                class="select select-sm select-bordered w-full bg-[var(--v2-surface-2)]"
-                @change="onChannelTypeChange(($event.target as HTMLSelectElement).value as ChannelType)"
-              >
-                <option v-for="ct in CHANNEL_TYPES" :key="ct" :value="ct">
-                  {{ channelTypeLabel(ct) }}
-                </option>
-              </select>
-            </div>
-          </div>
-
-          <!-- 渠道特定参数 -->
-          <div class="rounded-xl border border-[var(--v2-border)] bg-[var(--v2-surface-2)]/50 p-4 space-y-3">
-            <template v-if="formType === 'qqbot'">
-              <div class="rounded-xl border border-sky-500/30 bg-sky-500/8 p-3.5 space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="space-y-0.5">
-                    <div class="text-xs font-bold text-[var(--v2-ink)] flex items-center gap-1.5">
-                      <QrCode :size="14" class="text-sky-400" />
-                      <span>{{ t('notifyCenter.qqBind.title') }}</span>
-                    </div>
-                    <p class="text-[11px] text-[var(--v2-ink-muted)]">
-                      {{ t('notifyCenter.qqBind.hint') }}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    class="v2-btn v2-btn-primary v2-btn-sm shrink-0"
-                    :disabled="qqBindPhase === 'loading'"
-                    @click="startQQBind"
-                  >
-                    <QrCode :size="13" />
-                    <span>
-                      {{
-                        qqBindPhase === 'loading'
-                          ? t('notifyCenter.qqBind.generating')
-                          : (qqBindQrImage || qqBindPhase === 'expired' || qqBindPhase === 'error'
-                            ? t('notifyCenter.qqBind.refreshQr')
-                            : t('notifyCenter.qqBind.startBtn'))
-                      }}
-                    </span>
-                  </button>
-                </div>
-
-                <div
-                  v-if="qqBindQrImage && (qqBindPhase === 'waiting' || qqBindPhase === 'scanned')"
-                  class="flex flex-col sm:flex-row items-center gap-4 rounded-lg border border-[var(--v2-border)] bg-[var(--v2-surface)] p-3"
-                >
-                  <img
-                    :src="qqBindQrImage"
-                    alt="QQ Bot QR Code"
-                    class="w-40 h-40 rounded-lg bg-white p-1.5 shrink-0 shadow-sm"
-                  />
-                  <div class="space-y-1.5 text-center sm:text-left">
-                    <div
-                      class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full"
-                      :class="qqBindPhase === 'scanned'
-                        ? 'bg-emerald-500/15 text-emerald-400'
-                        : 'bg-sky-500/15 text-sky-400'"
-                    >
-                      <span>
-                        {{ qqBindPhase === 'scanned' ? t('notifyCenter.qqBind.scanned') : t('notifyCenter.qqBind.waiting') }}
-                      </span>
-                    </div>
-                    <p class="text-[11px] text-[var(--v2-ink-muted)] leading-relaxed">
-                      {{ t('notifyCenter.qqBind.scanTip') }}
-                    </p>
-                  </div>
-                </div>
-
-                <div
-                  v-else-if="qqBindPhase === 'bound'"
-                  class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 px-3 py-2 text-xs flex items-center gap-2"
-                >
-                  <CheckCircle2 :size="14" class="shrink-0" />
-                  <span>{{ qqBindMessage || t('notifyCenter.qqBind.boundSuccess') }}</span>
-                </div>
-
-                <div
-                  v-else-if="qqBindPhase === 'expired' || qqBindPhase === 'error'"
-                  class="rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 px-3 py-2 text-xs flex items-center gap-2"
-                >
-                  <XCircle :size="14" class="shrink-0" />
-                  <span>{{ qqBindMessage }}</span>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div class="space-y-1">
-                  <label class="text-xs font-semibold">{{ t('notifyCenter.fields.qqAppId') }}</label>
-                  <input
-                    v-model="formConfig.app_id"
-                    type="text"
-                    :placeholder="t('notifyCenter.fields.qqAppIdPlaceholder')"
-                    class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="text-xs font-semibold">{{ t('notifyCenter.fields.qqAppSecret') }}</label>
-                  <input
-                    v-model="formConfig.app_secret"
-                    type="password"
-                    :placeholder="hasStoredSecret('app_secret') ? t('notifyCenter.secretPlaceholderHint') : t('notifyCenter.fields.qqAppSecretPlaceholder')"
-                    class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                  />
-                </div>
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-semibold">{{ t('notifyCenter.fields.qqUserOpenId') }}</label>
-                <input
-                  v-model="formConfig.user_openid"
-                  type="text"
-                  :placeholder="t('notifyCenter.fields.qqUserOpenIdPlaceholder')"
-                  class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                />
-              </div>
-            </template>
-
-            <template v-else-if="formType === 'webhook'">
-              <div class="space-y-1">
-                <label class="text-xs font-semibold">{{ t('notifyCenter.fields.webhookUrl') }}</label>
-                <input
-                  v-model="formConfig.url"
-                  type="url"
-                  :placeholder="t('notifyCenter.fields.webhookUrlPlaceholder')"
-                  class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-semibold">{{ t('notifyCenter.fields.webhookSecret') }}</label>
-                <input
-                  v-model="formConfig.secret"
-                  type="password"
-                  :placeholder="hasStoredSecret('secret') ? t('notifyCenter.secretPlaceholderHint') : t('notifyCenter.fields.webhookSecretPlaceholder')"
-                  class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                />
-                <label v-if="hasStoredSecret('secret')" class="flex items-center gap-2 text-[11px] text-[var(--v2-ink-muted)] pt-1 cursor-pointer">
-                  <input v-model="formClearSecret" type="checkbox" class="checkbox checkbox-xs" />
-                  <span>{{ t('notifyCenter.clearOptionalSecret') }}</span>
-                </label>
-              </div>
-              <div class="space-y-2">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold">{{ t('notifyCenter.customHeaders') }}</span>
-                  <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="addHeaderRow">
-                    <Plus :size="12" />
-                    <span>{{ t('notifyCenter.addHeader') }}</span>
-                  </button>
-                </div>
-                <div v-for="(pair, idx) in formHeaders" :key="idx" class="flex items-center gap-2">
-                  <input
-                    v-model="pair.key"
-                    type="text"
-                    :placeholder="t('notifyCenter.headerKeyPlaceholder')"
-                    class="input input-xs input-bordered flex-1 font-mono bg-[var(--v2-surface)]"
-                  />
-                  <input
-                    v-model="pair.value"
-                    type="text"
-                    :placeholder="t('notifyCenter.headerValuePlaceholder')"
-                    class="input input-xs input-bordered flex-1 font-mono bg-[var(--v2-surface)]"
-                  />
-                  <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm text-red-400" @click="removeHeaderRow(idx)">
-                    <X :size="13" />
-                  </button>
-                </div>
-              </div>
-            </template>
-
-            <template v-else-if="formType === 'telegram'">
-              <div class="space-y-1">
-                <label class="text-xs font-semibold">{{ t('notifyCenter.fields.tgBotToken') }}</label>
-                <input
-                  v-model="formConfig.bot_token"
-                  type="password"
-                  :placeholder="hasStoredSecret('bot_token') ? t('notifyCenter.secretPlaceholderHint') : t('notifyCenter.fields.tgBotTokenPlaceholder')"
-                  class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-semibold">{{ t('notifyCenter.fields.tgChatId') }}</label>
-                <input
-                  v-model="formConfig.chat_id"
-                  type="text"
-                  :placeholder="t('notifyCenter.fields.tgChatIdPlaceholder')"
-                  class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-semibold">{{ t('notifyCenter.fields.tgApiBase') }}</label>
-                <input
-                  v-model="formConfig.api_base"
-                  type="url"
-                  :placeholder="t('notifyCenter.fields.tgApiBasePlaceholder')"
-                  class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                />
-              </div>
-            </template>
-
-            <template v-else-if="formType === 'wecom'">
-              <div class="space-y-1">
-                <label class="text-xs font-semibold">{{ t('notifyCenter.fields.wecomWebhook') }}</label>
-                <input
-                  v-model="formConfig.webhook_url"
-                  type="password"
-                  :placeholder="hasStoredSecret('webhook_url') ? t('notifyCenter.secretPlaceholderHint') : t('notifyCenter.fields.wecomWebhookPlaceholder')"
-                  class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                />
-              </div>
-            </template>
-
-            <template v-else-if="formType === 'feishu'">
-              <div class="space-y-1">
-                <label class="text-xs font-semibold">{{ t('notifyCenter.fields.feishuWebhook') }}</label>
-                <input
-                  v-model="formConfig.webhook_url"
-                  type="password"
-                  :placeholder="hasStoredSecret('webhook_url') ? t('notifyCenter.secretPlaceholderHint') : t('notifyCenter.fields.feishuWebhookPlaceholder')"
-                  class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                />
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-semibold">{{ t('notifyCenter.fields.feishuSecret') }}</label>
-                <input
-                  v-model="formConfig.secret"
-                  type="password"
-                  :placeholder="hasStoredSecret('secret') ? t('notifyCenter.secretPlaceholderHint') : t('notifyCenter.fields.feishuSecretPlaceholder')"
-                  class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                />
-                <label v-if="hasStoredSecret('secret')" class="flex items-center gap-2 text-[11px] text-[var(--v2-ink-muted)] pt-1 cursor-pointer">
-                  <input v-model="formClearSecret" type="checkbox" class="checkbox checkbox-xs" />
-                  <span>{{ t('notifyCenter.clearOptionalSecret') }}</span>
-                </label>
-              </div>
-            </template>
-
-            <template v-else>
-              <div class="space-y-1">
-                <label class="text-xs font-semibold">{{ t('notifyCenter.fields.barkUrl') }}</label>
-                <input
-                  v-model="formConfig.push_url"
-                  type="password"
-                  :placeholder="hasStoredSecret('push_url') ? t('notifyCenter.secretPlaceholderHint') : t('notifyCenter.fields.barkUrlPlaceholder')"
-                  class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                />
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div class="space-y-1">
-                  <label class="text-xs font-semibold">{{ t('notifyCenter.fields.barkGroup') }}</label>
-                  <input
-                    v-model="formConfig.group"
-                    type="text"
-                    :placeholder="t('notifyCenter.fields.barkGroupPlaceholder')"
-                    class="input input-sm input-bordered w-full text-xs bg-[var(--v2-surface)]"
-                  />
-                </div>
-                <div class="space-y-1">
-                  <label class="text-xs font-semibold">{{ t('notifyCenter.fields.barkSound') }}</label>
-                  <input
-                    v-model="formConfig.sound"
-                    type="text"
-                    :placeholder="t('notifyCenter.fields.barkSoundPlaceholder')"
-                    class="input input-sm input-bordered w-full text-xs bg-[var(--v2-surface)]"
-                  />
-                </div>
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-semibold">{{ t('notifyCenter.fields.barkIcon') }}</label>
-                <input
-                  v-model="formConfig.icon"
-                  type="url"
-                  :placeholder="t('notifyCenter.fields.barkIconPlaceholder')"
-                  class="input input-sm input-bordered w-full font-mono text-xs bg-[var(--v2-surface)]"
-                />
-              </div>
-            </template>
-          </div>
-
-          <!-- 订阅事件白名单 -->
-          <div class="space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div class="text-xs font-semibold text-[var(--v2-ink)]">{{ t('notifyCenter.subscribedEvents') }}</div>
-                <div class="text-[11px] text-[var(--v2-ink-muted)]">{{ t('notifyCenter.subscribedEventsHint') }}</div>
-              </div>
-              <div class="flex items-center gap-1">
-                <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm text-[11px]" @click="selectEventPreset('all')">{{ t('notifyCenter.selectAll') }}</button>
-                <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm text-[11px]" @click="selectEventPreset('faults')">{{ t('notifyCenter.selectFaults') }}</button>
-                <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm text-[11px]" @click="selectEventPreset('media')">{{ t('notifyCenter.selectMedia') }}</button>
-                <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm text-[11px]" @click="selectEventPreset('clear')">{{ t('notifyCenter.clearAll') }}</button>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <label
-                v-for="ev in eventTypes"
-                :key="ev.type"
-                class="flex items-center gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors"
-                :class="formEvents.includes(ev.type)
-                  ? 'border-[var(--v2-accent)]/50 bg-[var(--v2-accent)]/8'
-                  : 'border-[var(--v2-border)] bg-[var(--v2-surface-2)]/40'"
-              >
-                <input
-                  type="checkbox"
-                  class="checkbox checkbox-xs checkbox-primary"
-                  :checked="formEvents.includes(ev.type)"
-                  @change="toggleEventInForm(ev.type)"
-                />
-                <div class="min-w-0">
-                  <div class="text-xs font-medium text-[var(--v2-ink)] truncate">{{ eventLabel(ev.type) }}</div>
-                  <div class="text-[10px] font-mono text-[var(--v2-ink-subtle)] truncate">{{ ev.type }}</div>
-                </div>
-              </label>
-            </div>
-          </div>
-
-          <label class="flex items-center gap-2 text-xs font-medium text-[var(--v2-ink)] cursor-pointer">
-            <input v-model="formEnabled" type="checkbox" class="checkbox checkbox-xs checkbox-primary" />
-            <span>{{ t('notifyCenter.enableNow') }}</span>
-          </label>
-
-          <div class="flex items-center justify-end gap-2 pt-2 border-t border-[var(--v2-border)]">
-            <button type="button" class="v2-btn v2-btn-ghost" @click="closeEditor">{{ t('notifyCenter.cancel') }}</button>
-            <button type="button" class="v2-btn v2-btn-primary" :disabled="savingChannel" @click="submitChannel">
-              <Check :size="14" />
-              <span>{{ t('notifyCenter.save') }}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
+    <NotificationEditorModal :ctx="editorCtx" />
   </div>
 </template>

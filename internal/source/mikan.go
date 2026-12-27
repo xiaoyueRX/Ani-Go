@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
@@ -26,7 +27,7 @@ import (
 // ============================================================
 
 type mikanRSS struct {
-	XMLName xml.Name   `xml:"rss"`
+	XMLName xml.Name     `xml:"rss"`
 	Channel mikanChannel `xml:"channel"`
 }
 
@@ -37,11 +38,11 @@ type mikanChannel struct {
 }
 
 type mikanItem struct {
-	Title       string       `xml:"title"`
-	Link        string       `xml:"link"`
-	GUID        string       `xml:"guid"`
-	PubDate     string       `xml:"pubDate"`
-	Enclosure   mikanEnclosure `xml:"enclosure"`
+	Title     string         `xml:"title"`
+	Link      string         `xml:"link"`
+	GUID      string         `xml:"guid"`
+	PubDate   string         `xml:"pubDate"`
+	Enclosure mikanEnclosure `xml:"enclosure"`
 }
 
 type mikanEnclosure struct {
@@ -55,7 +56,7 @@ type mikanEnclosure struct {
 // ============================================================
 
 const (
-	searchCacheMaxSize = 128           // 最大缓存条目数
+	searchCacheMaxSize = 128 // 最大缓存条目数
 	cacheEntryTTL      = 30 * time.Second
 )
 
@@ -64,11 +65,14 @@ type cacheEntry struct {
 	expiresAt time.Time
 }
 
-// lruCache 简单 LRU 缓存（非线程安全，由调用方加锁）
+// lruCache 线程安全 LRU 缓存（内置互斥锁与原子命中/未命中统计）
 type lruCache struct {
+	mu      sync.Mutex
 	maxSize int
-	keys    []string                // 按访问顺序排列，尾部最新
+	keys    []string // 按访问顺序排列，尾部最新
 	entries map[string]cacheEntry
+	hits    atomic.Uint64
+	misses  atomic.Uint64
 }
 
 func newLRUCache(maxSize int) *lruCache {
@@ -80,20 +84,27 @@ func newLRUCache(maxSize int) *lruCache {
 }
 
 func (c *lruCache) Get(key string) (cacheEntry, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	entry, ok := c.entries[key]
 	if !ok {
+		c.misses.Add(1)
 		return cacheEntry{}, false
 	}
 	if time.Now().After(entry.expiresAt) {
 		c.delete(key)
+		c.misses.Add(1)
 		return cacheEntry{}, false
 	}
 	// 移到尾部（最近使用）
 	c.touch(key)
+	c.hits.Add(1)
 	return entry, true
 }
 
 func (c *lruCache) Set(key string, entry cacheEntry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if _, exists := c.entries[key]; exists {
 		c.entries[key] = entry
 		c.touch(key)
@@ -106,6 +117,18 @@ func (c *lruCache) Set(key string, entry cacheEntry) {
 	}
 	c.keys = append(c.keys, key)
 	c.entries[key] = entry
+}
+
+func (c *lruCache) stats() (hits, misses uint64, entryCount int64) {
+	c.mu.Lock()
+	entryCount = int64(len(c.entries))
+	c.mu.Unlock()
+	return c.hits.Load(), c.misses.Load(), entryCount
+}
+
+func (c *lruCache) resetStats() {
+	c.hits.Store(0)
+	c.misses.Store(0)
 }
 
 func (c *lruCache) delete(key string) {
@@ -149,10 +172,13 @@ type ttlCacheEntry[T any] struct {
 }
 
 type boundedTTLCache[T any] struct {
+	mu      sync.Mutex
 	maxSize int
 	ttl     time.Duration
 	keys    []string
 	entries map[string]ttlCacheEntry[T]
+	hits    atomic.Uint64
+	misses  atomic.Uint64
 }
 
 func newBoundedTTLCache[T any](maxSize int, ttl time.Duration) *boundedTTLCache[T] {
@@ -165,21 +191,28 @@ func newBoundedTTLCache[T any](maxSize int, ttl time.Duration) *boundedTTLCache[
 }
 
 func (c *boundedTTLCache[T]) get(key string) (T, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	entry, ok := c.entries[key]
 	if !ok {
+		c.misses.Add(1)
 		var zero T
 		return zero, false
 	}
 	if time.Now().After(entry.expiresAt) {
 		c.deleteKey(key)
+		c.misses.Add(1)
 		var zero T
 		return zero, false
 	}
 	c.touch(key)
+	c.hits.Add(1)
 	return entry.val, true
 }
 
 func (c *boundedTTLCache[T]) set(key string, val T) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	entry := ttlCacheEntry[T]{val: val, expiresAt: time.Now().Add(c.ttl)}
 	if _, exists := c.entries[key]; exists {
 		c.entries[key] = entry
@@ -191,6 +224,18 @@ func (c *boundedTTLCache[T]) set(key string, val T) {
 	}
 	c.keys = append(c.keys, key)
 	c.entries[key] = entry
+}
+
+func (c *boundedTTLCache[T]) stats() (hits, misses uint64, entryCount int64) {
+	c.mu.Lock()
+	entryCount = int64(len(c.entries))
+	c.mu.Unlock()
+	return c.hits.Load(), c.misses.Load(), entryCount
+}
+
+func (c *boundedTTLCache[T]) resetStats() {
+	c.hits.Store(0)
+	c.misses.Store(0)
 }
 
 func (c *boundedTTLCache[T]) deleteKey(key string) {
@@ -240,9 +285,84 @@ type MikanSource struct {
 	subgroupCache *boundedTTLCache[[]SubgroupInfo]
 }
 
+// MikanCacheStats 汇总 Mikan 搜索 LRU 与时间表/字幕组 TTL 缓存统计
+type MikanCacheStats struct {
+	Hits       uint64 `json:"hits"`
+	Misses     uint64 `json:"misses"`
+	EntryCount int64  `json:"entry_count"`
+}
+
+var (
+	activeMikanMu  sync.RWMutex
+	activeMikanSrc *MikanSource
+)
+
+// GetMikanCacheStats 返回聚合后的 Mikan 缓存命中、未命中与条目数统计
+func GetMikanCacheStats() MikanCacheStats {
+	activeMikanMu.RLock()
+	src := activeMikanSrc
+	activeMikanMu.RUnlock()
+	if src != nil {
+		return src.CacheStats()
+	}
+	hits, misses, entries := searchCache.stats()
+	return MikanCacheStats{
+		Hits:       hits,
+		Misses:     misses,
+		EntryCount: entries,
+	}
+}
+
+// ResetMikanCacheStats 重置全局搜索缓存及当前活跃 MikanSource 的缓存统计计数（供单测使用）
+func ResetMikanCacheStats() {
+	searchCache.resetStats()
+	activeMikanMu.RLock()
+	src := activeMikanSrc
+	activeMikanMu.RUnlock()
+	if src != nil {
+		src.cacheMu.Lock()
+		if src.scheduleCache != nil {
+			src.scheduleCache.resetStats()
+		}
+		if src.subgroupCache != nil {
+			src.subgroupCache.resetStats()
+		}
+		src.cacheMu.Unlock()
+	}
+}
+
+// CacheStats 返回包含全局搜索缓存与当前实例时间表/字幕组缓存的聚合统计
+func (m *MikanSource) CacheStats() MikanCacheStats {
+	hits, misses, entries := searchCache.stats()
+	if m == nil {
+		return MikanCacheStats{Hits: hits, Misses: misses, EntryCount: entries}
+	}
+	m.cacheMu.Lock()
+	sched := m.scheduleCache
+	sub := m.subgroupCache
+	m.cacheMu.Unlock()
+	if sched != nil {
+		h, mi, e := sched.stats()
+		hits += h
+		misses += mi
+		entries += e
+	}
+	if sub != nil {
+		h, mi, e := sub.stats()
+		hits += h
+		misses += mi
+		entries += e
+	}
+	return MikanCacheStats{
+		Hits:       hits,
+		Misses:     misses,
+		EntryCount: entries,
+	}
+}
+
 // NewMikanSource 创建新的 Mikan 资源源
 func NewMikanSource(domain, proxyDomain string, mirrorDomains []string) *MikanSource {
-	return &MikanSource{
+	src := &MikanSource{
 		httpClient:    httpx.New(30 * time.Second),
 		mirrorClient:  httpx.New(6 * time.Second),
 		domain:        domain,
@@ -251,6 +371,10 @@ func NewMikanSource(domain, proxyDomain string, mirrorDomains []string) *MikanSo
 		scheduleCache: newBoundedTTLCache[[]WeekDayItem](scheduleCacheMaxSize, scheduleCacheTTL),
 		subgroupCache: newBoundedTTLCache[[]SubgroupInfo](subgroupCacheMaxSize, subgroupCacheTTL),
 	}
+	activeMikanMu.Lock()
+	activeMikanSrc = src
+	activeMikanMu.Unlock()
+	return src
 }
 
 func (m *MikanSource) Name() string { return "Mikan" }
@@ -792,6 +916,7 @@ func (m *MikanSource) ResolveFirstRSSURL(ctx context.Context, bangumiID string) 
 func BuildMikanRSSURL(tokenURL string) string {
 	return strings.TrimSpace(tokenURL)
 }
+
 // MikanAnimeInfo 从 Mikan 页面直接抓取的元数据
 type MikanAnimeInfo struct {
 	SubjectID     string // 详情区链接的 Bangumi.tv 条目号

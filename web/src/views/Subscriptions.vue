@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount, onMounted, onUnmounted } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { listEntry, listView, saveListView, type ListFilter, type ListSort } from '../utils/subscriptionListHistory'
 import { extractETag, getViewCache, setViewCache } from '../utils/viewCache'
@@ -594,8 +594,23 @@ onMounted(() => {
   }
   setupEventStream()
   document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener?.('keydown', handleSubsModalKeydown)
   refreshTimer = setInterval(refreshVisible, 30000)
 })
+
+function handleSubsModalKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return
+  if (deleteModalOpen.value) {
+    deleteModalOpen.value = false
+  } else if (batchDeleteModalOpen.value) {
+    batchDeleteModalOpen.value = false
+  }
+}
+
+onBeforeUnmount(() => {
+  window.removeEventListener?.('keydown', handleSubsModalKeydown)
+})
+
 onUnmounted(() => {
   listClosed = true
   document.removeEventListener('visibilitychange', onVisibilityChange)
@@ -1072,15 +1087,15 @@ onUnmounted(() => {
     </Transition>
 
     <!-- 单条删除确认 Modal -->
-    <dialog v-if="deleteModalOpen" class="modal modal-open" @click.self="deleteModalOpen = false">
-      <div class="modal-box">
-        <h3 class="text-base font-bold mb-2">{{ $t('subs.modal.deleteTitle', { title: deletingSub?.title_cn }) }}</h3>
+    <dialog v-if="deleteModalOpen" role="dialog" aria-modal="true" class="modal modal-open" @click.self="deleteModalOpen = false">
+      <div class="modal-box max-h-[90vh] overflow-y-auto">
+        <h3 class="text-base font-bold mb-2 min-w-0 truncate">{{ $t('subs.modal.deleteTitle', { title: deletingSub?.title_cn }) }}</h3>
         <p class="text-xs text-[var(--v2-ink-muted)] mb-4">{{ $t('subs.modal.deleteDesc') }}</p>
         <label class="flex items-center gap-2.5 p-3 v2-panel-muted cursor-pointer mb-5">
           <input type="checkbox" v-model="deleteFilesChecked" class="checkbox checkbox-primary checkbox-sm" />
           <span class="text-xs font-semibold">{{ $t('subs.modal.deleteFiles') }}</span>
         </label>
-        <div class="flex gap-2 justify-end">
+        <div class="flex flex-wrap gap-2 justify-end">
           <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="deleteModalOpen = false">{{ $t('common.cancel') }}</button>
           <button type="button" class="v2-btn v2-btn-sm bg-red-500 border-red-500 text-white" @click="confirmSingleDelete">{{ $t('subs.modal.confirmDelete') }}</button>
         </div>
@@ -1089,15 +1104,15 @@ onUnmounted(() => {
     </dialog>
 
     <!-- 批量删除确认 Modal -->
-    <dialog v-if="batchDeleteModalOpen" class="modal modal-open" @click.self="batchDeleteModalOpen = false">
-      <div class="modal-box">
-        <h3 class="text-base font-bold mb-2">{{ $t('subs.modal.batchDeleteTitle', { count: batchDeleteSelected.size }) }}</h3>
+    <dialog v-if="batchDeleteModalOpen" role="dialog" aria-modal="true" class="modal modal-open" @click.self="batchDeleteModalOpen = false">
+      <div class="modal-box max-h-[90vh] overflow-y-auto">
+        <h3 class="text-base font-bold mb-2 min-w-0 truncate">{{ $t('subs.modal.batchDeleteTitle', { count: batchDeleteSelected.size }) }}</h3>
         <p class="text-xs text-[var(--v2-ink-muted)] mb-4">{{ $t('subs.modal.deleteDesc') }}</p>
         <label class="flex items-center gap-2.5 p-3 v2-panel-muted cursor-pointer mb-5">
           <input type="checkbox" v-model="batchDeleteFilesChecked" class="checkbox checkbox-primary checkbox-sm" />
           <span class="text-xs font-semibold">{{ $t('subs.modal.deleteFiles') }}</span>
         </label>
-        <div class="flex gap-2 justify-end">
+        <div class="flex flex-wrap gap-2 justify-end">
           <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="batchDeleteModalOpen = false">{{ $t('common.cancel') }}</button>
           <button type="button" class="v2-btn v2-btn-sm bg-red-500 border-red-500 text-white" @click="confirmBatchDeleteWithFiles">{{ $t('subs.modal.confirmDelete') }}</button>
         </div>

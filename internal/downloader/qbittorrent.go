@@ -129,6 +129,22 @@ func (q *QBittorrent) GetTransferSnapshot(ctx context.Context) (core.QBTransferS
 	return snap, nil
 }
 
+type qbStageError struct {
+	stage string
+	err   error
+}
+
+func (e *qbStageError) Error() string { return e.err.Error() }
+func (e *qbStageError) Unwrap() error { return e.err }
+
+func qbErrorStage(err error, fallback string) string {
+	var se *qbStageError
+	if errors.As(err, &se) && se.stage != "" {
+		return se.stage
+	}
+	return fallback
+}
+
 // login 登录 qBittorrent Web UI，获取会话 Cookie
 func (q *QBittorrent) login(ctx context.Context) error {
 	q.loginMu.Lock()
@@ -146,7 +162,7 @@ func (q *QBittorrent) login(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		q.host+"/api/v2/auth/login", strings.NewReader(data.Encode()))
 	if err != nil {
-		return fmt.Errorf("创建登录请求失败: %w", err)
+		return &qbStageError{stage: "login", err: fmt.Errorf("创建登录请求失败 (stage=login): %w", err)}
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Referer", q.host)
@@ -154,23 +170,23 @@ func (q *QBittorrent) login(ctx context.Context) error {
 
 	resp, err := q.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("登录请求失败: %w", err)
+		return &qbStageError{stage: "login", err: fmt.Errorf("登录请求失败 (stage=login): %w", err)}
 	}
 	defer resp.Body.Close()
 
 	// qBittorrent 登录成功返回 204 No Content，也可能是 200 OK
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
 		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("登录失败 (状态码 %d): %s", resp.StatusCode, string(body))
+		return &qbStageError{stage: "login", err: fmt.Errorf("登录失败 (stage=login, 状态码 %d): %s", resp.StatusCode, string(body))}
 	}
 
 	// Web API 在凭据无效时也会返回 HTTP 200，正文为 Fails.。
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1024))
 	if err != nil {
-		return fmt.Errorf("读取登录响应失败: %w", err)
+		return &qbStageError{stage: "login", err: fmt.Errorf("读取登录响应失败 (stage=login): %w", err)}
 	}
 	if strings.TrimSpace(string(body)) == "Fails." {
-		return errors.New("qBittorrent 拒绝了登录凭据")
+		return &qbStageError{stage: "login", err: errors.New("qBittorrent 拒绝了登录凭据 (stage=login)")}
 	}
 
 	q.loggedIn = true
@@ -311,26 +327,29 @@ func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 	attemptTimeout := q.listAttemptTimeoutDuration()
 	retryBackoff := q.listRetryBackoffDuration()
 	var lastErr error
+	lastStage := "list"
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		attemptCtx, attemptCancel := context.WithTimeout(parentCtx, attemptTimeout)
 		resp, err := q.getWithSession(attemptCtx, "/api/v2/torrents/info")
 		if err != nil {
 			attemptCancel()
 			lastErr = err
+			lastStage = qbErrorStage(err, "list")
 			if attempt < maxAttempts && parentCtx.Err() == nil && isTransientQBListError(err) {
+				log.Printf("⚠️ [qBittorrent] 拉取列表发生瞬时异常 (stage=%s, attempt=%d/%d)，%s 后重试: %v", lastStage, attempt, maxAttempts, retryBackoff, err)
 				timer := time.NewTimer(retryBackoff)
 				select {
 				case <-parentCtx.Done():
 					timer.Stop()
-					return nil, fmt.Errorf("查询下载列表失败: %w", parentCtx.Err())
+					return nil, fmt.Errorf("查询下载列表失败 (stage=%s): %w", lastStage, parentCtx.Err())
 				case <-timer.C:
 				}
 				continue
 			}
 			if attempt > 1 {
-				return nil, fmt.Errorf("查询下载列表失败（已重试 %d 次）: %w", attempt-1, lastErr)
+				return nil, fmt.Errorf("查询下载列表失败 (stage=%s，已重试 %d 次): %w", lastStage, attempt-1, lastErr)
 			}
-			return nil, fmt.Errorf("查询下载列表失败: %w", lastErr)
+			return nil, fmt.Errorf("查询下载列表失败 (stage=%s): %w", lastStage, lastErr)
 		}
 
 		statusCode := resp.StatusCode

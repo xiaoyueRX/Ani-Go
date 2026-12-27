@@ -66,6 +66,7 @@ type Server struct {
 	relayManager      *relay.Manager
 	scheduleStoreOnce sync.Once
 	scheduleStore     *scheduleSnapshotStore
+	startedAt         time.Time
 }
 
 func (s *Server) jobContext() context.Context {
@@ -158,6 +159,7 @@ func StartServer(ctx context.Context, host string, port int, version string, all
 		md:                md,
 		mcpServer:         mcpServer,
 		organizer:         opts.Organizer,
+		startedAt:         time.Now(),
 		relayManager:      opts.RelayManager,
 	}
 

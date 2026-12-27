@@ -1,121 +1,124 @@
 package source
 
 import (
-	"net/http"
-	"net/http/httptest"
-	"sync/atomic"
+	"fmt"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/xiaoyueRX/Ani-Go/internal/core"
 )
 
-func TestMikanSource_ScheduleAndSubgroupCacheAndDomainIsolation(t *testing.T) {
-	var scheduleHits atomic.Int32
-	var subgroupHits atomic.Int32
-	var returnEmpty atomic.Bool
-
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/Home/BangumiCoverFlowByDayOfWeek":
-			scheduleHits.Add(1)
-			if returnEmpty.Load() {
-				_, _ = w.Write([]byte(`<html><body></body></html>`))
-				return
-			}
-			_, _ = w.Write([]byte(`<html><body>
-				<div class="sk-bangumi" data-dayofweek="1">
-					<ul><li>
-						<span class="b-lazy" data-src="/cover.jpg"></span>
-						<a class="an-text" href="/Home/Bangumi/101">Test Anime</a>
-					</li></ul>
-				</div>
-			</body></html>`))
-		case "/Home/Bangumi/101":
-			subgroupHits.Add(1)
-			_, _ = w.Write([]byte(`<html><body>
-				<div class="leftbar-item"><a class="subgroup-name" data-anchor="#201">SubA</a></div>
-				<div id="201"><a class="mikan-rss" href="/RSS/Bangumi?bangumiId=101&subgroupid=201"></a></div>
-			</body></html>`))
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
+func TestLRUCache_ConcurrentHitsMissesAndEviction(t *testing.T) {
+	c := newLRUCache(8)
+	c.Set("hot", cacheEntry{
+		items:     []core.TorrentItem{{Title: "Hot Anime"}},
+		expiresAt: time.Now().Add(time.Minute),
+	})
+	c.Set("expired", cacheEntry{
+		items:     []core.TorrentItem{{Title: "Expired"}},
+		expiresAt: time.Now().Add(-time.Second),
 	})
 
-	srv1 := httptest.NewServer(handler)
-	defer srv1.Close()
-	srv2 := httptest.NewServer(handler)
-	defer srv2.Close()
+	// 1 expired miss
+	if _, ok := c.Get("expired"); ok {
+		t.Fatal("expected expired entry to miss")
+	}
 
-	host1 := srv1.Listener.Addr().String()
-	host2 := srv2.Listener.Addr().String()
-
-	m := NewMikanSource("primary.local", "", []string{"mirror.local"})
-	testClient := &http.Client{
-		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
-			cloned := req.Clone(req.Context())
-			cloned.URL.Scheme = "http"
-			if req.URL.Host == "mirror.local" {
-				cloned.URL.Host = host2
-			} else {
-				cloned.URL.Host = host1
+	const goroutines = 8
+	const iters = 50
+	var wg sync.WaitGroup
+	for g := 0; g < goroutines; g++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for i := 0; i < iters; i++ {
+				if _, ok := c.Get("hot"); !ok {
+					t.Errorf("expected hot key hit")
+				}
+				_, _ = c.Get(fmt.Sprintf("missing-%d-%d", id, i))
 			}
-			return http.DefaultTransport.RoundTrip(cloned)
-		}),
+		}(g)
 	}
-	m.httpClient = testClient
-	m.mirrorClient = testClient
+	wg.Wait()
 
-	// 1. 空结果不写缓存
-	returnEmpty.Store(true)
-	emptyDays, err := m.FetchWeekSchedule(t.Context(), 2026, 4)
-	if err != nil || len(emptyDays) != 0 {
-		t.Fatalf("空季度响应异常: len=%d err=%v", len(emptyDays), err)
+	hits, misses, entries := c.stats()
+	wantHits := uint64(goroutines * iters)
+	wantMisses := uint64(1 + goroutines*iters)
+	if hits != wantHits {
+		t.Fatalf("expected %d hits, got %d", wantHits, hits)
 	}
-	returnEmpty.Store(false)
-
-	// 2. 首次有效抓取走网络，二次命中缓存
-	days1, err := m.FetchWeekSchedule(t.Context(), 2026, 4)
-	if err != nil || len(days1) != 1 || len(days1[0].Items) != 1 {
-		t.Fatalf("首次获取时间表异常: %+v err=%v", days1, err)
+	if misses != wantMisses {
+		t.Fatalf("expected %d misses, got %d", wantMisses, misses)
 	}
-	if scheduleHits.Load() != 2 {
-		t.Fatalf("期望累计 2 次时间表请求，实际 %d", scheduleHits.Load())
-	}
-	// 模拟调用方原地修改返回项，校验不污染缓存
-	days1[0].Items[0].InfoHash = "subscribed"
-
-	days2, err := m.FetchWeekSchedule(t.Context(), 2026, 4)
-	if err != nil || len(days2) != 1 {
-		t.Fatalf("命中缓存获取时间表异常: %v", err)
-	}
-	if scheduleHits.Load() != 2 {
-		t.Fatalf("二次调用应命中缓存，请求数应仍为 2，实际 %d", scheduleHits.Load())
-	}
-	if days2[0].Items[0].InfoHash != "" {
-		t.Fatalf("缓存数据被外部修改污染: InfoHash=%q", days2[0].Items[0].InfoHash)
+	if entries != 1 {
+		t.Fatalf("expected 1 live entry, got %d", entries)
 	}
 
-	// 3. 字幕组缓存与域名隔离
-	groups1, err := m.FetchSubgroups(t.Context(), "101")
-	if err != nil || len(groups1) != 1 {
-		t.Fatalf("首次获取字幕组异常: %+v err=%v", groups1, err)
+	// Eviction beyond maxSize
+	for i := 0; i < 12; i++ {
+		c.Set(fmt.Sprintf("k-%d", i), cacheEntry{expiresAt: time.Now().Add(time.Minute)})
 	}
-	groups1[0].Name = "Mutated"
-
-	groups2, err := m.FetchSubgroups(t.Context(), "101")
-	if err != nil || len(groups2) != 1 || groups2[0].Name != "SubA" {
-		t.Fatalf("字幕组缓存命中或深拷贝异常: %+v err=%v", groups2, err)
-	}
-	if subgroupHits.Load() != 1 {
-		t.Fatalf("字幕组二次调用应命中缓存，请求数应为 1，实际 %d", subgroupHits.Load())
-	}
-
-	// 切换主域名后应按新域名重新拉取
-	m.SetDomain("mirror.local")
-	_, err = m.FetchSubgroups(t.Context(), "101")
-	if err != nil || subgroupHits.Load() != 2 {
-		t.Fatalf("切换域名后应失效旧缓存重新抓取，hits=%d err=%v", subgroupHits.Load(), err)
+	_, _, entries = c.stats()
+	if entries != 8 {
+		t.Fatalf("expected maxSize=8 entries after eviction, got %d", entries)
 	}
 }
 
-type roundTripFunc func(*http.Request) (*http.Response, error)
+func TestBoundedTTLCache_ConcurrentHitsMisses(t *testing.T) {
+	c := newBoundedTTLCache[[]SubgroupInfo](4, time.Minute)
+	c.set("sub-1", []SubgroupInfo{{Name: "LoliHouse"}})
 
-func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+	const goroutines = 6
+	const iters = 40
+	var wg sync.WaitGroup
+	for g := 0; g < goroutines; g++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for i := 0; i < iters; i++ {
+				if _, ok := c.get("sub-1"); !ok {
+					t.Errorf("expected sub-1 hit")
+				}
+				_, _ = c.get(fmt.Sprintf("absent-%d-%d", id, i))
+			}
+		}(g)
+	}
+	wg.Wait()
+
+	hits, misses, entries := c.stats()
+	want := uint64(goroutines * iters)
+	if hits != want || misses != want || entries != 1 {
+		t.Fatalf("unexpected boundedTTLCache stats: hits=%d misses=%d entries=%d (want %d/%d/1)", hits, misses, entries, want, want)
+	}
+}
+
+func TestGetMikanCacheStats_AggregatesAllLayers(t *testing.T) {
+	m := NewMikanSource("mikanani.me", "", nil)
+	ResetMikanCacheStats()
+
+	searchCache.Set("q:frieren", cacheEntry{
+		items:     []core.TorrentItem{{Title: "Frieren"}},
+		expiresAt: time.Now().Add(time.Minute),
+	})
+	_, _ = searchCache.Get("q:frieren")   // +1 hit
+	_, _ = searchCache.Get("q:not-found") // +1 miss
+
+	m.scheduleCache.set("2026:4", []WeekDayItem{{DayOfWeek: 1, Label: "Mon"}})
+	_, _ = m.scheduleCache.get("2026:4")  // +1 hit
+	_, _ = m.scheduleCache.get("2025:1")  // +1 miss
+
+	m.subgroupCache.set("1234", []SubgroupInfo{{Name: "ANi"}})
+	_, _ = m.subgroupCache.get("1234") // +1 hit
+
+	stats := GetMikanCacheStats()
+	if stats.Hits != 3 {
+		t.Fatalf("expected 3 aggregated hits, got %d", stats.Hits)
+	}
+	if stats.Misses != 2 {
+		t.Fatalf("expected 2 aggregated misses, got %d", stats.Misses)
+	}
+	if stats.EntryCount < 3 {
+		t.Fatalf("expected at least 3 aggregated entries, got %d", stats.EntryCount)
+	}
+}

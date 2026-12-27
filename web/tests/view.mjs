@@ -58,7 +58,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     },
   }
   const modules = {
-    vue: { ...vue, onMounted: fn => mounted.push(fn), onUnmounted: fn => unmounted.push(fn) },
+    vue: { ...vue, onMounted: fn => mounted.push(fn), onUnmounted: fn => unmounted.push(fn), onBeforeUnmount: fn => unmounted.push(fn) },
     'vue-router': { onBeforeRouteLeave() {}, useRouter: () => router, useRoute: () => ({ params: {}, query: {}, ...route }) },
     'vue-i18n': { useI18n: () => ({ t: translate, te: translationExists, locale: localeStub }) },
     '../i18n': i18nStub,
@@ -74,6 +74,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     '../utils/loginRedirect': require('../src/utils/loginRedirect.ts'),
     './utils/loginRedirect': require('../src/utils/loginRedirect.ts'),
     '../composables/useVersion': { currentVersion: vue.ref(''), useVersion: () => ({}) },
+    './useVersion': { currentVersion: vue.ref(''), useVersion: () => ({}) },
     '../composables/useAuth': authStub,
     './composables/useAuth': authStub,
     '../composables/useDefaultSubgroups': defaultSubgroupsStub,
@@ -82,13 +83,35 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     './composables/useTheme': themeStub,
     '../components/ui': {},
   }
-  const exports = {}
-  runInNewContext(outputText, {
-    exports, console, window, AbortController, URL, crypto: globalThis.crypto,
-    require: name => modules[name] ?? (name.endsWith('.vue') ? {} : require(name)),
+  const tsModuleCache = new Map()
+  const sandbox = {
+    console, window, AbortController, URL, crypto: globalThis.crypto,
     confirm: globals.confirm ?? (() => true), alert() {}, setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {},
     ...globals,
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
+  }
+  const loadSandboxedTs = relSrcPath => {
+    if (tsModuleCache.has(relSrcPath)) return tsModuleCache.get(relSrcPath)
+    const code = readFileSync(new URL('../src/' + relSrcPath + '.ts', import.meta.url), 'utf8')
+    const { outputText: modText } = ts.transpileModule(code, { compilerOptions: {
+      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true,
+    } })
+    const modExports = {}
+    tsModuleCache.set(relSrcPath, modExports)
+    runInNewContext(modText, { ...sandbox, exports: modExports, require: customRequire })
+    return modExports
+  }
+  const customRequire = name => {
+    if (name in modules) return modules[name]
+    if (name === '../composables/useSettingsCore') return loadSandboxedTs('composables/useSettingsCore')
+    if (name === '../composables/useSettingsIntegrations') return loadSandboxedTs('composables/useSettingsIntegrations')
+    return name.endsWith('.vue') ? {} : require(name)
+  }
+  const exports = {}
+  runInNewContext(outputText, {
+    ...sandbox,
+    exports,
+    require: customRequire,
   })
   const emitted = []
   const component = exports.default.setup(props, { expose() {}, emit: (...args) => emitted.push(args) })

@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Database, HardDrive, Image, CalendarClock, RefreshCw, AlertCircle } from 'lucide-vue-next'
+import {
+  Database,
+  HardDrive,
+  Image,
+  CalendarClock,
+  RefreshCw,
+  AlertCircle,
+  Globe,
+  ShieldAlert,
+  ShieldCheck,
+  Clock,
+} from 'lucide-vue-next'
 import request from '../../utils/request'
 
 interface CacheLayerStats {
@@ -15,10 +26,19 @@ interface CacheLayerStats {
   entry_count: number
 }
 
+interface SourceHealthStats {
+  animetosho_cooldown_active: boolean
+  animetosho_cooldown_remaining_sec: number
+  animetosho_cooldown_skipped: number
+}
+
 interface SystemCacheStatsResponse {
   image_proxy: CacheLayerStats
   schedule: CacheLayerStats
   parser: CacheLayerStats
+  mikan_source?: CacheLayerStats
+  source_health?: SourceHealthStats
+  uptime_seconds?: number
   disk_total_bytes: number
   updated_at: string
 }
@@ -41,6 +61,19 @@ function formatBytes(bytes: number): string {
   return `${val >= 10 || idx === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[idx]}`
 }
 
+function formatUptime(seconds?: number): string {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return ''
+  const total = Math.floor(seconds)
+  const days = Math.floor(total / 86400)
+  const hours = Math.floor((total % 86400) / 3600)
+  const mins = Math.floor((total % 3600) / 60)
+  const secs = total % 60
+  if (days > 0) return `${days}d ${hours}h ${mins}m`
+  if (hours > 0) return `${hours}h ${mins}m`
+  if (mins > 0) return `${mins}m ${secs}s`
+  return `${secs}s`
+}
+
 function progressBarClass(rate: number): string {
   if (rate >= 70) return 'bg-emerald-500'
   if (rate >= 35) return 'bg-amber-500'
@@ -49,12 +82,22 @@ function progressBarClass(rate: number): string {
 
 const layers = computed(() => {
   if (!stats.value) return []
-  return [
+  const list = [
     { key: 'image_proxy', icon: Image, data: stats.value.image_proxy },
     { key: 'schedule', icon: CalendarClock, data: stats.value.schedule },
     { key: 'parser', icon: Database, data: stats.value.parser },
   ]
+  if (stats.value.mikan_source) {
+    list.push({ key: 'mikan_source', icon: Globe, data: stats.value.mikan_source })
+  }
+  return list
 })
+
+const gridClass = computed(() =>
+  layers.value.length >= 4
+    ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4'
+    : 'grid-cols-1 md:grid-cols-3'
+)
 
 const hasAnyActivity = computed(() => {
   if (!stats.value) return false
@@ -62,6 +105,8 @@ const hasAnyActivity = computed(() => {
     (l) => l.data.hits > 0 || l.data.misses > 0 || l.data.entry_count > 0 || l.data.disk_bytes > 0
   )
 })
+
+const uptimeLabel = computed(() => formatUptime(stats.value?.uptime_seconds))
 
 const updatedLabel = computed(() => {
   if (!stats.value?.updated_at) return ''
@@ -98,17 +143,29 @@ defineExpose({ fetchStats, stats, loading, error })
   <section class="v2-panel p-5 sm:p-6 space-y-4" data-testid="cache-stats-card">
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="min-w-0">
-        <h3 class="text-sm font-bold flex items-center gap-2 text-[var(--v2-ink)]">
+        <h3 class="text-sm font-bold flex flex-wrap items-center gap-2 text-[var(--v2-ink)]">
           <HardDrive :size="16" class="text-[var(--v2-accent)] shrink-0" />
-          <span>{{ t('cacheStats.title') }}</span>
+          <span class="min-w-0 truncate">{{ t('cacheStats.title') }}</span>
           <span v-if="stats" class="v2-pill font-mono text-[10px]">
             {{ t('cacheStats.totalDisk') }}: {{ formatBytes(stats.disk_total_bytes) }}
+          </span>
+          <span
+            v-if="stats && uptimeLabel"
+            data-testid="cache-stats-uptime"
+            class="v2-pill font-mono text-[10px] inline-flex items-center gap-1"
+          >
+            <Clock :size="11" class="shrink-0" />
+            <span>{{ t('cacheStats.uptime') }}: {{ uptimeLabel }}</span>
           </span>
         </h3>
         <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ t('cacheStats.subtitle') }}</p>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <span v-if="updatedLabel" class="text-[11px] font-mono text-[var(--v2-ink-subtle)] hidden sm:inline">
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <span
+          v-if="updatedLabel"
+          data-testid="cache-stats-updated"
+          class="text-[11px] font-mono text-[var(--v2-ink-subtle)] inline min-w-0 truncate"
+        >
           {{ updatedLabel }}
         </span>
         <button
@@ -125,6 +182,42 @@ defineExpose({ fetchStats, stats, loading, error })
     </div>
 
     <div
+      v-if="stats?.source_health"
+      data-testid="cache-stats-source-health"
+      class="flex flex-wrap items-center gap-2"
+    >
+      <span
+        v-if="stats.source_health.animetosho_cooldown_active"
+        data-testid="cache-stats-cooldown-active"
+        class="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/15 px-3 py-1 text-[11px] font-medium text-amber-400"
+      >
+        <ShieldAlert :size="13" class="shrink-0" />
+        <span class="min-w-0 break-words">
+          {{
+            t('cacheStats.sourceHealthActive', {
+              sec: stats.source_health.animetosho_cooldown_remaining_sec,
+              skipped: stats.source_health.animetosho_cooldown_skipped,
+            })
+          }}
+        </span>
+      </span>
+      <span
+        v-else
+        data-testid="cache-stats-cooldown-idle"
+        class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-400"
+      >
+        <ShieldCheck :size="13" class="shrink-0" />
+        <span class="min-w-0 break-words">
+          {{
+            t('cacheStats.sourceHealthIdle', {
+              skipped: stats.source_health.animetosho_cooldown_skipped,
+            })
+          }}
+        </span>
+      </span>
+    </div>
+
+    <div
       v-if="error"
       role="alert"
       data-testid="cache-stats-error"
@@ -134,8 +227,12 @@ defineExpose({ fetchStats, stats, loading, error })
       <span class="break-all">{{ t('cacheStats.loadError', { error }) }}</span>
     </div>
 
-    <div v-if="loading && !stats" class="grid grid-cols-1 md:grid-cols-3 gap-3" data-testid="cache-stats-skeleton">
-      <div v-for="i in 3" :key="i" class="v2-panel-muted p-4 space-y-3 animate-pulse">
+    <div
+      v-if="loading && !stats"
+      class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+      data-testid="cache-stats-skeleton"
+    >
+      <div v-for="i in 4" :key="i" class="v2-panel-muted p-4 space-y-3 animate-pulse">
         <div class="h-4 w-28 rounded bg-[var(--v2-surface-2)]"></div>
         <div class="h-2 w-full rounded-full bg-[var(--v2-surface-2)]"></div>
         <div class="grid grid-cols-2 gap-2">
@@ -153,11 +250,11 @@ defineExpose({ fetchStats, stats, loading, error })
       {{ t('cacheStats.empty') }}
     </div>
 
-    <div v-else-if="stats" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+    <div v-else-if="stats" class="grid gap-3" :class="gridClass">
       <div
         v-for="layer in layers"
         :key="layer.key"
-        class="v2-panel-muted p-4 space-y-3"
+        class="v2-panel-muted p-4 space-y-3 min-w-0"
         :data-testid="`cache-layer-${layer.key}`"
       >
         <div class="flex items-center justify-between gap-2">

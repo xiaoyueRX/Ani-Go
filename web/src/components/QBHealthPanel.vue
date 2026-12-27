@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onBeforeUnmount, onMounted, onUnmounted, watch } from 'vue'
 import request from '../utils/request'
 import { bindDialogSession } from '../utils/dialogSession'
 import { useI18n } from 'vue-i18n'
@@ -636,8 +636,19 @@ watch(showCleanupModal, open => {
   }
 })
 
+function handleCleanupEscape(e: KeyboardEvent) {
+  if (e.key === 'Escape' && showCleanupModal.value && !cleanupExecuting.value) {
+    closeCleanupModal()
+  }
+}
+
 onMounted(() => {
   void fetchHealth()
+  window.addEventListener?.('keydown', handleCleanupEscape)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener?.('keydown', handleCleanupEscape)
 })
 
 onUnmounted(() => {
@@ -1170,15 +1181,17 @@ defineExpose({
     <!-- 两步防误删清理确认弹窗（Step 1 dry_run=true 预览 -> Step 2 用户确认后 dry_run=false 执行） -->
     <dialog
       ref="cleanupDialog"
+      role="dialog"
+      aria-modal="true"
       class="modal"
       aria-labelledby="qb-orphan-cleanup-title"
       @cancel="onDialogCancel"
       @close="onDialogClose"
     >
-      <div class="modal-box max-w-2xl space-y-4">
+      <div class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto space-y-4">
         <div class="flex items-start justify-between gap-3">
-          <div>
-            <h3 id="qb-orphan-cleanup-title" class="text-base font-bold text-[var(--v2-ink)]">
+          <div class="min-w-0">
+            <h3 id="qb-orphan-cleanup-title" class="text-base font-bold text-[var(--v2-ink)] truncate">
               {{ $t('downloads.orphans.modal.title') }}
             </h3>
             <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">

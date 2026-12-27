@@ -189,6 +189,7 @@ function hydrateConfig(raw: Partial<WashConfig> | undefined): WashConfig {
 const config = ref<WashConfig>(createFallbackConfig())
 const defaults = ref<WashConfig>(createFallbackConfig())
 const loadingConfig = ref(false)
+const hasLoadedConfig = ref(false)
 const savingConfig = ref(false)
 const configSaved = ref(false)
 const configError = ref('')
@@ -310,6 +311,7 @@ async function fetchConfig() {
   } finally {
     if (seq === configFetchSeq) {
       loadingConfig.value = false
+      hasLoadedConfig.value = true
     }
   }
 }
@@ -507,7 +509,7 @@ onMounted(() => {
           <p class="text-xs text-[var(--v2-ink-muted)] mt-1">{{ t('settings.washTab.desc') }}</p>
         </div>
 
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             class="v2-btn v2-btn-ghost v2-btn-sm"
@@ -533,6 +535,17 @@ onMounted(() => {
       <div v-if="configError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-xs flex items-center gap-2">
         <AlertCircle :size="14" />
         <span>{{ configError }}</span>
+      </div>
+
+      <div
+        v-if="loadingConfig && !hasLoadedConfig"
+        data-testid="auto-wash-skeleton"
+        class="grid grid-cols-1 md:grid-cols-2 gap-3.5"
+      >
+        <div v-for="i in 2" :key="i" class="v2-panel-muted p-4 space-y-2.5 animate-pulse">
+          <div class="h-4 w-32 rounded bg-[var(--v2-surface-2)]"></div>
+          <div class="h-3 w-52 max-w-full rounded bg-[var(--v2-surface-2)]"></div>
+        </div>
       </div>
 
       <!-- 主开关与 Dry-Run 预演开关 -->

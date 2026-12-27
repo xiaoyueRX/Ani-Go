@@ -132,4 +132,67 @@ func TestHandleGetCacheStatsEndpoint(t *testing.T) {
 	if resp.UpdatedAt.IsZero() {
 		t.Fatal("expected updated_at to be populated")
 	}
+	if resp.MikanSource == nil {
+		t.Fatal("expected mikan_source to be populated")
+	}
+	if resp.SourceHealth == nil {
+		t.Fatal("expected source_health to be populated")
+	}
+}
+
+func TestHandleGetCacheStats_Phase11ObservabilityAndZeroGuards(t *testing.T) {
+	resetImageCacheStats()
+	parser.ResetCacheStats()
+	source.ResetMikanCacheStats()
+	scheduleNotModifiedCount.Store(0)
+
+	// 1. 零除与空目录/空依赖防 panic 校验
+	emptySrv := &Server{}
+	reqEmpty := httptest.NewRequest(http.MethodGet, "/api/system/cache-stats", nil)
+	wEmpty := httptest.NewRecorder()
+	emptySrv.handleGetCacheStats(wEmpty, reqEmpty)
+	if wEmpty.Code != http.StatusOK {
+		t.Fatalf("expected 200 on empty server, got %d", wEmpty.Code)
+	}
+	var emptyResp SystemCacheStatsResponse
+	if err := json.Unmarshal(wEmpty.Body.Bytes(), &emptyResp); err != nil {
+		t.Fatalf("decode emptyResp failed: %v", err)
+	}
+	if emptyResp.ImageProxy.HitRate != 0 || emptyResp.Schedule.HitRate != 0 || emptyResp.Parser.HitRate != 0 {
+		t.Fatalf("expected zero hit rates without NaN/panic, got %+v", emptyResp)
+	}
+	if emptyResp.MikanSource == nil || emptyResp.SourceHealth == nil {
+		t.Fatalf("expected mikan_source and source_health present on empty server, got %+v", emptyResp)
+	}
+	if emptyResp.SourceHealth.AnimeToshoCooldownActive {
+		t.Fatalf("expected inactive cooldown on nil multiSrc")
+	}
+
+	// 2. 携带 MikanSource、AnimeTosho 熔断状态与 uptime_seconds 序列化校验
+	mikanSrc := source.NewMikanSource("mikanani.me", "", nil)
+	source.ResetMikanCacheStats()
+	tosho := source.NewAnimeToshoSource("127.0.0.1:1")
+	ms := source.NewMultiSource(mikanSrc, tosho)
+
+	srv := &Server{
+		mikanSrc: mikanSrc,
+		multiSrc: ms,
+		logPath:  filepath.Join(t.TempDir(), "anigo.log"),
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/system/cache-stats", nil)
+	w := httptest.NewRecorder()
+	srv.handleGetCacheStats(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", w.Code)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("decode raw json failed: %v", err)
+	}
+	if _, ok := raw["mikan_source"]; !ok {
+		t.Fatalf("expected mikan_source key in JSON: %v", raw)
+	}
+	if _, ok := raw["source_health"]; !ok {
+		t.Fatalf("expected source_health key in JSON: %v", raw)
+	}
 }

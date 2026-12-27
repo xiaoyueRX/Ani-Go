@@ -1967,10 +1967,14 @@ export default {
     empty: 'No cache stats yet. Metrics will populate as requests arrive.',
     loadError: 'Failed to load cache stats: {error}',
     updatedAt: 'Updated {time}',
+    uptime: 'Uptime',
+    sourceHealthActive: 'AnimeTosho cooldown ({sec}s left, {skipped} skipped)',
+    sourceHealthIdle: 'AnimeTosho healthy ({skipped} requests saved)',
     layers: {
       image_proxy: 'Image Proxy Cache',
       schedule: 'Schedule Snapshot Cache',
       parser: 'Title Parser Cache',
+      mikan_source: 'Mikan Source Cache',
     },
   },
   themePanel: {

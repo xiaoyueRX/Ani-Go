@@ -141,6 +141,7 @@ export interface SeedCleanupConfig {
 }
 
 const loading = ref(false)
+const hasLoaded = ref(false)
 const panelError = ref('')
 
 // 1. BGM Token 守护状态
@@ -352,6 +353,7 @@ async function loadAll() {
     panelError.value = err?.response?.data?.error || t('settings.syncCleanup.loadFailed')
   } finally {
     loading.value = false
+    hasLoaded.value = true
   }
 }
 
@@ -582,6 +584,18 @@ defineExpose({
 
     <div v-if="panelError" class="rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-400">
       {{ panelError }}
+    </div>
+
+    <div
+      v-if="loading && !hasLoaded"
+      data-testid="media-sync-skeleton"
+      class="grid grid-cols-1 md:grid-cols-2 gap-3"
+    >
+      <div v-for="i in 2" :key="i" class="v2-panel-muted p-4 space-y-2.5 animate-pulse">
+        <div class="h-4 w-32 rounded bg-[var(--v2-surface-2)]"></div>
+        <div class="h-3 w-full rounded bg-[var(--v2-surface-2)]"></div>
+        <div class="h-8 w-full rounded bg-[var(--v2-surface-2)]"></div>
+      </div>
     </div>
 
     <!-- 区块一：媒体服务器双向同步适配器（热切换） -->
