@@ -35,6 +35,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/magnet"
 	"github.com/xiaoyueRX/Ani-Go/internal/mediasync"
 	"github.com/xiaoyueRX/Ani-Go/internal/parser"
+	"github.com/xiaoyueRX/Ani-Go/internal/relay"
 	"github.com/xiaoyueRX/Ani-Go/internal/seedcleanup"
 	"github.com/xiaoyueRX/Ani-Go/internal/source"
 )
@@ -60,11 +61,13 @@ type Scheduler struct {
 	pollDownloadsRunning       atomic.Bool
 	pollSupplementRunning      atomic.Bool
 	pollSyncBangumiRunning     atomic.Bool
+	relayManager               *relay.Manager
 	pollSeedCleanupRunning     atomic.Bool
 	pollWashCleanupRunning     atomic.Bool
 	pollBGMGuardRunning        atomic.Bool
 	pollMediaSyncRunning       atomic.Bool
 	pollAutoSeedCleanupRunning atomic.Bool
+	pollRelayRunning           atomic.Bool
 }
 
 // New 创建调度器实例
@@ -109,6 +112,27 @@ func runtimeSetting(key string) string {
 
 func (s *Scheduler) GetBackupManager() *backup.BackupManager {
 	return s.backupManager
+}
+
+// SetRelayManager 绑定远程中转下载管理器（支持运行期热开关调度）。
+func (s *Scheduler) SetRelayManager(mgr *relay.Manager) {
+	s.relayManager = mgr
+}
+
+// TriggerOrganizer 立即触发一轮文件整理扫描（供远程中转校验落盘后即时入库使用）。
+func (s *Scheduler) TriggerOrganizer(ctx context.Context) {
+	s.launch(ctx, s.pollOrganizer)
+}
+
+func (s *Scheduler) pollRelay(ctx context.Context) {
+	if s.relayManager == nil {
+		return
+	}
+	if !s.pollRelayRunning.CompareAndSwap(false, true) {
+		return
+	}
+	defer s.pollRelayRunning.Store(false)
+	s.relayManager.Tick(ctx)
 }
 
 // jitteredTicker 创建带随机抖动（±20%）的定时器
@@ -238,6 +262,10 @@ func (s *Scheduler) runTimers(ctx context.Context, settingsChanged <-chan struct
 	downloadTicker := jitteredTicker(downloadInterval)
 	defer downloadTicker.Stop()
 
+	relayInterval := 60 * time.Second
+	relayTicker := jitteredTicker(relayInterval)
+	defer relayTicker.Stop()
+
 	// 启动后立即执行一次 RSS 轮询
 	s.launch(ctx, s.pollRSS)
 
@@ -277,6 +305,9 @@ func (s *Scheduler) runTimers(ctx context.Context, settingsChanged <-chan struct
 		case <-downloadTicker.C:
 			resetWithJitter(downloadTicker, downloadInterval)
 			s.launch(ctx, s.pollDownloads)
+		case <-relayTicker.C:
+			resetWithJitter(relayTicker, relayInterval)
+			s.launch(ctx, s.pollRelay)
 		case <-seedCleanupTicker.C:
 			seedCleanupTicker.refresh(s, true)
 			if s.isSeedCleanupEnabled() {

@@ -28,6 +28,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/organizer"
 	parsepkg "github.com/xiaoyueRX/Ani-Go/internal/parser"
 	"github.com/xiaoyueRX/Ani-Go/internal/plugin"
+	"github.com/xiaoyueRX/Ani-Go/internal/relay"
 	"github.com/xiaoyueRX/Ani-Go/internal/scheduler"
 	"github.com/xiaoyueRX/Ani-Go/internal/source"
 	"github.com/xiaoyueRX/Ani-Go/internal/update"
@@ -181,6 +182,12 @@ func main() {
 	// 启动调度器
 	sched := scheduler.New(cfg, multiSource, dynamicDL, org, bus, primaryMetadata, aiClient, &startupDefaults)
 
+	// 初始化开源通用远程中转下载器（默认关闭，支持设置页全热切换）
+	relayMgr := relay.NewManager(nil, dynamicDL, bus, relay.WithOnCompleted(func(ctx context.Context) {
+		sched.TriggerOrganizer(ctx)
+	}))
+	sched.SetRelayManager(relayMgr)
+
 	// 初始化自然语言任务解析器（正则 + AI 回退）
 	var taskParser core.TaskParser
 	if aiClient != nil {
@@ -232,6 +239,7 @@ func main() {
 		BackupManager:      sched.GetBackupManager(),
 		Organizer:          org,
 		EventNotify:        eventNotifyBus,
+		RelayManager:       relayMgr,
 	})
 
 	fmt.Println("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
@@ -249,6 +257,7 @@ func main() {
 
 	fmt.Println("\n👋 Ani-Go 正在关闭...")
 	cancel()
+	relayMgr.StopAll()
 	<-updateDone
 	<-schedulerDone
 	<-httpStopped

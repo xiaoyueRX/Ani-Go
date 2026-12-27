@@ -10,6 +10,7 @@ import ThemeAppearancePanel from '../components/v2/ThemeAppearancePanel.vue'
 import NotificationCenterPanel from '../components/NotificationCenterPanel.vue'
 import AutoWashPanel from '../components/AutoWashPanel.vue'
 import MediaSyncCleanupPanel from '../components/MediaSyncCleanupPanel.vue'
+import RemoteRelayPanel from '../components/RemoteRelayPanel.vue'
 import {
   Check, Antenna, Download,
   Folder, Bell, BellRing, Cpu,
@@ -197,6 +198,7 @@ const tabGroups = computed(() => {
         { key: 'appearance', label: locale.value === 'zh' ? '外观与主题' : 'Themes & Appearance', icon: Palette },
         { key: 'paths', label: t('settings.tabs.paths'), icon: Folder },
         { key: 'downloader', label: t('settings.tabs.downloader'), icon: Download },
+        { key: 'relay', label: t('settings.tabs.relay'), icon: CloudDownload },
       ]
     },
     {
@@ -1717,6 +1719,9 @@ onUnmounted(() => {
 
         <!-- 统一事件推送与多渠道热切换配置面板 -->
         <NotificationCenterPanel v-if="activeTab === 'notifications'" />
+
+        <!-- 远程中转下载热配置面板 -->
+        <RemoteRelayPanel v-if="activeTab === 'relay'" />
 
         <!-- Mikan / Bangumi 镜像测速与授权卡片 -->
         <div v-if="activeTab === 'mikan' || activeTab === 'bangumi'" class="v2-panel p-5 sm:p-6 space-y-4">
