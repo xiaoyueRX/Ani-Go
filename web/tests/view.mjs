@@ -73,6 +73,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     '../utils/dialogSession': require('../src/utils/dialogSession.ts'),
     '../utils/loginRedirect': require('../src/utils/loginRedirect.ts'),
     './utils/loginRedirect': require('../src/utils/loginRedirect.ts'),
+    '../utils/remoteRelayFormat': require('../src/utils/remoteRelayFormat.ts'),
     '../composables/useVersion': { currentVersion: vue.ref(''), useVersion: () => ({}) },
     './useVersion': { currentVersion: vue.ref(''), useVersion: () => ({}) },
     '../composables/useAuth': authStub,
@@ -107,6 +108,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     if (name === '../composables/useSettingsIntegrations') return loadSandboxedTs('composables/useSettingsIntegrations')
     if (name === '../composables/useScheduleCovers') return loadSandboxedTs('composables/useScheduleCovers')
     if (name === '../composables/useScheduleBatch') return loadSandboxedTs('composables/useScheduleBatch')
+    if (name === '../composables/useScheduleData') return loadSandboxedTs('composables/useScheduleData')
     if (name === '../composables/useSubscriptionsDeleteQueue') return loadSandboxedTs('composables/useSubscriptionsDeleteQueue')
     if (name === '../composables/useSubscriptionDetailActions') return loadSandboxedTs('composables/useSubscriptionDetailActions')
     if (name === '../composables/useQBHealthPanel') return loadSandboxedTs('composables/useQBHealthPanel')

@@ -393,8 +393,8 @@ onUnmounted(() => {
             :key="idx"
             class="text-[11px] px-2.5 py-1.5 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)] flex flex-wrap items-center justify-between gap-2"
           >
-            <span class="truncate font-medium text-[var(--v2-ink)] flex-1 min-w-44">{{ item.title }}</span>
-            <div class="flex items-center gap-1 shrink-0 font-mono text-[10px]">
+            <span class="truncate font-medium text-[var(--v2-ink)] flex-1 min-w-0 sm:min-w-44">{{ item.title }}</span>
+            <div class="flex flex-wrap items-center gap-1 shrink-0 font-mono text-[10px]">
               <span v-if="item.subgroup" class="v2-pill">{{ item.subgroup }}</span>
               <span v-if="item.resolution" class="v2-pill">{{ item.resolution }}</span>
               <span v-if="item.episode" class="v2-pill">E{{ item.episode }}</span>
@@ -451,6 +451,7 @@ onUnmounted(() => {
 
           <div class="sm:col-span-3 space-y-1.5">
             <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('form.label.type') }}</label>
+            <!-- 后端数据库与进度计算依赖中文 anime_type 契约（见 internal/database/progress.go、movie_progress.go），保留中文 value 以兼容既有接口 -->
             <select v-model="animeType" class="select select-bordered w-full text-xs">
               <option value="TV">{{ $t('edit.types.tv') }}</option>
               <option value="剧场版">{{ $t('edit.types.movie') }}</option>

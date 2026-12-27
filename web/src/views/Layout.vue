@@ -87,13 +87,16 @@ interface Toast {
 
 const toasts = ref<Toast[]>([])
 let toastId = 0
+const toastTimers = new Set<number>()
 
 function showToast(message: string, type: 'success' | 'error' | 'info' = 'success') {
   const id = ++toastId
   toasts.value.push({ id, message, type })
-  setTimeout(() => {
+  const timerId = window.setTimeout(() => {
+    toastTimers.delete(timerId)
     toasts.value = toasts.value.filter(item => item.id !== id)
   }, 3000)
+  toastTimers.add(timerId)
 }
 
 window.showToast = showToast
@@ -180,6 +183,10 @@ function handleLayoutKeydown(event: KeyboardEvent) {
 }
 
 onUnmounted(() => {
+  for (const timerId of toastTimers) {
+    window.clearTimeout(timerId)
+  }
+  toastTimers.clear()
   window.removeEventListener?.('avatar-updated', updateAvatar)
   window.removeEventListener?.('anigo-theme-changed', onThemeChanged)
   window.removeEventListener?.('anigo-alerts-unread-updated', onAlertsUnreadUpdated)
