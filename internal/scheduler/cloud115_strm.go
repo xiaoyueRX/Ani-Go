@@ -211,12 +211,17 @@ func (s *Scheduler) pollCloud115Strm(ctx context.Context) {
 		refreshed, rerr := mediasync.TriggerLibraryRefresh(refreshCtx, msCfg, nil)
 		rcancel()
 		if rerr != nil {
+			state.LastRefreshed = false
 			state.LastRefreshError = rerr.Error()
 			log.Printf("⚠️ [115 .strm 自动导出] 媒体库刷新失败: %v", rerr)
 		} else if refreshed {
 			state.LastRefreshed = true
 			state.LastRefreshAt = time.Now().UTC().Format(time.RFC3339)
+			state.LastRefreshError = ""
 			log.Printf("🔄 [115 .strm 自动导出] 已触发 %s 媒体库刷新", msCfg.Adapter)
+		} else {
+			state.LastRefreshed = false
+			state.LastRefreshError = ""
 		}
 	}
 

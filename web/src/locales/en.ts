@@ -762,6 +762,8 @@ export default {
         strmAutoRefreshed: 'Last export triggered a media library refresh',
         strmAutoRefreshError: 'Media library refresh failed: {error}',
         strmExportRefreshed: ' and triggered media library refresh',
+        strmRetry: 'Retry loading config',
+        strmMoreItems: '{count} more item(s) omitted (showing first 10)',
       },
       migrate: {
         title: 'Import Data from AutoBangumi / ani-rss',

@@ -762,6 +762,8 @@ export default {
         strmAutoRefreshed: '最近一次导出已触发媒体库刷新',
         strmAutoRefreshError: '媒体库刷新失败：{error}',
         strmExportRefreshed: '，并已触发媒体库刷新',
+        strmRetry: '重试加载配置',
+        strmMoreItems: '其余 {count} 条已省略，仅展示前 10 条',
       },
       migrate: {
         title: '从 AutoBangumi / ani-rss 导入数据',

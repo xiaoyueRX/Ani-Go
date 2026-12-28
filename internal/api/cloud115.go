@@ -354,11 +354,15 @@ func (s *Server) handleCloud115StrmExport(w http.ResponseWriter, r *http.Request
 			rcancel()
 			if rerr != nil {
 				result.MediaLibraryError = rerr.Error()
+				st.LastRefreshed = false
 				st.LastRefreshError = rerr.Error()
 			} else if refreshed {
 				result.MediaLibraryRefreshed = true
 				st.LastRefreshed = true
 				st.LastRefreshAt = now.Format(time.RFC3339)
+				st.LastRefreshError = ""
+			} else {
+				st.LastRefreshed = false
 				st.LastRefreshError = ""
 			}
 		}

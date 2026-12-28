@@ -2,50 +2,22 @@
 import { onBeforeUnmount, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import QBHealthStatsGrid from './QBHealthStatsGrid.vue'
+import QBAbnormalTasksSection from './QBAbnormalTasksSection.vue'
+import QBLastCleanupBanner from './QBLastCleanupBanner.vue'
 import QBOrphanSection from './QBOrphanSection.vue'
 import QBOrphanCleanupModal from './QBOrphanCleanupModal.vue'
 import {
-  useQBHealthPanel,
-  MAX_ORPHAN_DELETE_BATCH,
-  formatSize,
-  formatProgress,
-  formatTime,
-  type QueueTaskSummary,
-  type TorrentStats,
-  type DiskHealthStatus,
-  type QBHealthReport,
-  type OrphanTorrent,
-  type OrphanScanReport,
-  type OrphanCleanupRequest,
-  type OrphanActionItem,
-  type OrphanCleanupResult,
+  useQBHealthPanel, MAX_ORPHAN_DELETE_BATCH, formatSize, formatProgress, formatTime,
+  type QueueTaskSummary, type TorrentStats, type DiskHealthStatus, type QBHealthReport,
+  type OrphanTorrent, type OrphanScanReport, type OrphanCleanupRequest, type OrphanActionItem, type OrphanCleanupResult,
 } from '../composables/useQBHealthPanel'
 import {
-  Activity,
-  AlertTriangle,
-  ArrowRight,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  RefreshCw,
-  Search,
-  ShieldAlert,
-  Trash2,
-  Wifi,
-  WifiOff,
-  X,
+  Activity, AlertTriangle, ChevronDown, ChevronUp, RefreshCw, Search, ShieldAlert, Trash2, Wifi, WifiOff, X,
 } from 'lucide-vue-next'
 
 export type {
-  QueueTaskSummary,
-  TorrentStats,
-  DiskHealthStatus,
-  QBHealthReport,
-  OrphanTorrent,
-  OrphanScanReport,
-  OrphanCleanupRequest,
-  OrphanActionItem,
-  OrphanCleanupResult,
+  QueueTaskSummary, TorrentStats, DiskHealthStatus, QBHealthReport,
+  OrphanTorrent, OrphanScanReport, OrphanCleanupRequest, OrphanActionItem, OrphanCleanupResult,
 }
 
 const { t } = useI18n()
@@ -230,13 +202,16 @@ defineExpose({
 
         <button
           type="button"
-          class="v2-btn v2-btn-ghost v2-btn-sm w-full sm:w-7 h-7 px-0 col-span-2 sm:col-span-1 justify-center"
+          class="v2-btn v2-btn-ghost v2-btn-sm w-full sm:w-7 h-8 sm:h-7 px-2.5 sm:px-0 col-span-2 sm:col-span-1 justify-center gap-1"
           :aria-expanded="detailsExpanded"
           :title="detailsExpanded ? $t('downloads.health.collapse') : $t('downloads.health.expand')"
           @click="detailsExpanded = !detailsExpanded"
         >
           <ChevronUp v-if="detailsExpanded" :size="14" />
           <ChevronDown v-else :size="14" />
+          <span class="sm:hidden text-xs">
+            {{ detailsExpanded ? $t('downloads.health.collapse') : $t('downloads.health.expand') }}
+          </span>
         </button>
       </div>
     </div>
@@ -269,9 +244,9 @@ defineExpose({
       role="alert"
       class="mx-4 sm:mx-5 mb-4 p-3 rounded-xl border border-red-500/35 bg-red-500/10 text-red-400 text-xs flex flex-wrap items-center justify-between gap-2"
     >
-      <div class="flex items-center gap-2 min-w-0 flex-1">
-        <AlertTriangle :size="14" class="shrink-0" />
-        <span class="truncate">{{ healthError }}</span>
+      <div class="flex items-start gap-2 min-w-0 flex-1">
+        <AlertTriangle :size="14" class="shrink-0 mt-0.5" />
+        <span class="break-words line-clamp-2">{{ healthError }}</span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <button
@@ -305,109 +280,19 @@ defineExpose({
 
     <!-- 展开详情区域：异常任务列表 + 清理结果 + 孤儿种子面板 -->
     <div v-if="detailsExpanded" class="border-t border-[var(--v2-border)] divide-y divide-[var(--v2-border)]">
-      <!-- 异常任务列表（stalledDL / metaDL / missingFiles / error） -->
-      <div class="p-4 sm:px-5 space-y-2.5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <h3 class="text-xs font-bold text-[var(--v2-ink)]">
-              {{ $t('downloads.health.abnormalTitle') }}
-            </h3>
-            <span
-              class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold border"
-              :class="abnormalTasks.length > 0
-                ? 'bg-red-500/15 text-red-400 border-red-500/35'
-                : 'bg-emerald-500/12 text-emerald-400 border-emerald-500/25'"
-            >
-              {{ abnormalTasks.length }}
-            </span>
-          </div>
-          <span class="text-[11px] text-[var(--v2-ink-subtle)]">
-            {{ $t('downloads.health.abnormalHint') }}
-          </span>
-        </div>
+      <QBAbnormalTasksSection
+        :abnormal-tasks="abnormalTasks"
+        :format-size="formatSize"
+        :format-progress="formatProgress"
+        @locate-task="emit('locate-task', $event)"
+      />
 
-        <div v-if="abnormalTasks.length === 0" class="flex items-center gap-2 text-xs text-emerald-400/90 py-1">
-          <CheckCircle2 :size="14" class="shrink-0" />
-          <span>{{ $t('downloads.health.abnormalEmpty') }}</span>
-        </div>
+      <QBLastCleanupBanner
+        v-if="lastCleanupResult"
+        :result="lastCleanupResult"
+        @dismiss="lastCleanupResult = null"
+      />
 
-        <div v-else class="space-y-2 max-h-60 overflow-y-auto pr-0.5">
-          <div
-            v-for="item in abnormalTasks"
-            :key="item.task.hash"
-            class="v2-panel-muted px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-            :class="item.severity === 'critical' ? 'border-red-500/35' : 'border-amber-500/30'"
-          >
-            <div class="min-w-0 flex-1 space-y-0.5">
-              <div class="flex items-center gap-2 min-w-0">
-                <span
-                  class="shrink-0 px-2 py-0.5 rounded-md border font-mono text-[11px] font-semibold"
-                  :class="item.severity === 'critical'
-                    ? 'bg-red-500/15 text-red-400 border-red-500/40'
-                    : 'bg-amber-500/15 text-amber-400 border-amber-500/35'"
-                >
-                  {{ item.rawStatus }}
-                </span>
-                <span class="text-xs font-semibold text-[var(--v2-ink)] truncate" :title="item.task.name">
-                  {{ item.task.name }}
-                </span>
-              </div>
-              <div class="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[var(--v2-ink-subtle)]">
-                <span>#{{ item.task.hash.slice(0, 8) }}</span>
-                <span>•</span>
-                <span>{{ formatSize(item.task.done) }} / {{ formatSize(item.task.size) }} ({{ formatProgress(item.task.progress) }})</span>
-                <template v-if="item.task.save_path">
-                  <span>•</span>
-                  <span class="truncate max-w-xs">{{ item.task.save_path }}</span>
-                </template>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              class="v2-btn v2-btn-sm shrink-0 w-full sm:w-auto justify-center"
-              @click="emit('locate-task', item.task.hash)"
-            >
-              <span>{{ $t('downloads.health.locateTask') }}</span>
-              <ArrowRight :size="12" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 最近一次清理执行结果反馈 -->
-      <div v-if="lastCleanupResult" class="px-4 sm:px-5 py-3 bg-[var(--v2-surface-2)]/60">
-        <div class="flex items-start justify-between gap-3">
-          <div class="space-y-1 text-xs min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <span
-                class="font-semibold"
-                :class="lastCleanupResult.failed.length > 0 ? 'text-amber-400' : 'text-emerald-400'"
-              >
-                {{ $t('downloads.orphans.lastResultTitle') }}
-              </span>
-              <span class="font-mono text-[11px] text-[var(--v2-ink-muted)]">
-                {{ $t('downloads.orphans.lastResultCounts', {
-                  deleted: lastCleanupResult.deleted.length,
-                  skipped: lastCleanupResult.skipped.length,
-                  failed: lastCleanupResult.failed.length,
-                }) }}
-              </span>
-            </div>
-            <p class="text-[var(--v2-ink-muted)]">{{ lastCleanupResult.message }}</p>
-            <ul v-if="lastCleanupResult.failed.length > 0" class="space-y-0.5 text-red-400 font-mono text-[11px]">
-              <li v-for="fail in lastCleanupResult.failed" :key="fail.hash">
-                #{{ fail.hash.slice(0, 8) }} {{ fail.name || '' }} — {{ fail.error }}
-              </li>
-            </ul>
-          </div>
-          <button type="button" class="p-1 rounded hover:bg-[var(--v2-surface-3)]" @click="lastCleanupResult = null">
-            <X :size="13" />
-          </button>
-        </div>
-      </div>
-
-      <!-- 孤儿种子扫描与清单区域 -->
       <QBOrphanSection
         :show="showOrphanSection"
         :report="orphanReport"

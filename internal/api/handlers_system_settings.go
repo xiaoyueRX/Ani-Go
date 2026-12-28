@@ -132,12 +132,9 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 若更新了 Bangumi Token 或镜像配置，立即热更新 BGM 客户端并触发 Token 健康校验
-	_, bgmTokenUpdated := req.Settings["BGMTV_USER_TOKEN"]
-	if bgmTokenUpdated {
+	if rawTok, bgmTokenUpdated := req.Settings["BGMTV_USER_TOKEN"]; bgmTokenUpdated {
 		provider := s.resolveLiveBGMProvider("")
-		if rawTok, ok := req.Settings["BGMTV_USER_TOKEN"]; ok && strings.TrimSpace(rawTok) != "" {
-			provider.SetUserToken(rawTok)
-		}
+		provider.SetUserToken(strings.TrimSpace(rawTok))
 		checkCtx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		bgmStatus := mediasync.CheckBGMToken(checkCtx, database.DB, provider, "settings_update")
 		if isBGMToken401Status(bgmStatus) {
