@@ -142,10 +142,18 @@ func TestClearObsoleteTMDBID(t *testing.T) {
 	})
 
 	t.Run("tmdb provider keeps valid lookup id", func(t *testing.T) {
-		ch := map[string]interface{}{"metadata_id": "tv/100"}
+		ch := map[string]interface{}{"metadata_id": "99"}
 		clearObsoleteTMDBID(Subscription{MetadataProvider: "TMDB", MetadataID: "tv/99", TMDBID: "tv/99"}, ch)
 		if _, ok := ch["tmdb_id"]; ok {
-			t.Fatal("did not expect tmdb_id to be cleared for valid TMDB id")
+			t.Fatal("did not expect tmdb_id to be cleared for matching TMDB bare id")
+		}
+	})
+
+	t.Run("tmdb provider clears conflicting metadata_id", func(t *testing.T) {
+		ch := map[string]interface{}{"metadata_id": "tv/100"}
+		clearObsoleteTMDBID(Subscription{MetadataProvider: "TMDB", MetadataID: "tv/99", TMDBID: "tv/99"}, ch)
+		if val, ok := ch["tmdb_id"]; !ok || val != "" {
+			t.Fatalf("expected tmdb_id to be cleared on conflicting TMDB id, got %v (present=%v)", val, ok)
 		}
 	})
 
