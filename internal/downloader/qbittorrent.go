@@ -30,6 +30,7 @@ const (
 	defaultQBListRetryBackoff     = 1 * time.Second
 	defaultQBListTimeoutThreshold = 2
 	defaultQBListCooldown         = 20 * time.Second
+	defaultQBListMaxCooldown      = 2 * time.Minute
 	defaultQBLoginAttemptTimeout  = 7 * time.Second
 	defaultQBLoginFailThreshold   = 3
 	defaultQBLoginBaseCooldown    = 30 * time.Second
@@ -559,7 +560,19 @@ func (q *QBittorrent) recordListTimeout(err error) bool {
 	if q.listConsecTimeouts < threshold {
 		return false
 	}
-	cd := q.listCooldownWindow()
+	base := q.listCooldownWindow()
+	strikes := q.listConsecTimeouts - threshold
+	if strikes > 3 {
+		strikes = 3
+	}
+	cd := base << strikes
+	maxCD := defaultQBListMaxCooldown
+	if q.listCooldownDuration > 0 && q.listCooldownDuration*8 < maxCD {
+		maxCD = q.listCooldownDuration * 8
+	}
+	if cd > maxCD {
+		cd = maxCD
+	}
 	q.listCooldownUntil = q.listNow().Add(cd)
 	q.listCooldownSkip = 0
 	log.Printf("⚠️ [qBittorrent] 连续 %d 次列表拉取超时 (stage=list)，已进入冷却熔断 %s: %v", q.listConsecTimeouts, cd, err)

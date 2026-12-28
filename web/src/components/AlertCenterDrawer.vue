@@ -266,7 +266,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 class="w-8 h-8 rounded-lg border border-[var(--v2-border)] hover:bg-[var(--v2-surface-2)] flex items-center justify-center text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)] cursor-pointer"
-                aria-label="Close"
+                :aria-label="t('common.close')"
                 @click="emit('close')"
               >
                 <X :size="15" />
@@ -275,7 +275,7 @@ onUnmounted(() => {
           </div>
 
           <!-- 筛选与批量已读工具栏 -->
-          <div class="px-5 py-2.5 border-b border-[var(--v2-border)] flex items-center justify-between gap-2 shrink-0 bg-[var(--v2-surface-2)]/40">
+          <div class="px-5 py-2.5 border-b border-[var(--v2-border)] flex flex-wrap items-center justify-between gap-2 shrink-0 bg-[var(--v2-surface-2)]/40">
             <div class="flex items-center gap-1">
               <button
                 type="button"
@@ -318,8 +318,25 @@ onUnmounted(() => {
 
           <!-- 告警列表 -->
           <div class="flex-1 overflow-y-auto p-4 space-y-2.5">
-            <div v-if="loading && alerts.length === 0" class="flex justify-center py-16">
-              <span class="loading loading-spinner loading-md text-[var(--v2-accent)]"></span>
+            <div v-if="loading && alerts.length === 0" class="space-y-2.5" aria-busy="true">
+              <div
+                v-for="idx in 3"
+                :key="idx"
+                class="v2-panel-muted animate-pulse rounded-xl border border-[var(--v2-border)] p-3.5 space-y-2.5"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 flex-1 min-w-0">
+                    <div class="w-4 h-4 rounded-full bg-[var(--v2-surface-3)] shrink-0"></div>
+                    <div class="h-3.5 w-2/3 rounded bg-[var(--v2-surface-3)]"></div>
+                  </div>
+                  <div class="h-3 w-12 rounded bg-[var(--v2-surface-3)] shrink-0"></div>
+                </div>
+                <div class="h-3 w-full rounded bg-[var(--v2-surface-3)]/80"></div>
+                <div class="flex items-center justify-between gap-2 pt-0.5">
+                  <div class="h-4 w-24 rounded bg-[var(--v2-surface-3)]/70"></div>
+                  <div class="h-3 w-20 rounded bg-[var(--v2-surface-3)]/70"></div>
+                </div>
+              </div>
             </div>
 
             <div v-else-if="alerts.length === 0" class="py-16 text-center space-y-2">

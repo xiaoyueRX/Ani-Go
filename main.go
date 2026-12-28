@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -326,10 +327,26 @@ func printBanner() {
 	fmt.Printf("  Version: %s | Port: 20001 | GitHub: github.com/xiaoyueRX/Ani-Go\n\n", version)
 }
 
+func resolveEffectivePersonalRSS(envURL, dbURL string) (bool, string) {
+	if strings.TrimSpace(dbURL) != "" {
+		return true, "数据库"
+	}
+	if strings.TrimSpace(envURL) != "" {
+		return true, "环境变量"
+	}
+	return false, ""
+}
+
 func printConfig(cfg *config.Config) {
 	fmt.Println("━━━━━━━━━━━━━━━━━ 当前配置 ━━━━━━━━━━━━━━━━━")
-	if cfg.Mikan.PersonalRSSURL != "" {
-		fmt.Println("✅ Mikan 个人 RSS: 已配置")
+	dbRSSURL := ""
+	if database.DB != nil {
+		if v, ok, _ := database.GetSettingOptional(database.DB, "MIKAN_RSS_URL"); ok {
+			dbRSSURL = v
+		}
+	}
+	if configured, src := resolveEffectivePersonalRSS(cfg.Mikan.PersonalRSSURL, dbRSSURL); configured {
+		fmt.Printf("✅ Mikan 个人 RSS: 已配置 (%s)\n", src)
 	} else {
 		fmt.Println("⚠️  Mikan 个人 RSS: 未配置")
 		fmt.Println("   设置方法: export MIKAN_RSS_URL=\"https://mikanani.me/RSS/MyBangumi?token=YOUR_TOKEN\"")

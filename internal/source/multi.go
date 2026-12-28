@@ -313,6 +313,12 @@ func searchHistoryTitles(ctx context.Context, titles []string, search func(conte
 		}
 		items, err := search(ctx, title)
 		if err != nil {
+			if errors.Is(err, ErrSourceInCooldown) {
+				if succeeded {
+					return nil, nil
+				}
+				return nil, err
+			}
 			lastErr = err
 			continue
 		}
