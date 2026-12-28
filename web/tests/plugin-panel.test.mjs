@@ -34,9 +34,24 @@ async function mount(request, plugin = official) {
   })
   for (const init of mounted) await init()
   const template = parse(readFileSync(new URL('../src/' + panel + '.vue', import.meta.url), 'utf8')).descriptor.template
+  const actionListTpl = parse(readFileSync(new URL('../src/components/PluginPanelActionList.vue', import.meta.url), 'utf8')).descriptor.template.content
+  const PluginPanelActionList = {
+    name: 'PluginPanelActionList',
+    props: ['actions', 'inputs', 'busy', 'activeActionId', 'isCloud115', 'official', 'strmBusy', 'strmNotice', 'strmError', 'strmExportResult'],
+    template: actionListTpl,
+    setup(p) {
+      return {
+        t: i18n.global.t,
+        label: (v) => (p.official && i18n.global.te(v) ? i18n.global.t(v) : v),
+        copy: (k) => i18n.global.t('settings.pluginPanel.' + k),
+        emit: () => {},
+      }
+    },
+  }
   component.markup = async (locale = 'zh') => {
     i18n.global.locale.value = locale
     return renderToString(createSSRApp({
+      components: { PluginPanelActionList },
       template: template.content,
       setup: () => ({ ...component, plugin, t: i18n.global.t }),
     }).use(i18n))

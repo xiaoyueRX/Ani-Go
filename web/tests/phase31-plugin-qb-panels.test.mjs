@@ -24,19 +24,21 @@ const collectLeafKeys = (obj, prefix = '') => {
 
 test('Phase 31A: PluginPanel.vue <= 280L 且拆出 useCloud115Strm 与 Cloud115StrmConfigCard', () => {
   const src = read('src/components/PluginPanel.vue')
+  const actionList = read('src/components/PluginPanelActionList.vue')
   const card = read('src/components/Cloud115StrmConfigCard.vue')
   const comp = read('src/composables/useCloud115Strm.ts')
+  const combined = src + '\n' + actionList
 
   const lines = src.split('\n').length
   assert.ok(lines <= 280, `PluginPanel.vue 应 <= 280 行，当前 ${lines} 行`)
   assert.match(src, /from '\.\.\/composables\/useCloud115Strm'/)
   assert.match(src, /from '\.\/Cloud115StrmConfigCard\.vue'/)
   assert.match(src, /v2-panel-muted animate-pulse/)
-  assert.match(src, /flex-col sm:flex-row sm:items-center/)
-  assert.match(src, /w-full sm:w-auto/)
-  assert.match(src, /justify-between/)
-  assert.match(src, /strmMoreItems/)
-  assert.match(src, /break-all/)
+  assert.match(combined, /flex-col sm:flex-row sm:items-center/)
+  assert.match(combined, /w-full sm:w-auto/)
+  assert.match(combined, /justify-between/)
+  assert.match(combined, /strmMoreItems/)
+  assert.match(combined, /break-all/)
   assert.match(comp, /export function useCloud115Strm/)
   assert.match(card, /data-testid="cloud115-strm-skeleton"/)
   assert.match(card, /v2-panel-muted animate-pulse/)
@@ -131,7 +133,22 @@ test('Phase 31A: PluginPanel 按需加载 115 .strm 配置支持失败重试及 
 
   await component.exportTaskStrm({ info_hash: 'h12', name: 'Batch' }, false)
   const tpl = parse(read('src/components/PluginPanel.vue')).descriptor.template.content
+  const actionListTpl = parse(read('src/components/PluginPanelActionList.vue')).descriptor.template.content
+  const PluginPanelActionList = {
+    name: 'PluginPanelActionList',
+    props: ['actions', 'inputs', 'busy', 'activeActionId', 'isCloud115', 'official', 'strmBusy', 'strmNotice', 'strmError', 'strmExportResult'],
+    template: actionListTpl,
+    setup(p) {
+      return {
+        t: i18n.global.t,
+        label: (v) => (p.official && i18n.global.te(v) ? i18n.global.t(v) : v),
+        copy: (k) => i18n.global.t('settings.pluginPanel.' + k),
+        emit: () => {},
+      }
+    },
+  }
   const html = await renderToString(createSSRApp({
+    components: { PluginPanelActionList },
     template: tpl,
     setup: () => ({ ...component, plugin, t: i18n.global.t }),
   }).use(i18n))

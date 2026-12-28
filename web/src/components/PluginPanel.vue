@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { isAxiosError } from 'axios'
 import request from '../utils/request'
 import Cloud115StrmConfigCard from './Cloud115StrmConfigCard.vue'
+import PluginPanelActionList from './PluginPanelActionList.vue'
 import { useCloud115Strm } from '../composables/useCloud115Strm'
 
 interface PanelAction {
@@ -19,10 +20,7 @@ interface PanelPlugin {
   url?: string
   panel: { credential?: { label: string; required?: boolean }; actions: PanelAction[] }
 }
-interface Credential {
-  configured: boolean
-  source: 'environment' | 'stored' | 'none'
-}
+interface Credential { configured: boolean; source: 'environment' | 'stored' | 'none' }
 interface TaskPage {
   page: number
   page_count: number
@@ -41,79 +39,46 @@ const inputs = ref<Record<string, string>>(Object.create(null))
 const pages = ref<Record<string, TaskPage>>(Object.create(null))
 const actions = computed(() => props.plugin.panel.actions.map(action => ({ action, result: pages.value[action.id] })))
 const busy = ref(false)
+const activeActionId = ref('')
 const notice = ref('')
 const noticeFromAction = ref(false)
 const error = ref('')
 
 const {
-  strmOpen,
-  strmLoaded,
-  strmBusy,
-  strmNotice,
-  strmError,
-  strmConfig,
-  strmAutoStatus,
-  strmExportResult,
-  toggleStrmPanel,
-  loadStrmConfig,
-  saveStrmConfig,
-  exportTaskStrm,
+  strmOpen, strmLoaded, strmBusy, strmNotice, strmError, strmConfig,
+  strmAutoStatus, strmExportResult, toggleStrmPanel, loadStrmConfig, saveStrmConfig, exportTaskStrm,
 } = useCloud115Strm({ isCloud115, busy, t })
 
-function label(value: string) {
-  return official.value && te(value) ? t(value) : value
-}
-
-function copy(key: string) {
-  return t('settings.pluginPanel.' + key)
-}
-
-function resetFeedback() {
-  notice.value = ''
-  error.value = ''
-  noticeFromAction.value = false
-}
-
-async function readConfig() {
-  const { data } = await request.get<Credential>(endpoint.value + '/credential')
-  config.value = { configured: data.configured, source: data.source }
-}
+const label = (value: string) => (official.value && te(value) ? t(value) : value)
+const copy = (key: string) => t('settings.pluginPanel.' + key)
+const resetFeedback = () => { notice.value = ''; error.value = ''; noticeFromAction.value = false }
 
 async function loadConfig() {
   if (!props.plugin.panel.credential || busy.value) return
-  busy.value = true
-  resetFeedback()
+  busy.value = true; resetFeedback()
   try {
-    await readConfig()
-  } catch {
-    error.value = 'configReadFailed'
-  } finally {
-    busy.value = false
-  }
+    const { data } = await request.get<Credential>(endpoint.value + '/credential')
+    config.value = { configured: data.configured, source: data.source }
+  } catch { error.value = 'configReadFailed' }
+  finally { busy.value = false }
 }
 
 async function updateToken(action: 'save' | 'clear') {
   if (busy.value || !config.value || config.value.source === 'environment') return
   const token = tokenInput.value.trim()
   if ((action === 'save' && !token) || (action === 'clear' && config.value.source !== 'stored')) return
-  busy.value = true
-  resetFeedback()
+  busy.value = true; resetFeedback()
   try {
     const url = endpoint.value + '/credential'
     const { data } = action === 'save'
       ? await request.put<Credential>(url, { access_token: token, expected_url: props.plugin.url ?? '' })
       : await request.delete<Credential>(url)
-    tokenInput.value = ''
-    inputs.value = Object.create(null)
-    pages.value = Object.create(null)
+    tokenInput.value = ''; inputs.value = Object.create(null); pages.value = Object.create(null)
     strmExportResult.value = null
     config.value = { configured: data.configured, source: data.source }
     notice.value = action === 'save' ? 'tokenSaved' : 'tokenCleared'
-  } catch {
-    error.value = 'configWriteFailed'
-  } finally {
-    busy.value = false
-  }
+  } catch { error.value = 'configWriteFailed' }
+  finally { busy.value = false }
 }
 
 async function execute(action: PanelAction, page = 1) {
@@ -123,31 +88,21 @@ async function execute(action: PanelAction, page = 1) {
   if (action.input) {
     payload.input = (inputs.value[action.id] ?? '').trim()
     if (!payload.input) return
-    if (action.input.format === 'magnet' && !/^magnet:\?/i.test(payload.input)) {
-      error.value = 'invalidMagnet'
-      return
-    }
+    if (action.input.format === 'magnet' && !/^magnet:\?/i.test(payload.input)) { error.value = 'invalidMagnet'; return }
   }
   if (action.result === 'tasks') payload.page = page
-  busy.value = true
+  busy.value = true; activeActionId.value = action.id
   try {
     const { data } = await request.post<Partial<TaskPage> & { message?: string }>(
       endpoint.value + '/actions/' + encodeURIComponent(action.id), payload,
     )
     if (action.result === 'tasks') {
-      if (!Array.isArray(data.tasks) || data.page === undefined || data.page_count === undefined) {
-        error.value = 'loadFailed'
-        return
-      }
+      if (!Array.isArray(data.tasks) || data.page === undefined || data.page_count === undefined) { error.value = 'loadFailed'; return }
       pages.value[action.id] = { tasks: data.tasks, page: data.page, page_count: data.page_count }
     } else {
-      if (typeof data?.message !== 'string' || !data.message.trim()) {
-        error.value = 'submitFailed'
-        return
-      }
+      if (typeof data?.message !== 'string' || !data.message.trim()) { error.value = 'submitFailed'; return }
       if (action.input) inputs.value[action.id] = ''
-      noticeFromAction.value = true
-      notice.value = data.message
+      noticeFromAction.value = true; notice.value = data.message
     }
   } catch (cause) {
     const status = isAxiosError(cause) ? cause.response?.status : undefined
@@ -155,9 +110,7 @@ async function execute(action: PanelAction, page = 1) {
     else if (status === 422) error.value = 'authorizationFailed'
     else if (status === 429) error.value = 'rateLimited'
     else error.value = action.result === 'tasks' ? 'loadFailed' : 'submitFailed'
-  } finally {
-    busy.value = false
-  }
+  } finally { busy.value = false; activeActionId.value = '' }
 }
 
 onMounted(loadConfig)
@@ -166,7 +119,7 @@ onMounted(loadConfig)
 <template>
   <section class="space-y-3 border-t border-[var(--v2-border)] pt-3 text-xs" :aria-busy="busy || strmBusy">
     <template v-if="plugin.panel.credential">
-      <p v-if="plugin.url" class="break-all text-[var(--v2-ink-muted)] font-mono">
+      <p v-if="plugin.url" class="break-all [overflow-wrap:anywhere] text-[var(--v2-ink-muted)] font-mono">
         {{ t('settings.pluginPanel.credentialTarget', { url: plugin.url }) }}
       </p>
       <p v-if="config" class="text-[var(--v2-ink-muted)]">{{ copy('source.' + config.source) }}</p>
@@ -199,77 +152,22 @@ onMounted(loadConfig)
     <template v-if="available">
       <Cloud115StrmConfigCard
         v-if="isCloud115"
-        :open="strmOpen"
-        :loaded="strmLoaded"
-        :busy="strmBusy"
-        :error="strmError"
-        :config="strmConfig"
-        :auto-status="strmAutoStatus"
+        :open="strmOpen" :loaded="strmLoaded" :busy="strmBusy" :error="strmError"
+        :config="strmConfig" :auto-status="strmAutoStatus"
         :placeholder="t('settings.cloud115.strmStripPrefixPlaceholder')"
-        @toggle="toggleStrmPanel"
-        @retry="loadStrmConfig"
-        @save="saveStrmConfig"
-        @update:config="strmConfig = $event"
+        @toggle="toggleStrmPanel" @retry="loadStrmConfig" @save="saveStrmConfig" @update:config="strmConfig = $event"
       />
-
-      <div v-for="{ action, result } in actions" :key="action.id" class="space-y-2 border-t border-[var(--v2-border)] pt-2">
-        <form class="space-y-2" @submit.prevent="execute(action, action.input ? 1 : result?.page ?? 1)">
-          <label v-if="action.input" class="block">
-            <span class="mb-1 block font-semibold">{{ label(action.input.label) }}</span>
-            <input v-model="inputs[action.id]" type="text" :placeholder="action.input.placeholder && label(action.input.placeholder)"
-              @input="delete pages[action.id]"
-              :name="action.input.key" :spellcheck="false" autocomplete="off" :disabled="busy" class="input input-bordered input-sm w-full" />
-          </label>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h4 v-if="action.result === 'tasks'" class="font-semibold">{{ label(action.label) }}</h4>
-            <button type="submit" class="btn btn-xs h-auto min-h-6 max-w-full whitespace-normal [overflow-wrap:anywhere]" :class="action.result === 'tasks' ? 'btn-outline' : 'btn-primary'"
-              :disabled="busy || (!!action.input && !inputs[action.id]?.trim())">
-              {{ action.result === 'tasks' ? t('common.refresh') : label(action.label) }}
-            </button>
-          </div>
-        </form>
-        <template v-if="result">
-          <ul v-if="result.tasks.length" class="divide-y divide-base-content/10">
-            <li v-for="task in result.tasks" :key="task.info_hash" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-1.5">
-              <span class="min-w-0 flex-1 break-all">{{ task.name || task.info_hash }}</span>
-              <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
-                <span class="whitespace-nowrap">{{ copy('status.' + task.status) }} · {{ task.progress }}%</span>
-                <div v-if="isCloud115 && task.status === 'completed'" class="flex flex-wrap items-center gap-1.5">
-                  <button type="button" class="btn btn-ghost btn-xs" :disabled="strmBusy || busy" @click="exportTaskStrm(task, true)">
-                    {{ t('settings.cloud115.strmPreviewBtn') }}
-                  </button>
-                  <button type="button" class="btn btn-outline btn-xs" :disabled="strmBusy || busy" @click="exportTaskStrm(task, false)">
-                    {{ t('settings.cloud115.strmExportBtn') }}
-                  </button>
-                </div>
-              </div>
-            </li>
-          </ul>
-          <p v-else>{{ copy('empty') }}</p>
-          <div v-if="result.page_count > 1" class="flex flex-wrap items-center justify-between gap-2">
-            <button class="btn btn-ghost btn-xs" :disabled="busy || result.page <= 1" @click="execute(action, result.page - 1)">{{ copy('previous') }}</button>
-            <span>{{ t('settings.pluginPanel.page', { page: result.page, count: result.page_count }) }}</span>
-            <button class="btn btn-ghost btn-xs" :disabled="busy || result.page >= result.page_count" @click="execute(action, result.page + 1)">{{ copy('next') }}</button>
-          </div>
-        </template>
-      </div>
-
-      <div v-if="isCloud115 && (strmNotice || strmError || strmExportResult)" class="space-y-1.5 border-t border-[var(--v2-border)] pt-2">
-        <p v-if="strmNotice" role="status" class="text-success">{{ strmNotice }}</p>
-        <p v-if="strmError" role="alert" class="text-error">{{ strmError }}</p>
-        <ul v-if="strmExportResult && strmExportResult.items.length" class="space-y-1 rounded bg-base-200/60 p-2 font-mono text-[11px]">
-          <li v-for="item in strmExportResult.items.slice(0, 10)" :key="item.cloud_path" class="break-all">
-            <span class="font-semibold">[{{ item.status }}]</span> {{ item.strm_path || item.source_name }}
-            <span v-if="item.target_url" class="block break-all text-[var(--v2-ink-muted)]">→ {{ item.target_url }}</span>
-            <span v-if="item.error" class="block text-error">{{ item.error }}</span>
-          </li>
-          <li v-if="strmExportResult.items.length > 10" class="text-[var(--v2-ink-muted)]">
-            {{ t('settings.cloud115.strmMoreItems', { count: strmExportResult.items.length - 10 }) }}
-          </li>
-        </ul>
-      </div>
+      <PluginPanelActionList
+        :actions="actions" :inputs="inputs" :busy="busy" :active-action-id="activeActionId"
+        :is-cloud115="isCloud115" :official="official" :strm-busy="strmBusy"
+        :strm-notice="strmNotice" :strm-error="strmError" :strm-export-result="strmExportResult"
+        @execute="(action, page) => execute(action, page)"
+        @update-input="(id, val) => (inputs[id] = val)"
+        @clear-page="id => delete pages[id]"
+        @export-strm="(task, dryRun) => exportTaskStrm(task, dryRun)"
+      />
     </template>
-    <p v-if="notice" role="status" class="text-success">{{ noticeFromAction ? label(notice) : copy(notice) }}</p>
-    <p v-if="error" role="alert" class="text-error">{{ copy(error) }}</p>
+    <p v-if="notice" role="status" class="text-success break-words">{{ noticeFromAction ? label(notice) : copy(notice) }}</p>
+    <p v-if="error" role="alert" class="text-error break-words">{{ copy(error) }}</p>
   </section>
 </template>

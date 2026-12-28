@@ -31,6 +31,8 @@ const (
 	defaultQBListTimeoutThreshold = 2
 	defaultQBListCooldown         = 20 * time.Second
 	defaultQBListMaxCooldown      = 2 * time.Minute
+	defaultQBListRefusedCooldown  = 2 * time.Minute
+	defaultQBListRefusedMaxCooldown = 5 * time.Minute
 	defaultQBLoginAttemptTimeout  = 7 * time.Second
 	defaultQBLoginFailThreshold   = 3
 	defaultQBLoginBaseCooldown    = 30 * time.Second
@@ -635,21 +637,28 @@ func (q *QBittorrent) recordListTimeout(err error) bool {
 		return false
 	}
 	base := q.listCooldownWindow()
+	maxCD := defaultQBListMaxCooldown
+	if isQBConnectionRefusedError(err) && q.listCooldownDuration <= 0 {
+		base = defaultQBListRefusedCooldown
+		maxCD = defaultQBListRefusedMaxCooldown
+	}
 	strikes := q.listConsecTimeouts - threshold
 	if strikes > 3 {
 		strikes = 3
 	}
 	cd := base << strikes
-	maxCD := defaultQBListMaxCooldown
 	if q.listCooldownDuration > 0 && q.listCooldownDuration*8 < maxCD {
 		maxCD = q.listCooldownDuration * 8
 	}
 	if cd > maxCD {
 		cd = maxCD
 	}
+	alreadyCooling := !q.listCooldownUntil.IsZero() && q.listNow().Before(q.listCooldownUntil)
 	q.listCooldownUntil = q.listNow().Add(cd)
-	q.listCooldownSkip = 0
-	log.Printf("⚠️ [qBittorrent] 连续 %d 次%s (stage=list)，已进入冷却熔断 %s: %v", q.listConsecTimeouts, classifyQBTransientFailureLabel(err, "list"), cd, err)
+	if !alreadyCooling {
+		q.listCooldownSkip = 0
+		log.Printf("⚠️ [qBittorrent] 连续 %d 次%s (stage=list)，已进入冷却熔断 %s: %s", q.listConsecTimeouts, classifyQBTransientFailureLabel(err, "list"), cd, classifyQBTransientFailureLabel(err, "list"))
+	}
 	return true
 }
 
