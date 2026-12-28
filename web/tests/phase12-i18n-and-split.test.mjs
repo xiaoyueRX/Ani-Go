@@ -34,7 +34,7 @@ test('Phase 12: Schedule.vue 五处硬编码中文清零且 zh/en 词条对称',
 test('Phase 12: QBHealthPanel 拆分、375px 摘要网格、Escape 与 Subscriptions 骨架屏统一', () => {
   const qb = read('src/components/QBHealthPanel.vue')
   const section = read('src/components/QBOrphanSection.vue')
-  const modal = read('src/components/QBOrphanCleanupModal.vue')
+  const modal = read('src/components/QBOrphanCleanupModal.vue') + '\n' + read('src/components/qb/QBOrphanPreviewLists.vue')
   const subs = read('src/views/Subscriptions.vue')
   const useTheme = read('src/composables/useTheme.ts')
 

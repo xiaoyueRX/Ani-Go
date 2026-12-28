@@ -110,6 +110,8 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     if (name === '../composables/useLayoutShell') return loadSandboxedTs('composables/useLayoutShell')
     if (name === '../views/settingsTabs') return loadSandboxedTs('views/settingsTabs')
     if (name === '../composables/useSubscriptionFormPreviews') return loadSandboxedTs('composables/useSubscriptionFormPreviews')
+    if (name === '../composables/useSubscriptionFormState') return loadSandboxedTs('composables/useSubscriptionFormState')
+    if (name === './useSubscriptionFormPreviews') return loadSandboxedTs('composables/useSubscriptionFormPreviews')
     if (name === '../composables/useSettingsIntegrations') return loadSandboxedTs('composables/useSettingsIntegrations')
     if (name === '../composables/useScheduleCovers') return loadSandboxedTs('composables/useScheduleCovers')
     if (name === '../composables/useScheduleBatch') return loadSandboxedTs('composables/useScheduleBatch')

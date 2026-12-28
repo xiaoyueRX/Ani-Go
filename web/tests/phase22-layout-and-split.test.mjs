@@ -19,7 +19,7 @@ test('Phase 22: Layout.vue tracks and clears showToast timers on unmount', () =>
 })
 
 test('Phase 22: SubscriptionForm.vue prevents 375px squeeze and documents Chinese anime_type contract', () => {
-  const src = readWeb('src/views/SubscriptionForm.vue')
+  const src = readWeb('src/views/SubscriptionForm.vue') + '\n' + readWeb('src/components/subscription/SubscriptionFormFields.vue')
   const combined = src + '\n' + readWeb('src/components/subscription/SubscriptionRssPreviewPanel.vue')
   assert.ok(combined.includes('min-w-0 sm:min-w-44'), 'title should relax min-w-44 on narrow screens')
   assert.ok(combined.includes('flex flex-wrap items-center gap-1 shrink-0'), 'badge row should allow wrapping')

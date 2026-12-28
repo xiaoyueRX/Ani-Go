@@ -1,121 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
-import request from '../utils/request'
-import { parseRuleState, serializeRuleState, dedupeTags } from '../utils/subscriptionRules'
-import { isValidHttpUrl, useSubscriptionFormPreviews } from '../composables/useSubscriptionFormPreviews'
-import SubscriptionRuleEditor from '../components/v2/SubscriptionRuleEditor.vue'
+import { useSubscriptionFormState } from '../composables/useSubscriptionFormState'
 import SubscriptionRssPreviewPanel from '../components/subscription/SubscriptionRssPreviewPanel.vue'
-import { ChevronLeft, Plus, AlertTriangle, X, LayoutGrid, Rss, FolderOutput, FileEdit } from 'lucide-vue-next'
-
-const route = useRoute()
-const router = useRouter()
-const { t } = useI18n()
-
-const mode = ref<'manual' | 'rss'>('manual')
-const titleCN = ref('')
-const season = ref<number>(1)
-const animeType = ref('TV')
-const subgroupName = ref('')
-const bangumiId = ref('')
-const rssUrl = ref('')
-const customPath = ref('')
-const filterJson = ref('')
-const excludedKeywords = ref('[]')
-const allowedSubgroups = ref('[]')
-const knownSubgroups = ref<string[]>([])
-const loading = ref(false)
-const error = ref('')
+import SubscriptionFormFields from '../components/subscription/SubscriptionFormFields.vue'
+import { ChevronLeft, Plus, AlertTriangle, X, Rss, FolderOutput, FileEdit } from 'lucide-vue-next'
 
 const {
-  rssSubgroups, rssPreviewing, rssPreviewError, rssPreview,
-  organizePreview, organizePreviewLoading, handlePreviewRSS, scheduleOrganizePreview,
-} = useSubscriptionFormPreviews({
-  titleCN, season, animeType, subgroupName, rssUrl,
-  filterJson, excludedKeywords, allowedSubgroups, t,
-})
-
-const subgroupSuggestions = computed(() =>
-  dedupeTags([...rssSubgroups.value, ...knownSubgroups.value, subgroupName.value])
-)
-
-async function loadSubgroups() {
-  try {
-    const { data } = await request.get<string[]>('/subgroups')
-    if (Array.isArray(data)) knownSubgroups.value = dedupeTags(data)
-  } catch { /* non-blocking */ }
-}
-
-function selectSuggestedSubgroup(group: string) {
-  subgroupName.value = group
-  const state = parseRuleState(filterJson.value, excludedKeywords.value, allowedSubgroups.value)
-  state.allowedSubgroups = dedupeTags([...state.allowedSubgroups, group])
-  const out = serializeRuleState(state)
-  filterJson.value = out.filter_json
-  excludedKeywords.value = out.excluded_keywords
-  allowedSubgroups.value = out.allowed_subgroups
-}
-
-function applyRoutePrefill() {
-  const q = route.query || {}
-  const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
-  if (str(q.title)) titleCN.value = str(q.title)
-  if (str(q.subgroup)) subgroupName.value = str(q.subgroup)
-  if (str(q.bangumi_id)) bangumiId.value = str(q.bangumi_id)
-  if (str(q.type)) animeType.value = str(q.type)
-  if (str(q.season)) {
-    const parsed = Number.parseInt(str(q.season), 10)
-    if (Number.isFinite(parsed) && parsed >= 0) season.value = parsed
-  }
-  if (str(q.rss)) {
-    rssUrl.value = str(q.rss)
-    if (!titleCN.value) {
-      mode.value = 'rss'
-      if (isValidHttpUrl(rssUrl.value)) void handlePreviewRSS()
-    }
-  }
-}
-
-async function handleSubmit() {
-  if (!titleCN.value.trim()) {
-    error.value = t('form.error.titleEmpty')
-    return
-  }
-  if (rssUrl.value.trim() && !isValidHttpUrl(rssUrl.value)) {
-    error.value = t('form.rss.invalidUrl')
-    return
-  }
-  loading.value = true
-  error.value = ''
-  try {
-    const rule = parseRuleState(filterJson.value, excludedKeywords.value, allowedSubgroups.value)
-    const { data } = await request.post('/subscriptions', {
-      title_cn: titleCN.value.trim(),
-      season: Number.isFinite(season.value) && season.value >= 0 ? Math.floor(season.value) : 1,
-      anime_type: animeType.value,
-      bangumi_id: bangumiId.value.trim(),
-      subgroup_name: subgroupName.value.trim(),
-      rss_url: rssUrl.value.trim(),
-      filter_json: filterJson.value.trim(),
-      excluded_keywords: excludedKeywords.value,
-      allowed_subgroups: rule.allowedSubgroups,
-      custom_path: customPath.value.trim(),
-    })
-    window.showToast?.(t('form.createSuccess'), 'success')
-    router.push(data?.id ? `/subscriptions/${data.id}` : '/subscriptions')
-  } catch (e: any) {
-    error.value = e?.response?.data?.error || t('form.error.createFailed')
-  } finally {
-    loading.value = false
-  }
-}
-
-onMounted(() => {
-  applyRoutePrefill()
-  void loadSubgroups()
-  if (titleCN.value.trim()) scheduleOrganizePreview()
-})
+  router, mode, titleCN, season, animeType, subgroupName, bangumiId,
+  rssUrl, customPath, filterJson, excludedKeywords, allowedSubgroups,
+  loading, error, rssSubgroups, rssPreviewing, rssPreviewError, rssPreview,
+  organizePreview, organizePreviewLoading, subgroupSuggestions,
+  handlePreviewRSS, selectSuggestedSubgroup, handleSubmit,
+} = useSubscriptionFormState()
 </script>
 
 <template>
@@ -164,74 +59,22 @@ onMounted(() => {
       </div>
 
       <form @submit.prevent="handleSubmit" class="space-y-5">
-        <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
-          <div class="sm:col-span-6 space-y-1.5">
-            <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('form.label.title') }}</label>
-            <div class="relative">
-              <LayoutGrid :size="15" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)]" />
-              <input v-model="titleCN" type="text" class="v2-input pl-9" :placeholder="$t('form.placeholder.title')" required />
-            </div>
-          </div>
-          <div class="sm:col-span-3 space-y-1.5">
-            <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('form.label.season') }}</label>
-            <input v-model.number="season" type="number" min="0" max="99" class="v2-input font-mono" />
-          </div>
-          <div class="sm:col-span-3 space-y-1.5">
-            <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('form.label.type') }}</label>
-            <!-- 后端数据库与进度计算依赖中文 anime_type 契约（见 internal/database/progress.go、movie_progress.go），保留中文 value 以兼容既有接口 -->
-            <select v-model="animeType" class="select select-bordered w-full text-xs">
-              <option value="TV">{{ $t('edit.types.tv') }}</option>
-              <option value="剧场版">{{ $t('edit.types.movie') }}</option>
-              <option value="OVA">{{ $t('edit.types.ova') }}</option>
-              <option value="特别篇">{{ $t('edit.types.special') }}</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div class="space-y-1.5">
-            <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('form.label.subgroup') }}</label>
-            <input v-model="subgroupName" type="text" list="form-known-subgroups" class="v2-input" :placeholder="$t('form.placeholder.subgroup')" />
-            <datalist id="form-known-subgroups">
-              <option v-for="sg in subgroupSuggestions" :key="sg" :value="sg" />
-            </datalist>
-          </div>
-          <div class="space-y-1.5">
-            <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('form.label.bangumiId') }}</label>
-            <input v-model="bangumiId" type="text" class="v2-input font-mono" :placeholder="$t('form.placeholder.bangumiId')" />
-          </div>
-        </div>
-
-        <div v-if="mode === 'manual'" class="space-y-1.5">
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('form.label.rssUrl') }}</label>
-          <div class="flex gap-2">
-            <input v-model="rssUrl" type="url" class="v2-input flex-1 font-mono text-xs" :placeholder="$t('form.rss.placeholder')" />
-            <button v-if="rssUrl.trim()" type="button" class="v2-btn v2-btn-sm shrink-0" :disabled="rssPreviewing" @click="handlePreviewRSS">
-              {{ rssPreviewing ? $t('form.rss.parsing') : $t('form.rss.parseBtn') }}
-            </button>
-          </div>
-        </div>
-
-        <div class="space-y-1.5">
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('form.label.path') }}</label>
-          <input v-model="customPath" type="text" class="v2-input font-mono text-xs" :placeholder="$t('form.placeholder.path')" />
-        </div>
-
-        <div class="space-y-2 pt-1 border-t border-[var(--v2-border)]">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('form.label.rules') }}</span>
-            <span class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('form.label.rulesHint') }}</span>
-          </div>
-          <SubscriptionRuleEditor
-            :filter-json="filterJson"
-            :excluded-keywords="excludedKeywords"
-            :allowed-subgroups="allowedSubgroups"
-            :subgroup-suggestions="subgroupSuggestions"
-            @update:filter-json="filterJson = $event"
-            @update:excluded-keywords="excludedKeywords = $event"
-            @update:allowed-subgroups="allowedSubgroups = $event"
-          />
-        </div>
+        <SubscriptionFormFields
+          v-model:title-c-n="titleCN"
+          v-model:season="season"
+          v-model:anime-type="animeType"
+          v-model:subgroup-name="subgroupName"
+          v-model:bangumi-id="bangumiId"
+          v-model:rss-url="rssUrl"
+          v-model:custom-path="customPath"
+          v-model:filter-json="filterJson"
+          v-model:excluded-keywords="excludedKeywords"
+          v-model:allowed-subgroups="allowedSubgroups"
+          :mode="mode"
+          :subgroup-suggestions="subgroupSuggestions"
+          :rss-previewing="rssPreviewing"
+          @preview="handlePreviewRSS"
+        />
 
         <div v-if="organizePreview || organizePreviewLoading" class="rounded-xl bg-[var(--v2-surface-2)] border border-[var(--v2-border)] px-3.5 py-2.5 space-y-1.5">
           <div class="flex items-center justify-between gap-2 text-[11px] font-semibold text-[var(--v2-ink-muted)]">

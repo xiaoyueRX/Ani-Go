@@ -65,11 +65,14 @@ test('Phase 30: SubscriptionForm.vue < 310L and preserves contracts & lifecycle 
   const formLines = countLines(formSrc)
   assert.ok(formLines < 310, `SubscriptionForm.vue should be < 310 lines, got ${formLines}`)
 
-  assert.ok(formSrc.includes('useSubscriptionFormPreviews'), 'SubscriptionForm should use useSubscriptionFormPreviews')
+  const formStateSrc = readWeb('src/composables/useSubscriptionFormState.ts')
+  const formFieldsSrc = readWeb('src/components/subscription/SubscriptionFormFields.vue')
+  const combinedFormSrc = formSrc + '\n' + formStateSrc + '\n' + formFieldsSrc
+  assert.ok(combinedFormSrc.includes('useSubscriptionFormPreviews'), 'SubscriptionForm should use useSubscriptionFormPreviews')
   assert.ok(formSrc.includes('SubscriptionRssPreviewPanel'), 'SubscriptionForm should mount SubscriptionRssPreviewPanel')
   assert.ok(formSrc.includes('animate-pulse'), 'SubscriptionForm should show animate-pulse skeleton on organizePreviewLoading')
-  assert.ok(formSrc.includes('value="剧场版"') && formSrc.includes('value="特别篇"'), 'Chinese anime_type values must stay intact')
-  assert.match(formSrc, /anime_type/, 'anime_type contract comment must stay intact')
+  assert.ok(combinedFormSrc.includes('value="剧场版"') && combinedFormSrc.includes('value="特别篇"'), 'Chinese anime_type values must stay intact')
+  assert.match(combinedFormSrc, /anime_type/, 'anime_type contract comment must stay intact')
 
   for (const sym of ['RSSPreviewItem', 'RSSPreviewResponse', 'OrganizePreviewResult', 'isValidHttpUrl', 'handlePreviewRSS', 'scheduleOrganizePreview', 'cleanupPreviews']) {
     assert.ok(compSrc.includes(sym), `useSubscriptionFormPreviews.ts should include ${sym}`)
