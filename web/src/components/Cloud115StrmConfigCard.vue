@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import type { StrmAutoStatus, StrmConfig } from '../composables/useCloud115Strm'
+import Cloud115StrmPresetFields from './cloud115/Cloud115StrmPresetFields.vue'
+import Cloud115StrmAutoExportSection from './cloud115/Cloud115StrmAutoExportSection.vue'
 
 const props = defineProps<{
   open: boolean
@@ -23,28 +25,6 @@ const { t } = useI18n()
 
 function patchConfig(partial: Partial<StrmConfig>) {
   emit('update:config', { ...props.config, ...partial })
-}
-
-function onTextField(field: 'base_prefix' | 'url_template' | 'strip_prefix' | 'output_dir', event: Event) {
-  patchConfig({ [field]: (event.target as HTMLInputElement).value })
-}
-
-function onCheckboxField(
-  field: 'enabled' | 'url_encode' | 'overwrite' | 'auto_export' | 'refresh_media_library',
-  event: Event,
-) {
-  patchConfig({ [field]: (event.target as HTMLInputElement).checked })
-}
-
-function onPresetChange(event: Event) {
-  const val = (event.target as HTMLSelectElement).value
-  const preset: StrmConfig['preset'] = val === 'local_mount' || val === 'custom' ? val : 'openlist'
-  patchConfig({ preset })
-}
-
-function onIntervalInput(event: Event) {
-  const parsed = Number((event.target as HTMLInputElement).value)
-  patchConfig({ auto_export_interval_minutes: Number.isFinite(parsed) ? parsed : 15 })
 }
 </script>
 
@@ -94,156 +74,14 @@ function onIntervalInput(event: Event) {
           type="checkbox"
           class="checkbox checkbox-xs"
           :disabled="busy"
-          @change="onCheckboxField('enabled', $event)"
+          @change="patchConfig({ enabled: ($event.target as HTMLInputElement).checked })"
         />
         <span class="font-semibold">{{ t('settings.cloud115.strmEnable') }}</span>
       </label>
 
-      <label class="block">
-        <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmPreset') }}</span>
-        <select
-          :value="config.preset"
-          class="select select-bordered select-sm w-full"
-          :disabled="busy"
-          @change="onPresetChange"
-        >
-          <option value="local_mount">{{ t('settings.cloud115.strmPresetLocal') }}</option>
-          <option value="openlist">{{ t('settings.cloud115.strmPresetOpenList') }}</option>
-          <option value="custom">{{ t('settings.cloud115.strmPresetCustom') }}</option>
-        </select>
-      </label>
+      <Cloud115StrmPresetFields :config="config" :busy="busy" :placeholder="placeholder" @patch="patchConfig" />
 
-      <label v-if="config.preset !== 'custom'" class="block">
-        <span class="mb-1 block font-semibold">
-          {{ config.preset === 'local_mount' ? t('settings.cloud115.strmBasePrefixLocal') : t('settings.cloud115.strmBasePrefixOpenList') }}
-        </span>
-        <input
-          :value="config.base_prefix"
-          type="text"
-          :placeholder="config.preset === 'local_mount' ? '/mnt/115' : 'http://127.0.0.1:5244/d/115'"
-          :spellcheck="false"
-          autocomplete="off"
-          :disabled="busy"
-          class="input input-bordered input-sm w-full"
-          @input="onTextField('base_prefix', $event)"
-        />
-      </label>
-      <label v-else class="block">
-        <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmTemplateLabel') }}</span>
-        <input
-          :value="config.url_template"
-          type="text"
-          placeholder="http://127.0.0.1:8095/redirect?pick_code={pick_code}"
-          :spellcheck="false"
-          autocomplete="off"
-          :disabled="busy"
-          class="input input-bordered input-sm w-full"
-          @input="onTextField('url_template', $event)"
-        />
-        <span class="mt-1 block text-[11px] text-[var(--v2-ink-muted)]">{{ t('settings.cloud115.strmTemplateHint') }}</span>
-      </label>
-
-      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label class="block">
-          <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmStripPrefix') }}</span>
-          <input
-            :value="config.strip_prefix"
-            type="text"
-            :placeholder="placeholder ?? t('settings.cloud115.strmStripPrefixPlaceholder')"
-            :spellcheck="false"
-            autocomplete="off"
-            :disabled="busy"
-            class="input input-bordered input-sm w-full"
-            @input="onTextField('strip_prefix', $event)"
-          />
-        </label>
-        <label class="block">
-          <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmOutputDir') }}</span>
-          <input
-            :value="config.output_dir"
-            type="text"
-            placeholder=""
-            :spellcheck="false"
-            autocomplete="off"
-            :disabled="busy"
-            class="input input-bordered input-sm w-full"
-            @input="onTextField('output_dir', $event)"
-          />
-        </label>
-      </div>
-
-      <div class="flex flex-wrap gap-4">
-        <label v-if="config.preset === 'openlist'" class="flex items-center gap-1.5 cursor-pointer">
-          <input
-            :checked="config.url_encode"
-            type="checkbox"
-            class="checkbox checkbox-xs"
-            :disabled="busy"
-            @change="onCheckboxField('url_encode', $event)"
-          />
-          <span>{{ t('settings.cloud115.strmUrlEncode') }}</span>
-        </label>
-        <label class="flex items-center gap-1.5 cursor-pointer">
-          <input
-            :checked="config.overwrite"
-            type="checkbox"
-            class="checkbox checkbox-xs"
-            :disabled="busy"
-            @change="onCheckboxField('overwrite', $event)"
-          />
-          <span>{{ t('settings.cloud115.strmOverwrite') }}</span>
-        </label>
-      </div>
-
-      <div class="space-y-2 border-t border-[var(--v2-border)] pt-2">
-        <label class="flex items-center gap-1.5 cursor-pointer">
-          <input
-            :checked="config.auto_export"
-            type="checkbox"
-            class="checkbox checkbox-xs"
-            :disabled="busy || !config.enabled"
-            @change="onCheckboxField('auto_export', $event)"
-          />
-          <span>{{ t('settings.cloud115.strmAutoExport') }}</span>
-        </label>
-        <label v-if="config.auto_export" class="block max-w-xs">
-          <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmAutoExportInterval') }}</span>
-          <input
-            :value="config.auto_export_interval_minutes"
-            type="number"
-            min="5"
-            step="1"
-            :disabled="busy"
-            class="input input-bordered input-sm w-full"
-            @input="onIntervalInput"
-          />
-        </label>
-        <label class="flex items-center gap-1.5 cursor-pointer">
-          <input
-            :checked="config.refresh_media_library"
-            type="checkbox"
-            class="checkbox checkbox-xs"
-            :disabled="busy || !config.enabled"
-            @change="onCheckboxField('refresh_media_library', $event)"
-          />
-          <span>{{ t('settings.cloud115.strmRefreshMediaLibrary') }}</span>
-        </label>
-      </div>
-
-      <div
-        v-if="autoStatus && (autoStatus.last_run_at || autoStatus.exported_tasks > 0 || autoStatus.failed_tasks > 0)"
-        class="space-y-0.5 rounded bg-base-200/60 p-2 text-[11px] text-[var(--v2-ink-muted)]"
-      >
-        <div class="font-semibold text-[var(--v2-ink)]">{{ t('settings.cloud115.strmAutoStatusTitle') }}</div>
-        <div v-if="autoStatus.last_run_at">{{ t('settings.cloud115.strmAutoLastRun', { time: autoStatus.last_run_at }) }}</div>
-        <div>
-          {{ t('settings.cloud115.strmAutoExportedCount', { tasks: autoStatus.exported_tasks, total: autoStatus.total_exported }) }}
-          <span v-if="autoStatus.failed_tasks > 0"> · {{ t('settings.cloud115.strmAutoFailedCount', { count: autoStatus.failed_tasks }) }}</span>
-        </div>
-        <div v-if="autoStatus.last_refreshed" class="text-success">{{ t('settings.cloud115.strmAutoRefreshed') }}</div>
-        <div v-if="autoStatus.last_refresh_error" class="text-error">{{ t('settings.cloud115.strmAutoRefreshError', { error: autoStatus.last_refresh_error }) }}</div>
-        <div v-if="autoStatus.last_error" class="text-error break-all">{{ autoStatus.last_error }}</div>
-      </div>
+      <Cloud115StrmAutoExportSection :config="config" :busy="busy" :auto-status="autoStatus" @patch="patchConfig" />
 
       <div>
         <button type="submit" class="btn btn-primary btn-xs" :disabled="busy">{{ t('settings.cloud115.strmSave') }}</button>
