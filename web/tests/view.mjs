@@ -142,6 +142,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     if (name === '../composables/useWashOverrideForm') return loadSandboxedTs('composables/useWashOverrideForm')
     if (name === '../composables/useSubscriptionCover') return loadSandboxedTs('composables/useSubscriptionCover')
     if (name === './settingsTabs') return loadSandboxedTs('views/settingsTabs')
+    if (name === './episodeStatusMeta') return loadSandboxedTs('components/subscription/episodeStatusMeta')
     return name.endsWith('.vue') ? {} : require(name)
   }
   const exports = {}

@@ -37,6 +37,7 @@ export default {
     navigation: 'Navigation',
     menu: 'Menu',
     activeNow: 'Online',
+    engineOnline: 'Engine Online',
     bgmExpired: {
       message: 'Bangumi Token expired (401). Bidirectional sync and progress updates are paused.',
       action: 'Re-authorize',
@@ -569,6 +570,13 @@ export default {
         retry: 'Retry',
         cleanupEmpty: 'No cleanup candidates matched this scan.',
         saveFailed: 'Failed to save settings',
+        action: {
+          would_delete: 'Would delete',
+          deleted: 'Deleted',
+          rejected: 'Rejected',
+          failed: 'Failed',
+          skipped: 'Skipped',
+        },
       },
       notify: {
         sendTest: 'Send Self-Test Alert',
@@ -1713,6 +1721,7 @@ export default {
       filterGroups: 'Release group',
       allGroups: 'All groups',
       seriesEntry: 'Series',
+      quality: { chinese: 'ZH' },
       time: { now: 'Just now', hours: '{count} h ago', yesterday: 'Yesterday', days: '{count} d ago' },
       review: {
         heading: 'Review subscriptions',

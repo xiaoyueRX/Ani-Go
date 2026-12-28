@@ -59,7 +59,7 @@ const { t, locale } = useI18n()
           />
           <div class="flex items-center gap-2">
             <span class="text-[15px] font-bold tracking-tight text-[var(--v2-ink)]">Ani-Go</span>
-            <span class="relative flex h-2 w-2" title="Engine Online">
+            <span class="relative flex h-2 w-2" :title="t('nav.engineOnline')">
               <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
             </span>

@@ -16,6 +16,8 @@ function findTemplate(node, matches) {
   return node.children?.map(child => findTemplate(child, matches)).find(Boolean)
 }
 const tableSource = readFileSync(new URL('../src/components/subscription/SubscriptionEpisodeTable.vue', import.meta.url), 'utf8')
+const reviewCellSource = readFileSync(new URL('../src/components/subscription/SubscriptionEpisodeReviewCell.vue', import.meta.url), 'utf8')
+const reviewCellTemplate = parse(reviewCellSource).descriptor.template.content
 const reportSource = readFileSync(new URL('../src/components/subscription/SubscriptionFileReportCard.vue', import.meta.url), 'utf8')
 const reportTree = parse(reportSource).descriptor.template.ast
 const template = findTemplate(parse(tableSource).descriptor.template.ast, node => node.props?.some(prop => prop.name === 'for' && prop.exp?.content.includes('groupedEpisodes')))
@@ -35,6 +37,11 @@ function setup(rows, request = {}, locale = 'en', params = { id: 2 }, globals = 
 async function renderGroups(component) {
   const { component: table } = view('components/subscription/SubscriptionEpisodeTable', {}, { translate: component.t })
   const app = createSSRApp({ template, setup: () => ({ ...table, ...component }) })
+  app.component('SubscriptionEpisodeReviewCell', {
+    props: ['ep', 'updatingEps', 'bulkActionLoading', 'reviewErrors', 'assignment', 'validAssignment', 'checkingTasks', 'reviewConfirmation', 'episodeTaskState', 'boundTaskKey', 'retryOrganize', 'retryWithAssignment', 'editAssignment', 'clearAssignment'],
+    template: reviewCellTemplate,
+    setup: () => ({ t: component.t }),
+  })
   for (const icon of ['RefreshCw', 'AlertTriangle']) app.component(icon, icons[icon])
   return renderToString(app)
 }

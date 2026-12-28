@@ -58,7 +58,11 @@ test('Phase 27: SubscriptionDetail.vue 3 切片瘦身至 <550L 且零硬编码�
   assert.ok(bulkSrc.includes('grid grid-cols-2 sm:flex sm:flex-wrap'), 'SubscriptionBulkToolbar 应保留 375px 2 列网格')
   assert.ok(bulkSrc.includes('px-2.5 py-1.5 text-[11px] sm:text-xs'), 'SubscriptionBulkToolbar 应保留紧凑按钮尺寸')
 
-  const tableSrc = read('src/components/subscription/SubscriptionEpisodeTable.vue')
+  const tableSrc = [
+    read('src/components/subscription/SubscriptionEpisodeTable.vue'),
+    read('src/components/subscription/SubscriptionEpisodeReviewCell.vue'),
+    read('src/components/subscription/episodeStatusMeta.ts'),
+  ].join('\n')
   for (const marker of ['<table', '<tbody', 'RefreshCw', 'AlertTriangle', 'statusCfg', 'formatSize', 'expandedGroups', "ep.status === 'needs_review'"]) {
     assert.ok(tableSrc.includes(marker), `SubscriptionEpisodeTable 应保留 ${marker}`)
   }

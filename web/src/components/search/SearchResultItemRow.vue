@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import {
   Download, Plus, Check, HardDrive, Calendar, CloudUpload, Copy, ExternalLink
 } from 'lucide-vue-next'
@@ -29,6 +30,8 @@ const emit = defineEmits<{
   (e: 'view-detail', id: number): void
 }>()
 
+const { t } = useI18n({ useScope: 'global' })
+
 function proxyImage(url: string | undefined): string {
   if (!url) return ''
   if (url.startsWith('http') || url.startsWith('//')) {
@@ -45,7 +48,7 @@ function extractQualityTags(title: string): string[] {
     [/1080p/i, '1080P'],
     [/720p/i, '720P'],
     [/HEVC|x265|H\.265/i, 'HEVC'],
-    [/简日|简繁|CHS|CHT/i, '中文'],
+    [/简日|简繁|CHS|CHT/i, t('search.quality.chinese')],
   ]
   for (const [re, label] of patterns) {
     if (re.test(title) && !hits.includes(label)) hits.push(label)

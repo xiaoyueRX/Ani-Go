@@ -37,6 +37,7 @@ export default {
     navigation: '导航',
     menu: '菜单',
     activeNow: '在线',
+    engineOnline: '引擎在线',
     bgmExpired: {
       message: 'Bangumi Token 已失效（401），双向同步与进度回传已暂停。',
       action: '前往重填授权',
@@ -569,6 +570,13 @@ export default {
         retry: '重试',
         cleanupEmpty: '本次扫描暂无符合条件的候选条目',
         saveFailed: '保存配置失败',
+        action: {
+          would_delete: '将删除',
+          deleted: '已删除',
+          rejected: '已拦截',
+          failed: '失败',
+          skipped: '已跳过',
+        },
       },
       notify: {
         sendTest: '发送自检测试',
@@ -1713,6 +1721,7 @@ export default {
       filterGroups: '字幕组',
       allGroups: '全部',
       seriesEntry: '番剧条目',
+      quality: { chinese: '中文' },
       time: { now: '刚刚', hours: '{count} 小时前', yesterday: '昨天', days: '{count} 天前' },
       review: {
         heading: '确认追番信息',
