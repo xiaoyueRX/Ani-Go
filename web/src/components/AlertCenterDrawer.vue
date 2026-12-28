@@ -3,17 +3,8 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
-import {
-  AlertOctagon,
-  AlertTriangle,
-  Bell,
-  Check,
-  CheckCheck,
-  Info,
-  RefreshCw,
-  Settings,
-  X,
-} from 'lucide-vue-next'
+import { Bell, CheckCheck, RefreshCw, Settings, X } from 'lucide-vue-next'
+import AlertListItem from './notification/AlertListItem.vue'
 
 export interface NotificationAlertItem {
   id: number
@@ -27,9 +18,7 @@ export interface NotificationAlertItem {
   created_at: string
 }
 
-const props = defineProps<{
-  open: boolean
-}>()
+const props = defineProps<{ open: boolean }>()
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -37,7 +26,7 @@ const emit = defineEmits<{
 }>()
 
 const router = useRouter()
-const { t, te } = useI18n()
+const { t } = useI18n()
 
 const loading = ref(false)
 const alerts = ref<NotificationAlertItem[]>([])
@@ -47,8 +36,7 @@ const markingAll = ref(false)
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
 function hasAuthToken(): boolean {
-  if (typeof localStorage === 'undefined') return false
-  return Boolean(localStorage.getItem('token'))
+  return typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('token'))
 }
 
 function broadcastUnreadCount(count: number) {
@@ -59,28 +47,6 @@ function broadcastUnreadCount(count: number) {
   }
 }
 
-function eventLabel(evType: string): string {
-  const key = `notifyCenter.events.${evType}`
-  if (te && te(key)) return t(key)
-  return evType
-}
-
-function severityLabel(sev: string): string {
-  const normalized = sev === 'error' || sev === 'warning' ? sev : 'info'
-  const key = `notifyCenter.drawer.severity.${normalized}`
-  if (te && te(key)) return t(key)
-  return normalized
-}
-
-function formatTime(iso: string): string {
-  if (!iso) return ''
-  try {
-    return new Date(iso).toLocaleString()
-  } catch {
-    return iso
-  }
-}
-
 async function fetchUnreadCount() {
   if (!hasAuthToken()) {
     broadcastUnreadCount(0)
@@ -88,11 +54,8 @@ async function fetchUnreadCount() {
   }
   try {
     const { data } = await request.get('/notifications/alerts/unread-count')
-    const count = typeof data?.unread_count === 'number' ? data.unread_count : 0
-    broadcastUnreadCount(count)
-  } catch {
-    // 静默忽略未登录或临时网络抖动
-  }
+    broadcastUnreadCount(typeof data?.unread_count === 'number' ? data.unread_count : 0)
+  } catch { /* 静默忽略未登录或临时网络抖动 */ }
 }
 
 async function fetchAlerts() {
@@ -105,9 +68,7 @@ async function fetchAlerts() {
     if (typeof data?.unread_count === 'number') {
       broadcastUnreadCount(data.unread_count)
     }
-  } catch {
-    // 忽略瞬时请求失败
-  } finally {
+  } catch { /* 忽略瞬时请求失败 */ } finally {
     loading.value = false
   }
 }
@@ -122,11 +83,7 @@ async function markRead(alert: NotificationAlertItem) {
     if (unreadOnly.value) {
       alerts.value = alerts.value.filter(item => !item.is_read)
     }
-    if (typeof data?.unread_count === 'number') {
-      broadcastUnreadCount(data.unread_count)
-    } else {
-      broadcastUnreadCount(Math.max(0, unreadCount.value - 1))
-    }
+    broadcastUnreadCount(typeof data?.unread_count === 'number' ? data.unread_count : Math.max(0, unreadCount.value - 1))
   } catch {
     if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
       window.showToast(t('notifyCenter.saveFailed'), 'error')
@@ -170,50 +127,33 @@ function goNotificationSettings() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.open) {
-    emit('close')
-  }
+  if (e.key === 'Escape' && props.open) emit('close')
 }
 
-function onWindowFocus() {
-  if (props.open) {
-    void fetchAlerts()
-  } else {
-    void fetchUnreadCount()
-  }
-}
-
-function onRefreshEvent() {
-  if (props.open) {
-    void fetchAlerts()
-  } else {
-    void fetchUnreadCount()
-  }
+function syncAlertsState() {
+  if (props.open) void fetchAlerts()
+  else void fetchUnreadCount()
 }
 
 watch(() => props.open, (isOpen) => {
-  if (isOpen) {
-    void fetchAlerts()
-  }
+  if (isOpen) void fetchAlerts()
 })
 
 onMounted(() => {
   void fetchUnreadCount()
   if (typeof window !== 'undefined') {
     window.addEventListener?.('keydown', onKeydown)
-    window.addEventListener?.('focus', onWindowFocus)
-    window.addEventListener?.('anigo-refresh-alerts', onRefreshEvent)
+    window.addEventListener?.('focus', syncAlertsState)
+    window.addEventListener?.('anigo-refresh-alerts', syncAlertsState)
   }
-  pollTimer = setInterval(() => {
-    void fetchUnreadCount()
-  }, 60000)
+  pollTimer = setInterval(() => { void fetchUnreadCount() }, 60000)
 })
 
 onUnmounted(() => {
   if (typeof window !== 'undefined') {
     window.removeEventListener?.('keydown', onKeydown)
-    window.removeEventListener?.('focus', onWindowFocus)
-    window.removeEventListener?.('anigo-refresh-alerts', onRefreshEvent)
+    window.removeEventListener?.('focus', syncAlertsState)
+    window.removeEventListener?.('anigo-refresh-alerts', syncAlertsState)
   }
   if (pollTimer) {
     clearInterval(pollTimer)
@@ -243,10 +183,7 @@ onUnmounted(() => {
               <div class="min-w-0">
                 <h2 class="text-sm font-bold text-[var(--v2-ink)] flex items-center gap-2">
                   <span class="truncate">{{ t('notifyCenter.drawer.title') }}</span>
-                  <span
-                    v-if="unreadCount > 0"
-                    class="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none"
-                  >
+                  <span v-if="unreadCount > 0" class="px-1.5 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none">
                     {{ unreadCount > 99 ? '99+' : unreadCount }}
                   </span>
                 </h2>
@@ -346,55 +283,12 @@ onUnmounted(() => {
               </p>
             </div>
 
-            <div
+            <AlertListItem
               v-for="alert in alerts"
               :key="alert.id"
-              class="rounded-xl border p-3.5 space-y-1.5 transition-colors"
-              :class="alert.is_read
-                ? 'border-[var(--v2-border)] bg-[var(--v2-surface-2)]/30 opacity-80'
-                : 'border-[var(--v2-accent)]/40 bg-[var(--v2-surface-2)]/80'"
-            >
-              <div class="flex items-start justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                  <AlertOctagon v-if="alert.severity === 'error'" :size="15" class="text-red-400 shrink-0" />
-                  <AlertTriangle v-else-if="alert.severity === 'warning'" :size="15" class="text-amber-400 shrink-0" />
-                  <Info v-else :size="15" class="text-sky-400 shrink-0" />
-                  <span class="text-xs font-bold text-[var(--v2-ink)] truncate">{{ alert.title }}</span>
-                  <span v-if="!alert.is_read" class="w-2 h-2 rounded-full bg-red-500 shrink-0"></span>
-                </div>
-
-                <button
-                  v-if="!alert.is_read"
-                  type="button"
-                  class="shrink-0 text-[11px] font-medium text-[var(--v2-accent)] hover:underline flex items-center gap-0.5 cursor-pointer"
-                  @click="markRead(alert)"
-                >
-                  <Check :size="12" />
-                  <span>{{ t('notifyCenter.drawer.markRead') }}</span>
-                </button>
-              </div>
-
-              <p v-if="alert.message" class="text-xs text-[var(--v2-ink-muted)] leading-relaxed break-words">
-                {{ alert.message }}
-              </p>
-
-              <div class="flex items-center justify-between gap-2 pt-1 text-[10px] text-[var(--v2-ink-subtle)]">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  <span
-                    class="px-1.5 py-0.5 rounded font-semibold"
-                    :class="{
-                      'bg-red-500/15 text-red-400': alert.severity === 'error',
-                      'bg-amber-500/15 text-amber-400': alert.severity === 'warning',
-                      'bg-sky-500/15 text-sky-400': alert.severity !== 'error' && alert.severity !== 'warning',
-                    }"
-                  >
-                    {{ severityLabel(alert.severity) }}
-                  </span>
-                  <span class="v2-pill font-mono text-[10px]">{{ eventLabel(alert.event_type) }}</span>
-                </div>
-                <span class="font-mono shrink-0">{{ formatTime(alert.created_at) }}</span>
-              </div>
-            </div>
+              :alert="alert"
+              @mark-read="markRead"
+            />
           </div>
         </aside>
       </div>

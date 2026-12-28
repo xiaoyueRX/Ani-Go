@@ -1067,14 +1067,19 @@ func (p *BGMTVProvider) recordMirrorFailure(domain string, err error) {
 	}
 	p.mirrorFailures[domain]++
 	fails := p.mirrorFailures[domain]
-	if fails >= threshold || errors.Is(err, context.DeadlineExceeded) {
+	isTimeout := errors.Is(err, context.DeadlineExceeded)
+	if fails >= threshold || isTimeout {
 		p.mirrorCooldownUntil[domain] = now.Add(cooldown)
 		shouldLogCooldown = true
 	}
 	p.mu.Unlock()
 
 	if shouldLogCooldown {
-		log.Printf("⚠️ BGM 镜像 [%s] 不可达，已冷却 %s: %v", domain, cooldown, err)
+		if isTimeout {
+			log.Printf("⚠️ BGM 镜像 [%s] 超时，已直接冷却 %s: %v", domain, cooldown, err)
+		} else {
+			log.Printf("⚠️ BGM 镜像 [%s] 不可达，已冷却 %s: %v", domain, cooldown, err)
+		}
 	} else {
 		log.Printf("⚠️ BGM 镜像不可达 [%s] (%d/%d): %v", domain, fails, threshold, err)
 	}

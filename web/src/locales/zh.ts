@@ -1558,6 +1558,35 @@ export default {
         resumedSuccess: '任务已恢复',
         deletedSuccess: '任务已删除',
       },
+      view: {
+        grouped: '按番剧分组',
+        flat: '平铺视图',
+      },
+      filter: {
+        unimportedOnly: '只看未入库',
+      },
+      sort: {
+        label: '排序',
+        active: '活跃优先',
+        speed: '按速度',
+        progress: '按进度',
+        size: '按大小',
+      },
+      pipeline: {
+        downloading: '下载中',
+        pending_import: '待入库',
+        imported: '已入库',
+        unlinked: '未关联',
+      },
+      group: {
+        unlinked: '其他 / 未关联任务',
+        viewSubscription: '订阅详情',
+        episodeCount: '{count} 集',
+        importedSummary: '已入库 {imported}/{total}',
+        collapse: '收起',
+        expand: '展开',
+        eta: '剩余 {eta}',
+      },
       stats: {
         speedDown: '总下载速率',
         speedUp: '总上传速率',

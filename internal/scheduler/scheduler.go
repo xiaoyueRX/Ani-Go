@@ -386,6 +386,8 @@ func (s *Scheduler) pollRSS(ctx context.Context) {
 	feedsFailed := 0
 	totalNew := 0
 	totalSkipped := 0
+	totalGlobalSkipped := 0
+	totalSubSkipped := 0
 	skipSampleSeen := make(map[string]struct{}, 2)
 	skipSamples := make([]string, 0, 2)
 
@@ -402,6 +404,8 @@ func (s *Scheduler) pollRSS(ctx context.Context) {
 		stats := s.processRSSFeedWithStats(ctx, items, feeds[url], mode, url == globalURL)
 		totalNew += stats.newCount
 		totalSkipped += stats.personalSkipped
+		totalGlobalSkipped += stats.globalSkipped
+		totalSubSkipped += stats.subSkipped
 		for _, sample := range stats.skippedSamples {
 			if len(skipSamples) >= 2 {
 				break
@@ -417,7 +421,14 @@ func (s *Scheduler) pollRSS(ctx context.Context) {
 		return
 	}
 	if totalSkipped > 0 {
-		log.Printf("ℹ️  个人RSS模式: 共跳过 %d 个未匹配种子（样例: %s）", totalSkipped, strings.Join(skipSamples, "；"))
+		switch {
+		case totalGlobalSkipped > 0 && totalSubSkipped > 0:
+			log.Printf("ℹ️  个人RSS模式: 共跳过 %d 个未匹配种子（全局个人RSS %d / 单订阅RSS %d，样例: %s）", totalSkipped, totalGlobalSkipped, totalSubSkipped, strings.Join(skipSamples, "；"))
+		case totalSubSkipped > 0:
+			log.Printf("ℹ️  个人RSS模式: [单订阅RSS] 共跳过 %d 个未匹配种子（样例: %s）", totalSkipped, strings.Join(skipSamples, "；"))
+		default:
+			log.Printf("ℹ️  个人RSS模式: [全局个人RSS] 共跳过 %d 个未匹配种子（样例: %s）", totalSkipped, strings.Join(skipSamples, "；"))
+		}
 	}
 	if feedsFailed > 0 {
 		if totalNew > 0 {
@@ -435,13 +446,19 @@ func (s *Scheduler) pollRSS(ctx context.Context) {
 type rssFeedStats struct {
 	newCount        int
 	personalSkipped int
+	globalSkipped   int
+	subSkipped      int
 	skippedSamples  []string
 }
 
 func (s *Scheduler) processRSSFeed(ctx context.Context, items []core.TorrentItem, subs []database.Subscription, mode string, global bool) {
 	stats := s.processRSSFeedWithStats(ctx, items, subs, mode, global)
 	if stats.personalSkipped > 0 {
-		log.Printf("ℹ️  个人RSS模式: 共跳过 %d 个未匹配种子（样例: %s）", stats.personalSkipped, strings.Join(stats.skippedSamples, "；"))
+		sourceTag := "[单订阅RSS]"
+		if global {
+			sourceTag = "[全局个人RSS]"
+		}
+		log.Printf("ℹ️  个人RSS模式: %s 共跳过 %d 个未匹配种子（样例: %s）", sourceTag, stats.personalSkipped, strings.Join(stats.skippedSamples, "；"))
 	}
 	if stats.newCount > 0 {
 		log.Printf("✅ RSS 轮询完成: 新增 %d 个下载", stats.newCount)
@@ -569,11 +586,17 @@ func (s *Scheduler) processRSSFeedWithStats(ctx context.Context, items []core.To
 		}
 	}
 
-	return rssFeedStats{
+	stats := rssFeedStats{
 		newCount:        newCount,
 		personalSkipped: personalSkippedCount,
 		skippedSamples:  personalSkippedSamples,
 	}
+	if global {
+		stats.globalSkipped = personalSkippedCount
+	} else {
+		stats.subSkipped = personalSkippedCount
+	}
+	return stats
 }
 
 // buildFilter 从订阅的 FilterJSON 构建 core.Filter

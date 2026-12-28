@@ -179,26 +179,32 @@ func isEOFError(err error) bool {
 		strings.Contains(msg, "use of closed network connection")
 }
 
-func (at *AnimeToshoSource) recordResult(err error) bool {
+func (at *AnimeToshoSource) recordResult(err error) (bool, int, int) {
 	at.mu.Lock()
 	defer at.mu.Unlock()
+	th := at.threshold()
 	if err == nil {
 		at.consecutiveEOFs = 0
 		at.cooldownStrikes = 0
 		at.cooldownUntil = time.Time{}
-		return false
+		return false, 0, th
 	}
 	if isEOFError(err) {
+		now := at.nowFunc()
+		if !at.cooldownUntil.IsZero() && now.Before(at.cooldownUntil) {
+			return true, at.consecutiveEOFs, th
+		}
 		at.consecutiveEOFs++
-		if at.consecutiveEOFs >= at.threshold() {
+		if at.consecutiveEOFs >= th {
 			at.cooldownStrikes++
 			dur := at.nextCooldownLocked()
-			at.cooldownUntil = at.nowFunc().Add(dur)
+			at.cooldownUntil = now.Add(dur)
 			log.Printf("⚠️ [AnimeTosho] 连续 %d 次 EOF/断连，进入冷却 %s（第 %d 轮）", at.consecutiveEOFs, dur.Round(time.Second), at.cooldownStrikes)
-			return true
+			return true, at.consecutiveEOFs, th
 		}
+		return false, at.consecutiveEOFs, th
 	}
-	return false
+	return false, 0, th
 }
 
 func (at *AnimeToshoSource) Name() string { return "AnimeTosho" }
@@ -237,8 +243,10 @@ func (at *AnimeToshoSource) FetchRSS(ctx context.Context, rssURL string) ([]core
 
 	resp, err := at.httpClient.Do(req)
 	if err != nil {
-		if at.recordResult(err) {
+		if entered, eofCount, th := at.recordResult(err); entered {
 			return nil, fmt.Errorf("%w: AnimeTosho 请求失败: %v", ErrSourceInCooldown, err)
+		} else if eofCount > 0 {
+			return nil, fmt.Errorf("AnimeTosho 请求失败 (%d/%d): %w", eofCount, th, err)
 		}
 		return nil, fmt.Errorf("AnimeTosho 请求失败: %w", err)
 	}
@@ -250,8 +258,10 @@ func (at *AnimeToshoSource) FetchRSS(ctx context.Context, rssURL string) ([]core
 
 	items, err := at.parseRSS(resp.Body)
 	if err != nil {
-		if at.recordResult(err) {
+		if entered, eofCount, th := at.recordResult(err); entered {
 			return nil, fmt.Errorf("%w: %v", ErrSourceInCooldown, err)
+		} else if eofCount > 0 {
+			return nil, fmt.Errorf("%w (%d/%d)", err, eofCount, th)
 		}
 		return nil, err
 	}

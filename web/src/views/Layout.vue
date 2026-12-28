@@ -12,6 +12,7 @@ import { loadCurrentVersion, useVersion } from '../composables/useVersion'
 import { setAppLocale } from '../i18n'
 import LayoutDesktopNav from '../components/v2/LayoutDesktopNav.vue'
 import LayoutMobileDrawer from '../components/v2/LayoutMobileDrawer.vue'
+import LayoutMobileBottomNav from '../components/v2/LayoutMobileBottomNav.vue'
 import LayoutAlertBanners from '../components/v2/LayoutAlertBanners.vue'
 import LayoutUpdateCard from '../components/v2/LayoutUpdateCard.vue'
 
@@ -37,54 +38,42 @@ const currentTheme = ref<ThemeName>(
     : 'anigo-dark'
 )
 
+function emitWindowEvent(name: string, detail?: any) {
+  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+    window.dispatchEvent?.(new CustomEvent(name, detail === undefined ? undefined : { detail }))
+  }
+}
+
 function applyTheme(next: ThemeName) {
   currentTheme.value = next
   if (typeof document !== 'undefined') {
     document.documentElement?.setAttribute('data-theme', next)
-    const meta = document.querySelector?.('meta[name="theme-color"]')
-    if (meta) {
-      meta.setAttribute('content', next === 'anigo-light' ? '#f5f3ee' : '#09090b')
-    }
+    document.querySelector?.('meta[name="theme-color"]')?.setAttribute('content', next === 'anigo-light' ? '#f5f3ee' : '#09090b')
   }
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem('ani-go-theme', next)
-  }
+  if (typeof localStorage !== 'undefined') localStorage.setItem('ani-go-theme', next)
 }
 
 function toggleTheme() {
   const before = typeof document !== 'undefined' ? document.documentElement?.getAttribute('data-theme') : null
-  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
-    window.dispatchEvent?.(new CustomEvent('anigo-toggle-theme-mode'))
-  }
+  emitWindowEvent('anigo-toggle-theme-mode')
   const after = typeof document !== 'undefined' ? document.documentElement?.getAttribute('data-theme') : null
-  if (!after || after === before) {
-    applyTheme(currentTheme.value === 'anigo-dark' ? 'anigo-light' : 'anigo-dark')
-  }
+  if (!after || after === before) applyTheme(currentTheme.value === 'anigo-dark' ? 'anigo-light' : 'anigo-dark')
 }
 
 function openThemeStudio() {
   isUserMenuOpen.value = false
   isDrawerOpen.value = false
-  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
-    window.dispatchEvent?.(new CustomEvent('anigo-open-theme-studio'))
-  }
+  emitWindowEvent('anigo-open-theme-studio')
 }
 
 function onThemeChanged(event: Event) {
   const mode = (event as CustomEvent).detail?.mode
-  if (mode === 'anigo-light' || mode === 'anigo-dark') {
-    currentTheme.value = mode
-  }
+  if (mode === 'anigo-light' || mode === 'anigo-dark') currentTheme.value = mode
 }
 
 const { currentVersion, latestVersion, hasNewVersion, checkGitHubUpdate, updating, updateProgress, triggerUpdate, canSelfUpdate } = useVersion()
 
-interface Toast {
-  id: number
-  message: string
-  type: 'success' | 'error' | 'info'
-}
-
+interface Toast { id: number; message: string; type: 'success' | 'error' | 'info' }
 const toasts = ref<Toast[]>([])
 let toastId = 0
 const toastTimers = new Set<number>()
@@ -98,43 +87,28 @@ function showToast(message: string, type: 'success' | 'error' | 'info' = 'succes
   }, 3000)
   toastTimers.add(timerId)
 }
-
 window.showToast = showToast
 
 function isValidAvatarUrl(raw?: string): boolean {
   const v = (raw || '').trim()
-  if (!v) return false
-  return /^(?:\/|https?:\/\/|data:image\/)/i.test(v)
+  return Boolean(v) && /^(?:\/|https?:\/\/|data:image\/)/i.test(v)
 }
 
 function proxyImage(url: string | undefined): string {
-  if (!url) return ''
-  const trimmed = url.trim()
+  const trimmed = (url || '').trim()
   if (!trimmed) return ''
-  if (trimmed.startsWith('/api/') || trimmed.startsWith('data:image/') || trimmed.includes('api/proxy/image')) {
-    return trimmed
-  }
-  const target = trimmed.startsWith('//') ? 'https:' + trimmed : trimmed
-  return `/api/proxy/image?url=${encodeURIComponent(target)}`
+  if (trimmed.startsWith('/api/') || trimmed.startsWith('data:image/') || trimmed.includes('api/proxy/image')) return trimmed
+  return `/api/proxy/image?url=${encodeURIComponent(trimmed.startsWith('//') ? 'https:' + trimmed : trimmed)}`
 }
 
-const resolvedAvatarSrc = computed(() => {
-  if (avatarBroken.value || !isValidAvatarUrl(userAvatar.value)) return ''
-  return proxyImage(userAvatar.value)
-})
-
+const resolvedAvatarSrc = computed(() => (avatarBroken.value || !isValidAvatarUrl(userAvatar.value) ? '' : proxyImage(userAvatar.value)))
 const userInitial = computed(() => (username.value?.trim().slice(0, 1).toUpperCase() || 'A'))
-
-function toggleLanguage() {
-  void setAppLocale(locale.value === 'zh' ? 'en' : 'zh')
-}
+const toggleLanguage = () => { void setAppLocale(locale.value === 'zh' ? 'en' : 'zh') }
 
 function openAlertCenter() {
   isDrawerOpen.value = false
   isUserMenuOpen.value = false
-  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
-    window.dispatchEvent?.(new CustomEvent('anigo-open-alert-center'))
-  }
+  emitWindowEvent('anigo-open-alert-center')
 }
 
 function onBgmTokenStatusUpdated(event: Event) {
@@ -145,16 +119,10 @@ function onBgmTokenStatusUpdated(event: Event) {
 
 function onAlertsUnreadUpdated(event: Event) {
   const count = Number((event as CustomEvent).detail)
-  if (!Number.isNaN(count) && count >= 0) {
-    unreadAlertCount.value = count
-  }
+  if (!Number.isNaN(count) && count >= 0) unreadAlertCount.value = count
 }
 
-function openCommandPalette() {
-  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
-    window.dispatchEvent?.(new CustomEvent('anigo-open-command-palette'))
-  }
-}
+const openCommandPalette = () => emitWindowEvent('anigo-open-command-palette')
 
 function updateAvatar(event: Event) {
   const url = (event as CustomEvent).detail
@@ -166,35 +134,24 @@ function updateAvatar(event: Event) {
 
 function handleDocClick(event: MouseEvent) {
   const target = event.target as HTMLElement | null
-  if (target && !target.closest('[data-user-menu]')) {
-    isUserMenuOpen.value = false
-  }
+  if (target && !target.closest('[data-user-menu]')) isUserMenuOpen.value = false
 }
 
 function handleLayoutKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
-  if (isDrawerOpen.value) {
-    closeDrawer()
-    return
-  }
-  if (isUserMenuOpen.value) {
-    isUserMenuOpen.value = false
-  }
+  if (isDrawerOpen.value) { closeDrawer(); return }
+  if (isUserMenuOpen.value) isUserMenuOpen.value = false
 }
 
 onUnmounted(() => {
-  for (const timerId of toastTimers) {
-    window.clearTimeout(timerId)
-  }
+  for (const timerId of toastTimers) window.clearTimeout(timerId)
   toastTimers.clear()
   window.removeEventListener?.('avatar-updated', updateAvatar)
   window.removeEventListener?.('anigo-theme-changed', onThemeChanged)
   window.removeEventListener?.('anigo-alerts-unread-updated', onAlertsUnreadUpdated)
   window.removeEventListener?.('anigo-bgm-token-status-updated', onBgmTokenStatusUpdated)
   window.removeEventListener?.('keydown', handleLayoutKeydown)
-  if (typeof document !== 'undefined') {
-    document.removeEventListener?.('click', handleDocClick)
-  }
+  if (typeof document !== 'undefined') document.removeEventListener?.('click', handleDocClick)
 })
 
 onMounted(async () => {
@@ -206,11 +163,8 @@ onMounted(async () => {
   if (typeof document !== 'undefined') {
     document.addEventListener?.('click', handleDocClick)
     const domTheme = document.documentElement?.getAttribute('data-theme')
-    if (domTheme === 'anigo-light' || domTheme === 'anigo-dark') {
-      currentTheme.value = domTheme
-    } else {
-      document.documentElement?.setAttribute('data-theme', currentTheme.value)
-    }
+    if (domTheme === 'anigo-light' || domTheme === 'anigo-dark') currentTheme.value = domTheme
+    else document.documentElement?.setAttribute('data-theme', currentTheme.value)
   }
   void loadCurrentVersion()
   try {
@@ -221,15 +175,11 @@ onMounted(async () => {
     isDefaultPassword.value = !!data.is_default_password
   } catch { /* 401 handled by interceptor */ }
 
-  // 若后台配置开启了自动检查更新，则在启动后静默探测，并水合主题配置
   try {
     const { data: settings } = await request.get('/settings')
-    if (settings.AUTO_CHECK_UPDATE === 'true') {
-      checkGitHubUpdate()
-    }
-    if ((settings.UI_THEME_PACK || settings.UI_THEME_STYLE || settings.UI_CUSTOM_THEMES) &&
-        typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
-      window.dispatchEvent?.(new CustomEvent('anigo-hydrate-theme-settings', { detail: settings }))
+    if (settings.AUTO_CHECK_UPDATE === 'true') checkGitHubUpdate()
+    if (settings.UI_THEME_PACK || settings.UI_THEME_STYLE || settings.UI_CUSTOM_THEMES) {
+      emitWindowEvent('anigo-hydrate-theme-settings', settings)
     }
   } catch (e) {
     console.error('Failed to fetch settings for update check:', e)
@@ -256,13 +206,8 @@ const nav = computed(() => [
   { path: '/settings', label: t('nav.settings'), icon: Settings },
 ])
 
-const themeLabel = computed(() => (
-  currentTheme.value === 'anigo-dark' ? t('nav.themeLight') : t('nav.themeDark')
-))
-
-function closeDrawer() {
-  isDrawerOpen.value = false
-}
+const themeLabel = computed(() => (currentTheme.value === 'anigo-dark' ? t('nav.themeLight') : t('nav.themeDark')))
+const closeDrawer = () => { isDrawerOpen.value = false }
 </script>
 
 <template>
@@ -298,9 +243,7 @@ function closeDrawer() {
       <div class="flex min-w-0 items-center gap-2 cursor-pointer px-2" @click="router.push('/subscriptions')">
         <img src="/logo.png" alt="Ani-Go" class="w-6 h-6 shrink-0 rounded-md object-cover border border-[var(--v2-border)]" />
         <span class="shrink-0 text-sm font-bold tracking-tight text-[var(--v2-ink)]">Ani-Go</span>
-        <span v-if="currentVersion" :title="currentVersion" class="v2-pill font-mono text-[10px] min-w-0 max-w-[110px] truncate">
-          {{ currentVersion }}
-        </span>
+        <span v-if="currentVersion" :title="currentVersion" class="v2-pill font-mono text-[10px] min-w-0 max-w-[110px] truncate">{{ currentVersion }}</span>
       </div>
 
       <div class="flex items-center gap-1.5 shrink-0">
@@ -311,10 +254,7 @@ function closeDrawer() {
           @click="openAlertCenter"
         >
           <Bell :size="17" />
-          <span
-            v-if="unreadAlertCount > 0"
-            class="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[var(--v2-dock-bg)]"
-          ></span>
+          <span v-if="unreadAlertCount > 0" class="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[var(--v2-dock-bg)]"></span>
         </button>
         <div class="relative shrink-0" data-user-menu>
           <button
@@ -323,26 +263,16 @@ function closeDrawer() {
             :style="!resolvedAvatarSrc ? { background: 'linear-gradient(135deg, var(--v2-accent) 0%, #fb923c 100%)', color: '#fff' } : undefined"
             @click.stop="isUserMenuOpen = !isUserMenuOpen"
           >
-            <img
-              v-if="resolvedAvatarSrc"
-              :src="resolvedAvatarSrc"
-              :alt="username || 'admin'"
-              class="w-full h-full object-cover"
-              @error="avatarBroken = true"
-            />
+            <img v-if="resolvedAvatarSrc" :src="resolvedAvatarSrc" :alt="username || 'admin'" class="w-full h-full object-cover" @error="avatarBroken = true" />
             <span v-else>{{ userInitial }}</span>
           </button>
 
-          <div
-            v-if="isUserMenuOpen"
-            class="absolute right-0 mt-2 w-48 v2-panel p-1.5 shadow-xl z-50 border border-[var(--v2-border-strong)]"
-          >
+          <div v-if="isUserMenuOpen" class="absolute right-0 mt-2 w-48 v2-panel p-1.5 shadow-xl z-50 border border-[var(--v2-border-strong)]">
             <ul class="m-0 p-0 list-none">
               <li class="px-3 py-1.5 text-xs font-semibold text-[var(--v2-ink-muted)] truncate">{{ username || 'admin' }}</li>
             </ul>
             <button type="button" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-[var(--v2-surface-2)]" @click="openThemeStudio">
-              <Palette :size="14" class="text-[var(--v2-accent)]" />
-              <span>{{ t('nav.themes') }}</span>
+              <Palette :size="14" class="text-[var(--v2-accent)]" /><span>{{ t('nav.themes') }}</span>
             </button>
             <button type="button" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-[var(--v2-surface-2)]" @click="toggleTheme">
               <Sun v-if="currentTheme === 'anigo-dark'" :size="14" class="text-[var(--v2-accent)]" />
@@ -350,20 +280,17 @@ function closeDrawer() {
               <span>{{ themeLabel }}</span>
             </button>
             <button type="button" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-[var(--v2-surface-2)]" @click="toggleLanguage">
-              <Languages :size="14" class="text-[var(--v2-accent)]" />
-              <span>{{ locale === 'zh' ? 'English' : '中文' }}</span>
+              <Languages :size="14" class="text-[var(--v2-accent)]" /><span>{{ locale === 'zh' ? 'English' : '中文' }}</span>
             </button>
             <div class="my-1 border-t border-[var(--v2-border)]"></div>
             <button type="button" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-red-400 hover:bg-red-500/10" @click="logout">
-              <LogOut :size="14" />
-              <span>{{ t('nav.logout') }}</span>
+              <LogOut :size="14" /><span>{{ t('nav.logout') }}</span>
             </button>
           </div>
         </div>
       </div>
     </header>
 
-    <!-- 顶部告警横幅（默认密码 / Bangumi Token 失效） -->
     <LayoutAlertBanners
       :show-default-password-alert="isDefaultPassword && !dismissDefaultPasswordAlert"
       :show-bgm-token-expired-alert="bgmTokenExpired && !dismissBgmTokenAlert"
@@ -371,7 +298,6 @@ function closeDrawer() {
       @dismiss-bgm-token="dismissBgmTokenAlert = true"
     />
 
-    <!-- 主路由视口 -->
     <main class="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-24 lg:pb-10 max-w-[1440px] mx-auto w-full min-w-0 overflow-x-hidden">
       <router-view v-slot="{ Component }">
         <transition name="page" mode="out-in">
@@ -393,25 +319,10 @@ function closeDrawer() {
       </div>
     </footer>
 
-    <!-- 移动端底部固定导航栏 -->
-    <nav class="fixed bottom-0 left-0 right-0 z-40 bg-[var(--v2-dock-bg)] backdrop-blur-xl border-t border-[var(--v2-border)] px-1.5 py-1 flex items-center justify-around lg:hidden pb-[env(safe-area-inset-bottom,6px)]">
-      <router-link
-        v-for="item in nav"
-        :key="item.path"
-        :to="item.path"
-        class="flex flex-col items-center justify-center py-1 px-2 rounded-lg transition-colors min-w-[52px]"
-        :class="route.path.startsWith(item.path) ? 'text-[var(--v2-accent)] font-semibold' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)] font-medium'"
-      >
-        <component :is="item.icon" :size="18" />
-        <span class="text-[11px] mt-0.5 whitespace-nowrap">{{ item.label }}</span>
-      </router-link>
-    </nav>
+    <LayoutMobileBottomNav :nav="nav" :current-path="route.path || ''" />
 
     <!-- 共享堆叠容器：Toast 与新版本浮窗统一垂直堆叠，防止 375px 下相互重叠 -->
-    <div
-      data-testid="layout-floating-stack"
-      class="fixed bottom-20 lg:bottom-5 right-4 sm:right-5 z-[100] flex flex-col items-end gap-2.5 pointer-events-none"
-    >
+    <div data-testid="layout-floating-stack" class="fixed bottom-20 lg:bottom-5 right-4 sm:right-5 z-[100] flex flex-col items-end gap-2.5 pointer-events-none">
       <transition-group name="page">
         <div
           v-for="item in toasts"
@@ -441,7 +352,6 @@ function closeDrawer() {
       />
     </div>
 
-    <!-- 移动端侧滑导航抽屉 -->
     <LayoutMobileDrawer
       :is-open="isDrawerOpen"
       :nav="nav"
@@ -463,28 +373,7 @@ function closeDrawer() {
 </template>
 
 <style scoped>
-.page-enter-active,
-.page-leave-active {
-  transition: opacity 0.16s ease, transform 0.16s ease;
-}
-
-.page-enter-from {
-  opacity: 0;
-  transform: translateY(4px);
-}
-
-.page-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.16s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
+.page-enter-active, .page-leave-active { transition: opacity 0.16s ease, transform 0.16s ease; }
+.page-enter-from { opacity: 0; transform: translateY(4px); }
+.page-leave-to { opacity: 0; transform: translateY(-4px); }
 </style>

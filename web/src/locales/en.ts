@@ -1558,6 +1558,35 @@ export default {
         resumedSuccess: 'Task resumed',
         deletedSuccess: 'Task deleted',
       },
+      view: {
+        grouped: 'Group by Anime',
+        flat: 'Flat List',
+      },
+      filter: {
+        unimportedOnly: 'Unimported Only',
+      },
+      sort: {
+        label: 'Sort',
+        active: 'Active First',
+        speed: 'Speed',
+        progress: 'Progress',
+        size: 'Size',
+      },
+      pipeline: {
+        downloading: 'Downloading',
+        pending_import: 'Pending Import',
+        imported: 'Imported',
+        unlinked: 'Unlinked',
+      },
+      group: {
+        unlinked: 'Other / Unlinked Tasks',
+        viewSubscription: 'Subscription',
+        episodeCount: '{count} eps',
+        importedSummary: 'Imported {imported}/{total}',
+        collapse: 'Collapse',
+        expand: 'Expand',
+        eta: 'ETA {eta}',
+      },
       stats: {
         speedDown: 'Total Download Speed',
         speedUp: 'Total Upload Speed',

@@ -39,48 +39,243 @@ func (s *Server) handleListDownloads(w http.ResponseWriter, r *http.Request) {
 	}
 
 	type downloadResponse struct {
-		Hash          string  `json:"hash"`
-		Name          string  `json:"name"`
-		SavePath      string  `json:"save_path"`
-		Status        string  `json:"status"`
-		DisplayStatus string  `json:"display_status"`
-		CanPause      bool    `json:"can_pause"`
-		CanResume     bool    `json:"can_resume"`
-		Complete      bool    `json:"complete"`
-		Progress      float32 `json:"progress"`
-		SpeedDown     int64   `json:"speed_down"`
-		SpeedUp       int64   `json:"speed_up"`
-		Size          int64   `json:"size"`
-		Done          int64   `json:"done"`
-		Uploaded      int64   `json:"uploaded"`
-		Ratio         float64 `json:"ratio"`
-		SeedingTime   int64   `json:"seeding_time"`
+		Hash           string   `json:"hash"`
+		Name           string   `json:"name"`
+		SavePath       string   `json:"save_path"`
+		Status         string   `json:"status"`
+		DisplayStatus  string   `json:"display_status"`
+		CanPause       bool     `json:"can_pause"`
+		CanResume      bool     `json:"can_resume"`
+		Complete       bool     `json:"complete"`
+		Progress       float32  `json:"progress"`
+		SpeedDown      int64    `json:"speed_down"`
+		SpeedUp        int64    `json:"speed_up"`
+		Size           int64    `json:"size"`
+		Done           int64    `json:"done"`
+		Uploaded       int64    `json:"uploaded"`
+		Ratio          float64  `json:"ratio"`
+		SeedingTime    int64    `json:"seeding_time"`
+		SubscriptionID uint     `json:"subscription_id,omitempty"`
+		AnimeTitle     string   `json:"anime_title,omitempty"`
+		CoverURL       string   `json:"cover_url,omitempty"`
+		EpisodeNumber  *float32 `json:"episode_number,omitempty"`
+		ReleaseGroup   string   `json:"release_group,omitempty"`
+		Resolution     string   `json:"resolution,omitempty"`
+		PipelineStatus string   `json:"pipeline_status"`
 	}
 
+	enricher := loadDownloadEnricher(r.Context())
 	result := make([]downloadResponse, 0, len(tasks))
 	for _, t := range tasks {
 		complete := t.IsComplete()
+		meta := enricher.enrich(t, complete)
 		result = append(result, downloadResponse{
-			Hash:          t.Hash,
-			Name:          t.Name,
-			SavePath:      t.SavePath,
-			Status:        t.Status,
-			DisplayStatus: downloadDisplayStatus(t.Status, complete),
-			CanPause:      downloader.CanPause(t.Status),
-			CanResume:     downloader.CanResume(t.Status),
-			Complete:      complete,
-			Progress:      t.Progress,
-			SpeedDown:     t.SpeedDown,
-			SpeedUp:       t.SpeedUp,
-			Size:          t.Size,
-			Done:          t.Done,
-			Uploaded:      t.Uploaded,
-			Ratio:         t.Ratio,
-			SeedingTime:   t.SeedingTime,
+			Hash:           t.Hash,
+			Name:           t.Name,
+			SavePath:       t.SavePath,
+			Status:         t.Status,
+			DisplayStatus:  downloadDisplayStatus(t.Status, complete),
+			CanPause:       downloader.CanPause(t.Status),
+			CanResume:      downloader.CanResume(t.Status),
+			Complete:       complete,
+			Progress:       t.Progress,
+			SpeedDown:      t.SpeedDown,
+			SpeedUp:        t.SpeedUp,
+			Size:           t.Size,
+			Done:           t.Done,
+			Uploaded:       t.Uploaded,
+			Ratio:          t.Ratio,
+			SeedingTime:    t.SeedingTime,
+			SubscriptionID: meta.SubscriptionID,
+			AnimeTitle:     meta.AnimeTitle,
+			CoverURL:       meta.CoverURL,
+			EpisodeNumber:  meta.EpisodeNumber,
+			ReleaseGroup:   meta.ReleaseGroup,
+			Resolution:     meta.Resolution,
+			PipelineStatus: meta.PipelineStatus,
 		})
 	}
 
 	writeJSON(w, http.StatusOK, result)
+}
+
+type downloadEnrichedMeta struct {
+	SubscriptionID uint
+	AnimeTitle     string
+	CoverURL       string
+	EpisodeNumber  *float32
+	ReleaseGroup   string
+	Resolution     string
+	PipelineStatus string
+}
+
+type downloadEnricher struct {
+	episodeByHash     map[string]database.Episode
+	episodeByOrigName map[string]database.Episode
+	episodeByPathKey  map[string]database.Episode
+	subByID           map[uint]database.Subscription
+	subs              []database.Subscription
+}
+
+func normalizeDownloadPath(raw string) string {
+	s := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
+	s = strings.TrimRight(s, "/")
+	return strings.ToLower(s)
+}
+
+func loadDownloadEnricher(ctx context.Context) *downloadEnricher {
+	e := &downloadEnricher{
+		episodeByHash:     make(map[string]database.Episode),
+		episodeByOrigName: make(map[string]database.Episode),
+		episodeByPathKey:  make(map[string]database.Episode),
+		subByID:           make(map[uint]database.Subscription),
+	}
+	if database.DB == nil {
+		return e
+	}
+	db := database.DB.WithContext(ctx)
+	var subs []database.Subscription
+	if err := db.Find(&subs).Error; err == nil {
+		e.subs = subs
+		for _, sub := range subs {
+			e.subByID[sub.ID] = sub
+		}
+	}
+	var eps []database.Episode
+	if err := db.Order("updated_at DESC, id DESC").Find(&eps).Error; err == nil {
+		for _, ep := range eps {
+			if h := strings.ToLower(strings.TrimSpace(ep.TorrentHash)); h != "" {
+				if _, exists := e.episodeByHash[h]; !exists {
+					e.episodeByHash[h] = ep
+				}
+			}
+			if orig := strings.ToLower(strings.TrimSpace(ep.OriginalName)); orig != "" {
+				if _, exists := e.episodeByOrigName[orig]; !exists {
+					e.episodeByOrigName[orig] = ep
+				}
+			}
+			if root := normalizeDownloadPath(ep.DownloadRoot); root != "" && strings.TrimSpace(ep.SourceFile) != "" {
+				src := strings.ToLower(strings.TrimSpace(strings.ReplaceAll(ep.SourceFile, "\\", "/")))
+				key := root + "|" + src
+				if _, exists := e.episodeByPathKey[key]; !exists {
+					e.episodeByPathKey[key] = ep
+				}
+			}
+		}
+	}
+	return e
+}
+
+func (e *downloadEnricher) enrich(t core.DownloadTask, complete bool) downloadEnrichedMeta {
+	meta := downloadEnrichedMeta{PipelineStatus: "unlinked"}
+	if e == nil {
+		return meta
+	}
+
+	var matchedEp *database.Episode
+	if h := strings.ToLower(strings.TrimSpace(t.Hash)); h != "" {
+		if ep, ok := e.episodeByHash[h]; ok {
+			cp := ep
+			matchedEp = &cp
+		}
+	}
+	if matchedEp == nil {
+		if name := strings.ToLower(strings.TrimSpace(t.Name)); name != "" {
+			if ep, ok := e.episodeByOrigName[name]; ok {
+				cp := ep
+				matchedEp = &cp
+			} else if saveNorm := normalizeDownloadPath(t.SavePath); saveNorm != "" {
+				if ep, ok := e.episodeByPathKey[saveNorm+"|"+name]; ok {
+					cp := ep
+					matchedEp = &cp
+				}
+			}
+		}
+	}
+
+	var matchedSub *database.Subscription
+	if matchedEp != nil {
+		if sub, ok := e.subByID[matchedEp.SubscriptionID]; ok {
+			cp := sub
+			matchedSub = &cp
+		}
+	}
+	if matchedSub == nil {
+		saveNorm := normalizeDownloadPath(t.SavePath)
+		if saveNorm != "" {
+			bestLen := 0
+			for i := range e.subs {
+				sub := e.subs[i]
+				if cp := normalizeDownloadPath(sub.CustomPath); cp != "" && (saveNorm == cp || strings.HasPrefix(saveNorm, cp+"/")) {
+					if len(cp) > bestLen {
+						bestLen = len(cp)
+						subCopy := sub
+						matchedSub = &subCopy
+					}
+				}
+			}
+			if matchedSub == nil {
+				for i := range e.subs {
+					sub := e.subs[i]
+					for _, cand := range []string{sub.TitleCN, sub.TitleJP, sub.TitleEN} {
+						c := strings.ToLower(strings.TrimSpace(cand))
+						if len(c) >= 2 && (strings.HasSuffix(saveNorm, "/"+c) || strings.Contains(saveNorm, "/"+c+"/")) {
+							subCopy := sub
+							matchedSub = &subCopy
+							break
+						}
+					}
+					if matchedSub != nil {
+						break
+					}
+				}
+			}
+		}
+	}
+
+	if matchedSub != nil {
+		meta.SubscriptionID = matchedSub.ID
+		meta.AnimeTitle = strings.TrimSpace(matchedSub.TitleCN)
+		if meta.AnimeTitle == "" {
+			meta.AnimeTitle = strings.TrimSpace(matchedSub.TitleJP)
+		}
+		if meta.AnimeTitle == "" {
+			meta.AnimeTitle = strings.TrimSpace(matchedSub.TitleEN)
+		}
+		meta.CoverURL = strings.TrimSpace(matchedSub.CoverURL)
+		meta.ReleaseGroup = strings.TrimSpace(matchedSub.SubgroupName)
+	}
+	if matchedEp != nil {
+		if meta.SubscriptionID == 0 {
+			meta.SubscriptionID = matchedEp.SubscriptionID
+		}
+		if matchedEp.Number > 0 {
+			n := matchedEp.Number
+			meta.EpisodeNumber = &n
+		}
+		if g := strings.TrimSpace(matchedEp.GroupName); g != "" {
+			meta.ReleaseGroup = g
+		}
+		if r := strings.TrimSpace(matchedEp.Resolution); r != "" {
+			meta.Resolution = r
+		}
+		if strings.EqualFold(strings.TrimSpace(matchedEp.Status), "organized") || (strings.TrimSpace(matchedEp.FinalPath) != "" && matchedEp.OrganizedAt != nil) {
+			meta.PipelineStatus = "imported"
+		} else if complete || strings.EqualFold(strings.TrimSpace(matchedEp.Status), "downloaded") || strings.EqualFold(strings.TrimSpace(matchedEp.Status), "needs_review") || strings.EqualFold(strings.TrimSpace(matchedEp.Status), "organizing") {
+			meta.PipelineStatus = "pending_import"
+		} else {
+			meta.PipelineStatus = "downloading"
+		}
+		return meta
+	}
+	if matchedSub != nil {
+		if complete {
+			meta.PipelineStatus = "pending_import"
+		} else {
+			meta.PipelineStatus = "downloading"
+		}
+	}
+	return meta
 }
 
 // 展示状态统一转换，API 同时保留下载器的原始状态供调用方查询。
