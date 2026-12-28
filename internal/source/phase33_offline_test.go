@@ -57,6 +57,7 @@ func TestPhase33C_AnimeToshoThirdEOFWapsCooldownAndNoDoubleWarn(t *testing.T) {
 
 	at := NewAnimeToshoSource("animetosho.test")
 	at.eofThreshold = 3
+	at.retryDelays = nil
 	at.cooldownDuration = 2 * time.Minute
 	at.httpClient = &http.Client{
 		Transport: animeToshoRoundTripFunc(func(r *http.Request) (*http.Response, error) {

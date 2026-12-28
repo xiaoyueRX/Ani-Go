@@ -119,6 +119,8 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     if (name === '../composables/useRemoteRelay') return loadSandboxedTs('composables/useRemoteRelay')
     if (name === '../composables/useDownloadsPolling') return loadSandboxedTs('composables/useDownloadsPolling')
     if (name === '../composables/useDownloadsActions') return loadSandboxedTs('composables/useDownloadsActions')
+    if (name === '../composables/useDownloadsData') return loadSandboxedTs('composables/useDownloadsData')
+    if (name === './useDownloadsPolling') return loadSandboxedTs('composables/useDownloadsPolling')
     if (name === '../composables/useSubscriptionDetailActions') return loadSandboxedTs('composables/useSubscriptionDetailActions')
     if (name === '../composables/useSubscriptionDetailState') return loadSandboxedTs('composables/useSubscriptionDetailState')
     if (name === '../composables/useQBHealthPanel') return loadSandboxedTs('composables/useQBHealthPanel')

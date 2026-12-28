@@ -38,6 +38,7 @@ func TestMultiSourceCachesAnimeToshoCooldownAcrossSearches(t *testing.T) {
 
 	tosho := NewAnimeToshoSource("feed.animetosho.test")
 	tosho.eofThreshold = 3
+	tosho.retryDelays = nil
 	tosho.cooldownDuration = 3 * time.Minute
 	tosho.now = func() time.Time { return now }
 	tosho.httpClient = &http.Client{

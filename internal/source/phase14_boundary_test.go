@@ -19,6 +19,7 @@ func TestAnimeTosho_EOFCircuitBreakerAndRecovery(t *testing.T) {
 
 	src := NewAnimeToshoSource("feed.animetosho.test")
 	src.eofThreshold = 2
+	src.retryDelays = nil
 	src.cooldownDuration = 60 * time.Second
 	src.now = func() time.Time { return now }
 	src.httpClient = &http.Client{

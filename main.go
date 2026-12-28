@@ -348,7 +348,7 @@ func printConfig(cfg *config.Config) {
 	if configured, src := resolveEffectivePersonalRSS(cfg.Mikan.PersonalRSSURL, dbRSSURL); configured {
 		fmt.Printf("✅ Mikan 个人 RSS: 已配置 (%s)\n", src)
 	} else {
-		fmt.Println("⚠️  Mikan 个人 RSS: 未配置")
+		fmt.Println("ℹ️  Mikan 个人 RSS: 未配置")
 		fmt.Println("   设置方法: export MIKAN_RSS_URL=\"https://mikanani.me/RSS/MyBangumi?token=YOUR_TOKEN\"")
 	}
 	switch cfg.Downloaders.Default {

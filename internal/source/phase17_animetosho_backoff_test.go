@@ -25,6 +25,7 @@ func TestAnimeTosho_Phase17_TransientDisconnectExponentialBackoffAndReset(t *tes
 
 	src := NewAnimeToshoSource("feed.animetosho.test")
 	src.eofThreshold = 2
+	src.retryDelays = nil
 	src.cooldownDuration = 30 * time.Second
 	src.maxCooldownDuration = 90 * time.Second
 	src.now = func() time.Time { return now }
