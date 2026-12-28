@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
+	"github.com/xiaoyueRX/Ani-Go/internal/metadata"
 	"github.com/xiaoyueRX/Ani-Go/internal/parser"
 	"github.com/xiaoyueRX/Ani-Go/internal/source"
 )
@@ -64,6 +65,12 @@ type SourceHealthStats struct {
 	AnimeToshoCooldownActive       bool   `json:"animetosho_cooldown_active"`
 	AnimeToshoCooldownRemainingSec int64  `json:"animetosho_cooldown_remaining_sec"`
 	AnimeToshoCooldownSkipped      uint64 `json:"animetosho_cooldown_skipped"`
+	ACGRIPCooldownActive           bool   `json:"acgrip_cooldown_active,omitempty"`
+	ACGRIPCooldownRemainingSec     int64  `json:"acgrip_cooldown_remaining_sec,omitempty"`
+	ACGRIPCooldownSkipped          uint64 `json:"acgrip_cooldown_skipped,omitempty"`
+	BGMAuthCooldownActive          bool   `json:"bgm_auth_cooldown_active,omitempty"`
+	BGMAuthCooldownRemainingSec    int64  `json:"bgm_auth_cooldown_remaining_sec,omitempty"`
+	BGMAuthCooldownSkipped         uint64 `json:"bgm_auth_cooldown_skipped,omitempty"`
 }
 
 // SystemCacheStatsResponse 汇总各缓存层命中率、磁盘占用、资源站健康与运行时长
@@ -198,6 +205,21 @@ func (s *Server) buildCacheStatsResponse() SystemCacheStatsResponse {
 		sourceHealth.AnimeToshoCooldownActive = snap.AnimeToshoCooldownActive
 		sourceHealth.AnimeToshoCooldownRemainingSec = snap.AnimeToshoCooldownRemainingSec
 		sourceHealth.AnimeToshoCooldownSkipped = snap.AnimeToshoCooldownSkipped
+		sourceHealth.ACGRIPCooldownActive = snap.ACGRIPCooldownActive
+		sourceHealth.ACGRIPCooldownRemainingSec = snap.ACGRIPCooldownRemainingSec
+		sourceHealth.ACGRIPCooldownSkipped = snap.ACGRIPCooldownSkipped
+	case *source.ACGRIPSource:
+		rem := src.CooldownRemaining()
+		var remSec int64
+		if rem > 0 {
+			remSec = int64(math.Ceil(rem.Seconds()))
+			if remSec < 1 {
+				remSec = 1
+			}
+		}
+		sourceHealth.ACGRIPCooldownActive = rem > 0
+		sourceHealth.ACGRIPCooldownRemainingSec = remSec
+		sourceHealth.ACGRIPCooldownSkipped = src.CooldownSkippedCount()
 	case *source.AnimeToshoSource:
 		rem := src.CooldownRemaining()
 		var remSec int64
@@ -210,6 +232,21 @@ func (s *Server) buildCacheStatsResponse() SystemCacheStatsResponse {
 		sourceHealth.AnimeToshoCooldownActive = rem > 0
 		sourceHealth.AnimeToshoCooldownRemainingSec = remSec
 		sourceHealth.AnimeToshoCooldownSkipped = src.CooldownSkippedCount()
+	}
+
+	if bgm, ok := s.md.(*metadata.BGMTVProvider); ok && bgm != nil {
+		if active, rem, skipped := bgm.AuthCooldownStatus(); active || skipped > 0 {
+			var remSec int64
+			if rem > 0 {
+				remSec = int64(math.Ceil(rem.Seconds()))
+				if remSec < 1 {
+					remSec = 1
+				}
+			}
+			sourceHealth.BGMAuthCooldownActive = active
+			sourceHealth.BGMAuthCooldownRemainingSec = remSec
+			sourceHealth.BGMAuthCooldownSkipped = skipped
+		}
 	}
 
 	// 6. 服务运行时长（秒）

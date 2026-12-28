@@ -1130,6 +1130,20 @@ func (p *BGMTVProvider) resetAuthCooldownForToken(token string) {
 	p.mu.Unlock()
 }
 
+// AuthCooldownStatus 返回当前 UserToken 401/403 冷却状态、剩余时间与跳过次数。
+func (p *BGMTVProvider) AuthCooldownStatus() (bool, time.Duration, uint64) {
+	if p == nil {
+		return false, 0, 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := p.now()
+	if p.authCooldownUntil.IsZero() || !now.Before(p.authCooldownUntil) {
+		return false, 0, uint64(p.authCooldownSkipped)
+	}
+	return true, p.authCooldownUntil.Sub(now), uint64(p.authCooldownSkipped)
+}
+
 // ResetAuthCooldown 清空鉴权失败冷却状态（供测试或手动重连使用）。
 func (p *BGMTVProvider) ResetAuthCooldown() {
 	p.mu.Lock()

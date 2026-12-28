@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Check, SlidersHorizontal, StepForward } from 'lucide-vue-next'
+import { Check, StepForward } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import SubscriptionRuleEditor from './v2/SubscriptionRuleEditor.vue'
+import SubscriptionWashOverrideForm from './SubscriptionWashOverrideForm.vue'
+import { useWashOverrideForm } from '../composables/useWashOverrideForm'
 
 const { t } = useI18n()
 
-const props = defineProps<{
-  sub: Record<string, any>
-}>()
-
+const props = defineProps<{ sub: Record<string, any> }>()
 const emit = defineEmits<{ save: [updated: Record<string, any>]; cancel: [] }>()
 
 const titleCN = ref(props.sub.title_cn)
@@ -30,93 +29,25 @@ const excludedKeywords = ref(props.sub.excluded_keywords || '[]')
 const skipBulkUpdate = ref(props.sub.skip_bulk_update || false)
 const allowedSubgroups = ref(props.sub.allowed_subgroups || '[]')
 const stallTimeoutHours = ref(props.sub.stall_timeout_hours || 0)
-
-function parseInitialWashOverride(raw: unknown): Record<string, any> {
-  if (typeof raw !== 'string' || !raw.trim()) return {}
-  try {
-    const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? parsed : {}
-  } catch {
-    return {}
-  }
-}
-
-const initialWashRaw = typeof props.sub.wash_policy_json === 'string' ? props.sub.wash_policy_json.trim() : ''
-const initialWashObj = parseInitialWashOverride(initialWashRaw)
-const washEnabledMode = ref<'inherit' | 'enabled' | 'disabled'>(
-  initialWashObj.enabled === true ? 'enabled' : initialWashObj.enabled === false ? 'disabled' : 'inherit'
-)
-const washDryRunMode = ref<'inherit' | 'on' | 'off'>(
-  initialWashObj.dry_run === true ? 'on' : initialWashObj.dry_run === false ? 'off' : 'inherit'
-)
-const washMinScoreDelta = ref<string>(
-  typeof initialWashObj.min_score_delta === 'number' ? String(initialWashObj.min_score_delta) : ''
-)
-const washCleanupPolicy = ref<'inherit' | 'delayed' | 'immediate'>(
-  initialWashObj.cleanup_policy === 'delayed' || initialWashObj.cleanup_policy === 'immediate'
-    ? initialWashObj.cleanup_policy
-    : 'inherit'
-)
-const washCleanupDelayHours = ref<string>(
-  typeof initialWashObj.cleanup_delay_hours === 'number' ? String(initialWashObj.cleanup_delay_hours) : ''
-)
-const washSubgroupOrder = ref<string>(
-  Array.isArray(initialWashObj.subgroup_weights)
-    ? initialWashObj.subgroup_weights.map((item: any) => String(item?.name || '').trim()).filter(Boolean).join(', ')
-    : ''
-)
-
-function buildWashPolicyJSON(): string {
-  const ov: Record<string, any> = { ...initialWashObj }
-  delete ov.enabled
-  delete ov.dry_run
-  delete ov.min_score_delta
-  delete ov.cleanup_policy
-  delete ov.cleanup_delay_hours
-  delete ov.subgroup_weights
-  if (washEnabledMode.value === 'enabled') ov.enabled = true
-  else if (washEnabledMode.value === 'disabled') ov.enabled = false
-
-  if (washDryRunMode.value === 'on') ov.dry_run = true
-  else if (washDryRunMode.value === 'off') ov.dry_run = false
-
-  const deltaStr = String(washMinScoreDelta.value ?? '').trim()
-  if (deltaStr !== '' && !Number.isNaN(Number(deltaStr))) {
-    ov.min_score_delta = Math.max(0, Math.round(Number(deltaStr)))
-  }
-
-  if (washCleanupPolicy.value !== 'inherit') {
-    ov.cleanup_policy = washCleanupPolicy.value
-  }
-
-  const delayStr = String(washCleanupDelayHours.value ?? '').trim()
-  if (delayStr !== '' && !Number.isNaN(Number(delayStr))) {
-    ov.cleanup_delay_hours = Math.max(1, Math.round(Number(delayStr)))
-  }
-
-  const groups = washSubgroupOrder.value
-    .split(/[,，]/)
-    .map(s => s.trim())
-    .filter(Boolean)
-  if (groups.length > 0) {
-    ov.subgroup_weights = groups.map((name, idx) => ({
-      name,
-      score: Math.max(50, 300 - idx * 40),
-    }))
-  }
-
-  if (Object.keys(ov).length === 0) return ''
-  return JSON.stringify(ov)
-}
-const initialWashSerialized = buildWashPolicyJSON()
 const subgroupSuggestions = ref<string[]>([])
+
+const {
+  washEnabledMode,
+  washDryRunMode,
+  washMinScoreDelta,
+  washCleanupPolicy,
+  washCleanupDelayHours,
+  washSubgroupOrder,
+  buildWashPolicyJSON,
+  initialWashSerialized,
+} = useWashOverrideForm(props.sub.wash_policy_json)
 
 onMounted(async () => {
   try {
     const { data } = await request.get<string[]>('/subgroups')
     if (Array.isArray(data)) subgroupSuggestions.value = data
   } catch {
-    // 测试环境或离线时使用内置常见字幕组列表
+    // fallback to built-in subgroup suggestions offline
   }
 })
 
@@ -144,7 +75,6 @@ function handleSubmit() {
   if (nextWashJSON !== initialWashSerialized) {
     u.wash_policy_json = nextWashJSON
   }
-
   if (Object.keys(u).length === 0) {
     emit('cancel')
     return
@@ -159,7 +89,6 @@ function handleSubmit() {
       <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.primary') }}</label>
       <input v-model="titleCN" type="text" class="v2-input" required />
     </div>
-
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
       <div class="space-y-1.5">
         <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.aliasEn') }}</label>
@@ -170,8 +99,7 @@ function handleSubmit() {
         <input v-model="titleJP" type="text" class="v2-input" />
       </div>
     </div>
-
-    <div class="grid grid-cols-3 gap-3.5">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
       <div class="space-y-1.5">
         <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.year') }}</label>
         <input v-model.number="year" type="number" class="v2-input font-mono" />
@@ -191,21 +119,17 @@ function handleSubmit() {
         </select>
       </div>
     </div>
-
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
       <div class="space-y-1.5">
         <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.releaseGroup') }}</label>
         <input v-model="subgroupName" type="text" list="edit-subgroup-suggestions" class="v2-input" />
-        <datalist id="edit-subgroup-suggestions">
-          <option v-for="sg in subgroupSuggestions" :key="sg" :value="sg" />
-        </datalist>
+        <datalist id="edit-subgroup-suggestions"><option v-for="sg in subgroupSuggestions" :key="sg" :value="sg" /></datalist>
       </div>
       <div class="space-y-1.5">
         <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.bangumiRef') }}</label>
         <input v-model="bangumiId" type="text" class="v2-input font-mono" placeholder="ID: 123456" />
       </div>
     </div>
-
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
       <div class="space-y-1.5">
         <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.totalEpisodes') }}</label>
@@ -213,93 +137,32 @@ function handleSubmit() {
       </div>
       <div class="space-y-1.5">
         <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.stallTimeoutHours') }}</label>
-        <input v-model.number="stallTimeoutHours" type="number" class="v2-input font-mono" placeholder="0 = 默认 (24h)" />
+        <input v-model.number="stallTimeoutHours" type="number" class="v2-input font-mono" :placeholder="t('edit.label.stallTimeoutPlaceholder')" />
       </div>
     </div>
-
     <div class="space-y-1.5">
       <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.rssUrl') }}</label>
-      <input
-        v-model="rssUrl"
-        type="url"
-        class="v2-input font-mono text-xs"
-        :placeholder="t('edit.label.rssPlaceholder')"
-      />
+      <input v-model="rssUrl" type="url" class="v2-input font-mono text-xs" :placeholder="t('edit.label.rssPlaceholder')" />
     </div>
-
     <div class="space-y-1.5">
       <label for="subscription-download-directory" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.pathOverride') }}</label>
       <input id="subscription-download-directory" v-model="customPath" type="text" class="v2-input font-mono text-xs" :placeholder="t('edit.label.defaultDownloadDirectory')" />
     </div>
-
     <div class="space-y-1.5">
       <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.rulesSection') }}</label>
-      <SubscriptionRuleEditor
-        v-model:filter-json="filterJson"
-        v-model:excluded-keywords="excludedKeywords"
-        v-model:allowed-subgroups="allowedSubgroups"
-        :subgroup-suggestions="subgroupSuggestions"
-      />
+      <SubscriptionRuleEditor v-model:filter-json="filterJson" v-model:excluded-keywords="excludedKeywords" v-model:allowed-subgroups="allowedSubgroups" :subgroup-suggestions="subgroupSuggestions" />
     </div>
-
-    <div class="v2-panel-muted p-4 space-y-3">
-      <div class="flex items-center gap-2">
-        <SlidersHorizontal :size="15" class="text-[var(--v2-accent)]" />
-        <p class="text-xs font-bold text-[var(--v2-ink)]">{{ t('edit.label.washOverrideTitle') }}</p>
-      </div>
-      <p class="text-[11px] text-[var(--v2-ink-muted)]">{{ t('edit.label.washOverrideDesc') }}</p>
-
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div class="space-y-1">
-          <label class="block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.washEnabled') }}</label>
-          <select v-model="washEnabledMode" class="v2-input text-xs cursor-pointer">
-            <option value="inherit">{{ t('edit.label.washInherit') }}</option>
-            <option value="enabled">{{ t('edit.label.washForceOn') }}</option>
-            <option value="disabled">{{ t('edit.label.washForceOff') }}</option>
-          </select>
-        </div>
-
-        <div class="space-y-1">
-          <label class="block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.washDryRun') }}</label>
-          <select v-model="washDryRunMode" class="v2-input text-xs cursor-pointer">
-            <option value="inherit">{{ t('edit.label.washInherit') }}</option>
-            <option value="on">{{ t('edit.label.washForceOn') }}</option>
-            <option value="off">{{ t('edit.label.washForceOff') }}</option>
-          </select>
-        </div>
-
-        <div class="space-y-1">
-          <label class="block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.washCleanupPolicy') }}</label>
-          <select v-model="washCleanupPolicy" class="v2-input text-xs cursor-pointer">
-            <option value="inherit">{{ t('edit.label.washInherit') }}</option>
-            <option value="delayed">{{ t('settings.washTab.policyDelayed') }}</option>
-            <option value="immediate">{{ t('settings.washTab.policyImmediate') }}</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="space-y-1">
-          <label class="block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.washMinDelta') }}</label>
-          <input v-model="washMinScoreDelta" type="number" min="0" class="v2-input font-mono text-xs" :placeholder="t('edit.label.washInheritPlaceholder')" />
-        </div>
-        <div class="space-y-1">
-          <label class="block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.washDelayHours') }}</label>
-          <input v-model="washCleanupDelayHours" type="number" min="1" class="v2-input font-mono text-xs" :placeholder="t('edit.label.washInheritPlaceholder')" />
-        </div>
-      </div>
-
-      <div class="space-y-1">
-        <label class="block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.washSubgroupOrder') }}</label>
-        <input v-model="washSubgroupOrder" type="text" class="v2-input text-xs" :placeholder="t('edit.label.washSubgroupOrderPlaceholder')" />
-      </div>
-    </div>
-
+    <SubscriptionWashOverrideForm
+      v-model:wash-enabled-mode="washEnabledMode"
+      v-model:wash-dry-run-mode="washDryRunMode"
+      v-model:wash-min-score-delta="washMinScoreDelta"
+      v-model:wash-cleanup-policy="washCleanupPolicy"
+      v-model:wash-cleanup-delay-hours="washCleanupDelayHours"
+      v-model:wash-subgroup-order="washSubgroupOrder"
+    />
     <div class="v2-panel-muted p-3.5 flex items-center justify-between gap-4">
       <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-full bg-emerald-500/15 flex items-center justify-center text-emerald-400 shrink-0">
-          <Check :size="17" />
-        </div>
+        <div class="w-9 h-9 rounded-full bg-emerald-500/15 flex items-center justify-center text-emerald-400 shrink-0"><Check :size="17" /></div>
         <div class="min-w-0">
           <p class="text-xs font-bold text-[var(--v2-ink)]">{{ t('edit.label.finalized') }}</p>
           <p class="text-[11px] text-[var(--v2-ink-muted)] truncate">{{ t('edit.label.finalizedDesc') }}</p>
@@ -307,12 +170,9 @@ function handleSubmit() {
       </div>
       <input v-model="completed" type="checkbox" class="toggle" />
     </div>
-
     <div class="v2-panel-muted p-3.5 flex items-center justify-between gap-4">
       <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-full bg-amber-500/15 flex items-center justify-center text-amber-400 shrink-0">
-          <StepForward :size="17" />
-        </div>
+        <div class="w-9 h-9 rounded-full bg-amber-500/15 flex items-center justify-center text-amber-400 shrink-0"><StepForward :size="17" /></div>
         <div class="min-w-0">
           <p class="text-xs font-bold text-[var(--v2-ink)]">{{ t('edit.label.skipBulkUpdate') }}</p>
           <p class="text-[11px] text-[var(--v2-ink-muted)] truncate">{{ t('edit.label.skipBulkUpdateDesc') }}</p>
@@ -320,7 +180,6 @@ function handleSubmit() {
       </div>
       <input v-model="skipBulkUpdate" type="checkbox" class="toggle" />
     </div>
-
     <div class="flex justify-end gap-2.5 pt-2">
       <button type="button" class="v2-btn v2-btn-ghost px-5" @click="emit('cancel')">{{ t('edit.abandon') }}</button>
       <button type="submit" class="v2-btn v2-btn-primary px-6">{{ t('edit.commit') }}</button>

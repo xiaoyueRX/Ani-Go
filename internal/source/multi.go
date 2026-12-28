@@ -151,6 +151,9 @@ type SourceHealthSnapshot struct {
 	AnimeToshoCooldownActive       bool   `json:"animetosho_cooldown_active"`
 	AnimeToshoCooldownRemainingSec int64  `json:"animetosho_cooldown_remaining_sec"`
 	AnimeToshoCooldownSkipped      uint64 `json:"animetosho_cooldown_skipped"`
+	ACGRIPCooldownActive           bool   `json:"acgrip_cooldown_active,omitempty"`
+	ACGRIPCooldownRemainingSec     int64  `json:"acgrip_cooldown_remaining_sec,omitempty"`
+	ACGRIPCooldownSkipped          uint64 `json:"acgrip_cooldown_skipped,omitempty"`
 }
 
 // AnimeToshoHealth 返回 AnimeTosho 当前熔断状态、剩余冷却秒数与累计跳过请求数
@@ -169,22 +172,37 @@ func (ms *MultiSource) AnimeToshoHealth() SourceHealthSnapshot {
 			}
 		}
 	}
-	if tosho == nil {
-		return SourceHealthSnapshot{}
+	snap := SourceHealthSnapshot{}
+	if tosho != nil {
+		rem := tosho.CooldownRemaining()
+		var remSec int64
+		if rem > 0 {
+			remSec = int64(math.Ceil(rem.Seconds()))
+			if remSec < 1 {
+				remSec = 1
+			}
+		}
+		snap.AnimeToshoCooldownActive = rem > 0
+		snap.AnimeToshoCooldownRemainingSec = remSec
+		snap.AnimeToshoCooldownSkipped = tosho.CooldownSkippedCount()
 	}
-	rem := tosho.CooldownRemaining()
-	var remSec int64
-	if rem > 0 {
-		remSec = int64(math.Ceil(rem.Seconds()))
-		if remSec < 1 {
-			remSec = 1
+	for _, src := range ms.sources {
+		if acg, ok := src.(*ACGRIPSource); ok {
+			rem := acg.CooldownRemaining()
+			var remSec int64
+			if rem > 0 {
+				remSec = int64(math.Ceil(rem.Seconds()))
+				if remSec < 1 {
+					remSec = 1
+				}
+			}
+			snap.ACGRIPCooldownActive = rem > 0
+			snap.ACGRIPCooldownRemainingSec = remSec
+			snap.ACGRIPCooldownSkipped = acg.CooldownSkippedCount()
+			break
 		}
 	}
-	return SourceHealthSnapshot{
-		AnimeToshoCooldownActive:       rem > 0,
-		AnimeToshoCooldownRemainingSec: remSec,
-		AnimeToshoCooldownSkipped:      tosho.CooldownSkippedCount(),
-	}
+	return snap
 }
 
 func (ms *MultiSource) FetchRSS(ctx context.Context, url string) ([]core.TorrentItem, error) {

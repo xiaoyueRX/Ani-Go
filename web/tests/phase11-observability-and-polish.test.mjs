@@ -49,7 +49,7 @@ test('Phase 11 i18n 词条 100% 对称且包含新增缓存层、熔断状态与
 })
 
 test('Phase 11 CacheStatsCard 支持 mikan_source、熔断状态徽标、uptime 与 375px updatedLabel 可见', () => {
-  const card = read('src/components/v2/CacheStatsCard.vue')
+  const card = [read('src/components/v2/CacheStatsCard.vue'), read('src/components/v2/CacheSourceHealthBadge.vue'), read('src/components/v2/CacheLayerCard.vue'), read('src/components/v2/cacheStatsFormat.ts')].join(' ')
   assert.ok(card.includes('mikan_source'), 'CacheStatsCard 应支持 mikan_source')
   assert.ok(card.includes('grid-cols-1 sm:grid-cols-2 xl:grid-cols-4'), '4 卡应自动使用 xl:grid-cols-4')
   assert.ok(card.includes('animetosho_cooldown_active'), 'CacheStatsCard 应渲染 AnimeTosho 熔断状态')

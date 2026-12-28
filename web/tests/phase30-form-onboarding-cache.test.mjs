@@ -113,7 +113,7 @@ test('Phase 30: OnboardingModal.vue < 260L and preserves all wizard invariants &
 })
 
 test('Phase 30: CacheStatsCard supports low-hit alert (N>=20 && <35%) and stale_hits display', () => {
-  const src = readWeb('src/components/v2/CacheStatsCard.vue')
+  const src = [readWeb('src/components/v2/CacheStatsCard.vue'), readWeb('src/components/v2/CacheLayerCard.vue'), readWeb('src/components/v2/cacheStatsFormat.ts')].join(' ')
   assert.match(src, /hits\s*\+\s*layer\.misses\s*>=\s*20\s*&&\s*layer\.hit_rate\s*<\s*35/, 'low hit rate guard should require >=20 samples and <35% hit rate')
   assert.ok(src.includes('bg-red-500/80'), 'low hit rate should use bg-red-500/80 progress bar')
   assert.ok(src.includes("t('cacheStats.lowHitRate')"), 'low hit rate badge should use i18n key')

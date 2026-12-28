@@ -1463,6 +1463,7 @@ export default {
         bangumiRef: 'Bangumi 参考',
         totalEpisodes: '总集数',
         stallTimeoutHours: '死种检测超时 (小时)',
+        stallTimeoutPlaceholder: '0 = 默认 (24h)',
         pathOverride: '下载目录',
         defaultDownloadDirectory: '留空使用下载器的默认目录',
         filterRules: '过滤规则 (JSON)',
@@ -2065,6 +2066,8 @@ export default {
     uptime: '运行时长',
     sourceHealthActive: 'AnimeTosho 熔断冷却中（剩余 {sec}s，已跳过 {skipped} 次）',
     sourceHealthIdle: 'AnimeTosho 正常（累计节省 {skipped} 次请求）',
+    acgripCooldownActive: 'ACG.RIP 熔断冷却中（剩余 {sec}s，已跳过 {skipped} 次）',
+    bgmAuthCooldownActive: 'BGM UserToken 已失效（401 冷却剩余 {sec}s，请更新令牌）',
     layers: {
       image_proxy: '图片代理缓存',
       schedule: '时间表快照缓存',

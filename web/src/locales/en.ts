@@ -1463,6 +1463,7 @@ export default {
         bangumiRef: 'Bangumi Reference',
         totalEpisodes: 'Total Episodes',
         stallTimeoutHours: 'Dead Seed Timeout (Hours)',
+        stallTimeoutPlaceholder: '0 = Default (24h)',
         pathOverride: 'Download directory',
         defaultDownloadDirectory: 'Leave blank to use the downloader’s default directory',
         filterRules: 'Filter Rules (JSON)',
@@ -2065,6 +2066,8 @@ export default {
     uptime: 'Uptime',
     sourceHealthActive: 'AnimeTosho cooldown ({sec}s left, {skipped} skipped)',
     sourceHealthIdle: 'AnimeTosho healthy ({skipped} requests saved)',
+    acgripCooldownActive: 'ACG.RIP cooldown ({sec}s left, {skipped} skipped)',
+    bgmAuthCooldownActive: 'BGM UserToken expired (401 cooldown {sec}s left)',
     layers: {
       image_proxy: 'Image Proxy Cache',
       schedule: 'Schedule Snapshot Cache',
