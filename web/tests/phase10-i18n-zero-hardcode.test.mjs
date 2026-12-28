@@ -142,9 +142,9 @@ test('Phase 10 覆盖的 9 个前端文件不存在残留的面向用户硬编�
 })
 
 test('关键后端契约与测试不变量完整保留', () => {
-  const subsSrc = readFileSync(new URL('../src/views/Subscriptions.vue', import.meta.url), 'utf8')
-  assert.match(subsSrc, /payload\.message\.includes\('已添加下载'\)/)
-  assert.match(subsSrc, /payload\.message\.includes\('获取到'\)/)
+  const sseSrc = readFileSync(new URL('../src/composables/useSubscriptionEventStream.ts', import.meta.url), 'utf8')
+  assert.match(sseSrc, /ADDED_STAGES\s*=\s*new Set\(\['added',\s*'download_added'\]\)/)
+  assert.match(sseSrc, /FETCHED_STAGES\s*=\s*new Set\(\['fetched',\s*'candidates_fetched'\]\)/)
 
   const settingsSrc = readFileSync(new URL('../src/views/SettingsPage.vue', import.meta.url), 'utf8')
   assert.match(settingsSrc, /l\.includes\('插件'\)/)

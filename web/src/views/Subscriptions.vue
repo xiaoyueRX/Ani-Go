@@ -18,6 +18,7 @@ import SubscriptionsTaskCenter from '../components/subscription/SubscriptionsTas
 import SubscriptionsBatchDeleteModal from '../components/subscription/SubscriptionsBatchDeleteModal.vue'
 import SubscriptionDeleteDialog from '../components/subscription/SubscriptionDeleteDialog.vue'
 import { useSubscriptionsDeleteQueue } from '../composables/useSubscriptionsDeleteQueue'
+import { useSubscriptionEventStream } from '../composables/useSubscriptionEventStream'
 
 const { t } = useI18n()
 
@@ -418,77 +419,17 @@ async function triggerMergeCollections() {
 }
 
 let refreshTimer: ReturnType<typeof setInterval>
-const taskCenter = ref({
-  active: false,
-  total: 0,
-  completed: 0,
-  logs: [] as { id: number; title: string; message: string }[],
-  minimized: false
+const {
+  taskCenter,
+  setupEventStream,
+  closeEventStream,
+} = useSubscriptionEventStream({
+  t,
+  onRefresh: () => {
+    if (!document.hidden) void fetchSubscriptions()
+  },
+  isClosed: () => listClosed,
 })
-
-const addLog = (title: string, message: string) => {
-  taskCenter.value.logs.unshift({ id: Date.now() + Math.random(), title, message })
-  if (taskCenter.value.logs.length > 50) taskCenter.value.logs.pop()
-}
-let eventSource: EventSource | null = null
-let reconnectTimer: ReturnType<typeof setTimeout> | undefined
-let taskResetTimer: ReturnType<typeof setTimeout> | undefined
-
-function closeEventStream() {
-  clearTimeout(reconnectTimer)
-  if (eventSource) {
-    eventSource.onerror = null
-    eventSource.close()
-    eventSource = null
-  }
-}
-
-function setupEventStream() {
-  const token = localStorage.getItem('token')
-  const apiPath = window.location.origin + '/api/events/stream' + (token ? '?token=' + token : '')
-  eventSource = new EventSource(apiPath)
-
-  eventSource.onerror = () => {
-    closeEventStream()
-    reconnectTimer = setTimeout(setupEventStream, 5000)
-  }
-  eventSource.onmessage = (event) => {
-    const ev = JSON.parse(event.data)
-    const payload = ev.Payload || {}
-
-    if (ev.Type === 'supplement.triggered') {
-      taskCenter.value.active = true
-      taskCenter.value.total++
-      addLog(payload.title, t('subsP10.supplementStart'))
-    } else if (ev.Type === 'supplement.completed') {
-      taskCenter.value.completed++
-      if (payload.error) {
-        addLog(payload.title, t('subsP10.supplementError', { error: payload.error }))
-      } else if (!payload.new_count) {
-        addLog(payload.title, t('subsP10.supplementDoneNoNew'))
-      } else {
-        addLog(payload.title, t('subsP10.supplementDoneAdded', { count: payload.new_count }))
-      }
-      if (payload.new_count > 0 && !document.hidden) void fetchSubscriptions()
-      clearTimeout(taskResetTimer)
-      taskResetTimer = setTimeout(() => {
-        if (taskCenter.value.completed >= taskCenter.value.total) {
-          taskCenter.value.active = false
-          taskCenter.value.total = 0
-          taskCenter.value.completed = 0
-        }
-      }, 10000)
-    } else if (ev.Type === 'supplement.progress') {
-      const stage = String(payload.stage || payload.action || payload.kind || '').toLowerCase()
-      const isAdded = stage === 'added' || stage === 'download_added' || Boolean(payload.message && payload.message.includes('已添加下载'))
-      const isFetched = stage === 'fetched' || stage === 'candidates_fetched' || Boolean(payload.message && payload.message.includes('获取到'))
-      if (payload.message && (isAdded || isFetched)) {
-        addLog(payload.title, payload.message)
-      }
-      if (isAdded && !document.hidden) void fetchSubscriptions()
-    }
-  }
-}
 
 function refreshVisible(includeDeleted = false) {
   if (document.hidden) return
@@ -529,7 +470,6 @@ onUnmounted(() => {
   listClosed = true
   document.removeEventListener('visibilitychange', onVisibilityChange)
   clearInterval(refreshTimer)
-  clearTimeout(taskResetTimer)
   closeEventStream()
   cleanupDeleteQueue()
 })

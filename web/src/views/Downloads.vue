@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n'
 import QBHealthPanel from '../components/QBHealthPanel.vue'
 import DownloadDeleteDialog from '../components/downloads/DownloadDeleteDialog.vue'
 import DownloadAddDialog from '../components/downloads/DownloadAddDialog.vue'
+import { isDownloaderUnavailableError, useDownloadsPolling } from '../composables/useDownloadsPolling'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -43,9 +44,7 @@ const errorStatus = ref<number | null>(null)
 const errorCode = ref('')
 const searchQuery = ref('')
 const currentFilter = ref<'all' | 'downloading' | 'seeding' | 'completed' | 'paused'>('all')
-const autoRefresh = ref(true)
 const healthPanel = ref<InstanceType<typeof QBHealthPanel> | null>(null)
-let timer: any = null
 
 const showDeleteModal = ref(false)
 const taskToDelete = ref<DownloadTask | null>(null)
@@ -56,29 +55,9 @@ const activeReads = ref(0)
 let nextRequest = 0
 let lastApplied = 0
 
-const DOWNLOADER_UNAVAILABLE_CODES = new Set([
-  'DOWNLOADER_UNCONFIGURED',
-  'DOWNLOADER_UNREACHABLE',
-  'ECONNREFUSED',
-  'ERR_NETWORK',
-])
-
-const isDownloaderUnconfigured = computed(() => {
-  if (!error.value && errorStatus.value === null && !errorCode.value) return false
-  if (errorStatus.value === 502 || errorStatus.value === 503) return true
-  if (errorCode.value && DOWNLOADER_UNAVAILABLE_CODES.has(errorCode.value.toUpperCase())) return true
-  const msg = (error.value || '').toLowerCase()
-  return (
-    msg.includes('connection refused') ||
-    msg.includes('connect') ||
-    msg.includes('unconfigured') ||
-    msg.includes('downloader') ||
-    msg.includes('登录') ||
-    msg.includes('未配置') ||
-    msg.includes('下载器') ||
-    msg.includes('无法取得')
-  )
-})
+const isDownloaderUnconfigured = computed(() =>
+  isDownloaderUnavailableError(error.value, errorStatus.value, errorCode.value)
+)
 
 async function fetchDownloads() {
   const order = ++nextRequest
@@ -297,13 +276,13 @@ function locateTaskByHash(hash: string) {
   searchQuery.value = hash.slice(0, 8)
 }
 
-function pollDownloads() {
-  if (autoRefresh.value && !activeReads.value && !document.hidden) void fetchDownloads()
-}
-
-watch(autoRefresh, (val) => {
-  if (val) timer = setInterval(pollDownloads, 4000)
-  else if (timer) { clearInterval(timer); timer = null }
+const {
+  autoRefresh,
+  mountPolling,
+  unmountPolling,
+} = useDownloadsPolling({
+  onPoll: () => void fetchDownloads(),
+  isBusy: () => activeReads.value > 0,
 })
 
 function handleDownloadModalKeydown(e: KeyboardEvent) {
@@ -318,20 +297,18 @@ function handleDownloadModalKeydown(e: KeyboardEvent) {
 }
 
 onMounted(() => {
-  document.addEventListener('visibilitychange', pollDownloads)
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('keydown', handleDownloadModalKeydown)
   }
   fetchDownloads()
-  if (autoRefresh.value) timer = setInterval(pollDownloads, 4000)
+  mountPolling()
 })
 
 onUnmounted(() => {
-  document.removeEventListener('visibilitychange', pollDownloads)
+  unmountPolling()
   if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
     window.removeEventListener('keydown', handleDownloadModalKeydown)
   }
-  if (timer) clearInterval(timer)
 })
 </script>
 

@@ -26,13 +26,15 @@ test('Phase 21: 3 个抽离弹窗组件存在、无硬编码中文、无私有 I
   }
 })
 
-test('Phase 21: Subscriptions.vue 已挂载 SubscriptionDeleteDialog、清理 taskResetTimer 且 375px 网格受响应式保护', () => {
+test('Phase 21/24: Subscriptions.vue 已挂载 SubscriptionDeleteDialog、经 useSubscriptionEventStream 清理 taskResetTimer 且 375px 网格受响应式保护', () => {
   const subsSrc = read('src/views/Subscriptions.vue')
+  const sseSrc = read('src/composables/useSubscriptionEventStream.ts')
   assert.ok(subsSrc.includes("import SubscriptionDeleteDialog from '../components/subscription/SubscriptionDeleteDialog.vue'"))
   assert.ok(subsSrc.includes('<SubscriptionDeleteDialog'))
-  assert.ok(subsSrc.includes('let taskResetTimer:'), '应声明 taskResetTimer 句柄')
-  assert.ok(subsSrc.includes('taskResetTimer = setTimeout('), '应保存 setTimeout 句柄')
-  assert.match(subsSrc, /onUnmounted\([\s\S]*?clearTimeout\(taskResetTimer\)/, 'onUnmounted 中应清理 taskResetTimer')
+  assert.ok(sseSrc.includes('let taskResetTimer:'), 'useSubscriptionEventStream 应声明 taskResetTimer 句柄')
+  assert.ok(sseSrc.includes('taskResetTimer = setTimeout('), 'useSubscriptionEventStream 应保存 setTimeout 句柄')
+  assert.match(sseSrc, /clearTimeout\(taskResetTimer\)/, 'closeEventStream 中应清理 taskResetTimer')
+  assert.match(subsSrc, /onUnmounted\([\s\S]*?closeEventStream\(\)/, 'Subscriptions.vue onUnmounted 中应调用 closeEventStream()')
   assert.equal(/<dialog\b/.test(subsSrc), false, 'Subscriptions.vue 不应保留内联 <dialog>')
 
   const gridLines = subsSrc.split('\n').filter(line => /grid-cols-[456]/.test(line))

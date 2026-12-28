@@ -130,11 +130,13 @@ test('Phase 18: Downloads.vue 优先按结构化 HTTP 状态码/错误码识别�
   assert.equal(c.isDownloaderUnconfigured.value, false)
 })
 
-test('Phase 18: Subscriptions.vue supplement.progress 优先匹配结构化 stage 并保留中文回退', () => {
+test('Phase 18/24: useSubscriptionEventStream supplement.progress 仅依赖结构化 stage 字段', () => {
   const subs = read('src/views/Subscriptions.vue')
-  assert.ok(subs.includes("payload.stage || payload.action || payload.kind"), '应优先解析结构化 stage/action/kind')
-  assert.ok(subs.includes("stage === 'added'"), '应支持结构化 stage=added')
-  assert.ok(subs.includes("stage === 'fetched'"), '应支持结构化 stage=fetched')
-  assert.ok(subs.includes("payload.message.includes('已添加下载')"), '应保留中文已添加下载回退')
-  assert.ok(subs.includes("payload.message.includes('获取到')"), '应保留中文获取到回退')
+  const sse = read('src/composables/useSubscriptionEventStream.ts')
+  assert.ok(subs.includes('useSubscriptionEventStream'), 'Subscriptions.vue 应使用 useSubscriptionEventStream')
+  assert.ok(sse.includes("payload.stage || payload.action || payload.kind"), '应优先解析结构化 stage/action/kind')
+  assert.ok(sse.includes("'added'") && sse.includes("'download_added'"), '应支持结构化 stage=added/download_added')
+  assert.ok(sse.includes("'fetched'") && sse.includes("'candidates_fetched'"), '应支持结构化 stage=fetched/candidates_fetched')
+  assert.ok(!sse.includes('已添加下载') && !subs.includes('已添加下载'), '不应再依赖中文已添加下载子串')
+  assert.ok(!sse.includes('获取到') && !subs.includes('获取到'), '不应再依赖中文获取到子串')
 })

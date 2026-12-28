@@ -24,7 +24,7 @@ function list(get) {
   return {
     component, tick: () => tick(), leave: () => unmounted.forEach(fn => fn()),
     hidden(value) { doc.hidden = value; doc.dispatchEvent(new Event('visibilitychange')) },
-    added() { stream.onmessage({ data: JSON.stringify({ Type: 'supplement.progress', Payload: { title: 'Harbour', message: '已添加下载' } }) }) },
+    added() { stream.onmessage({ data: JSON.stringify({ Type: 'supplement.progress', Payload: { title: 'Harbour', stage: 'added', message: '已添加下载' } }) }) },
   }
 }
 
