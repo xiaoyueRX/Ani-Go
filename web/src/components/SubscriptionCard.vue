@@ -1,20 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import {
   Image, Check, Pause, Play, AlertTriangle,
   Trash2, User, History
 } from 'lucide-vue-next'
+import { useSubscriptionCover, type SubscriptionCoverTarget } from '../composables/useSubscriptionCover'
 
-interface Subscription {
-  id: number
-  title_cn: string
-  title_en: string
-  title_jp: string
+interface Subscription extends SubscriptionCoverTarget {
   year: number
   season: number
   bangumi_id: string
   subgroup_name: string
-  cover_url: string
   anime_type: string
   total_episodes: number
   current_episodes: number
@@ -33,85 +29,17 @@ const props = defineProps<{
   batchSelected?: boolean
 }>()
 
-function proxyImage(url: string | undefined): string {
-  if (!url) return ''
-  if (url.includes('api/proxy/image')) return url
-
-  let target = url
-  if (url.startsWith('//')) {
-    target = 'https:' + url
-  }
-
-  const origin = typeof window !== 'undefined' && window.location?.origin ? window.location.origin : ''
-  return `${origin}/api/proxy/image?url=${encodeURIComponent(target)}`
-}
-
 const emit = defineEmits<{
-  (e: 'click'): void
-  (e: 'toggle'): void
-  (e: 'delete'): void
-  (e: 'supplement'): void
+  (e: 'click' | 'toggle' | 'delete' | 'supplement'): void
 }>()
 
-const fallbackCoverUrl = ref('')
-const fallbackTried = ref(false)
-
-const coverSrc = computed(() => proxyImage(fallbackCoverUrl.value || props.sub.cover_url))
-
-async function resolveFallbackCover(): Promise<boolean> {
-  if (fallbackTried.value || typeof fetch === 'undefined') return false
-  const title = (props.sub.title_cn || props.sub.title_jp || props.sub.title_en || '').trim()
-  if (!title) return false
-  fallbackTried.value = true
-  try {
-    const resp = await fetch(`/api/schedule/hd-cover?title=${encodeURIComponent(title)}`, {
-      credentials: 'same-origin'
-    })
-    if (!resp.ok) return false
-    const data = await resp.json()
-    if (data?.cover_url && data.cover_url !== props.sub.cover_url) {
-      fallbackCoverUrl.value = data.cover_url
-      return true
-    }
-  } catch {
-    // ignore fallback network errors
-  }
-  return false
-}
-
-watch(() => props.sub.id, () => {
-  fallbackCoverUrl.value = ''
-  fallbackTried.value = false
-})
-
-watch(() => props.sub.cover_url, (val) => {
-  if (!val && !fallbackTried.value) {
-    void resolveFallbackCover()
-  }
-}, { immediate: true })
+const { coverSrc, isImageLoaded, coverLoaded, coverFailed } = useSubscriptionCover(() => props.sub)
 
 function openTitle(event: MouseEvent) {
   if (props.pending || event.defaultPrevented || event.button !== 0 ||
       event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
   event.preventDefault()
   emit('click')
-}
-
-const isImageLoaded = ref(false)
-watch(coverSrc, () => { isImageLoaded.value = false })
-
-// 被 v-if 移除的旧图片仍可能收到 load 或 error
-function coverLoaded(event: Event) {
-  if ((event.currentTarget as HTMLImageElement).isConnected) isImageLoaded.value = true
-}
-
-function coverFailed(event: Event) {
-  const target = event.currentTarget as HTMLImageElement
-  if (!target.isConnected || target.src.startsWith('data:')) return
-  target.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='450' viewBox='0 0 300 450'%3E%3Crect x='118' y='198' width='64' height='48' rx='8' fill='none' stroke='%2371717a' stroke-width='4' stroke-opacity='0.7'/%3E%3Ccircle cx='138' cy='214' r='5' fill='%2371717a' fill-opacity='0.7'/%3E%3Cpath d='M122 240l20-18 16 14 8-8 12 12' fill='none' stroke='%2371717a' stroke-width='4' stroke-opacity='0.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
-  if (!fallbackTried.value && typeof window !== 'undefined' && window.location?.origin) {
-    void resolveFallbackCover()
-  }
 }
 
 const progress = computed(() => {
@@ -133,7 +61,7 @@ const progressBarColor = computed(() => {
     :inert="pending"
     @click="!pending && emit('click')"
   >
-    <!-- 2:3 满幅电影感海报区 -->
+    <!-- 2:3 full-bleed poster -->
     <div class="relative aspect-[2/3] overflow-hidden bg-[var(--v2-surface-2)]">
       <div v-if="coverSrc && !isImageLoaded" class="absolute inset-0 [content-visibility:auto]" aria-hidden="true">
         <div class="skeleton h-full w-full rounded-none"></div>
@@ -159,7 +87,7 @@ const progressBarColor = computed(() => {
         <span class="text-[11px] font-medium line-clamp-2 opacity-75">{{ sub.title_cn }}</span>
       </div>
 
-      <!-- 左上状态标签 -->
+      <!-- Top-left status badges -->
       <div class="absolute top-2.5 left-2.5 flex flex-col gap-1 z-10">
         <div v-if="sub.completed" class="bg-emerald-500/90 backdrop-blur-md text-white text-[10px] font-bold py-0.5 px-2 rounded-full shadow-sm flex items-center gap-1">
           <Check :size="10" />
@@ -175,7 +103,7 @@ const progressBarColor = computed(() => {
         </div>
       </div>
 
-      <!-- 批量删除遮罩 -->
+      <!-- Batch delete selection overlay -->
       <div
         v-if="batchDeleteMode"
         class="absolute inset-0 z-20 pointer-events-none transition-colors"
@@ -186,7 +114,7 @@ const progressBarColor = computed(() => {
         </div>
       </div>
 
-      <!-- 底部电影渐变字幕叠层 + 细进度条 -->
+      <!-- Bottom gradient overlay & progress bar -->
       <div class="absolute bottom-0 inset-x-0 px-3 pb-2.5 pt-12 bg-gradient-to-t from-black/90 via-black/45 to-transparent">
         <div class="flex items-baseline justify-between gap-2 mb-1.5">
           <span class="text-[11px] font-mono font-bold text-white tabular-nums leading-none">
@@ -206,7 +134,7 @@ const progressBarColor = computed(() => {
       </div>
     </div>
 
-    <!-- 卡片信息区 -->
+    <!-- Card footer -->
     <div class="p-2.5 flex flex-col gap-1.5 flex-1">
       <h3 class="font-semibold text-[13px] leading-snug line-clamp-2 text-[var(--v2-ink)]" :title="sub.title_cn">
         <button
@@ -227,14 +155,14 @@ const progressBarColor = computed(() => {
         >{{ sub.title_cn }}</a>
       </h3>
 
-      <!-- 右上角悬浮操作按钮（保持在标题之后、绝对定位到封面右上角） -->
+      <!-- Top-right action buttons (always visible on mobile/touch, hover/focus on desktop) -->
       <div
-        class="absolute top-2.5 right-2.5 flex flex-col gap-1.5 opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0 transition-all duration-200 z-10"
+        class="absolute top-2.5 right-2.5 flex flex-col gap-1.5 max-sm:opacity-100 max-sm:translate-x-0 sm:opacity-0 sm:translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0 transition-all duration-200 z-10"
         @click.stop
       >
         <button
           v-if="sub.enabled && !sub.completed"
-          class="w-7 h-7 rounded-full bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-[var(--v2-accent)] hover:border-[var(--v2-accent)] shadow transition-colors cursor-pointer"
+          class="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-[var(--v2-accent)] hover:border-[var(--v2-accent)] shadow transition-colors cursor-pointer"
           type="button"
           :title="$t('card.supplement')"
           :aria-label="$t('card.supplement')"
@@ -244,7 +172,7 @@ const progressBarColor = computed(() => {
           <History :size="13" />
         </button>
         <button
-          class="w-7 h-7 rounded-full bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-[var(--v2-accent)] hover:border-[var(--v2-accent)] shadow transition-colors cursor-pointer"
+          class="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-[var(--v2-accent)] hover:border-[var(--v2-accent)] shadow transition-colors cursor-pointer"
           type="button"
           :aria-label="$t(sub.enabled ? 'detail.actions.suspend' : 'detail.actions.resume')"
           :disabled="pending"
@@ -253,7 +181,7 @@ const progressBarColor = computed(() => {
           <component :is="sub.enabled ? Pause : Play" :size="13" />
         </button>
         <button
-          class="w-7 h-7 rounded-full bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-red-500 hover:border-red-500 shadow transition-colors cursor-pointer"
+          class="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-red-500 hover:border-red-500 shadow transition-colors cursor-pointer"
           type="button"
           :aria-label="$t('common.delete')"
           @click="emit('delete')"
@@ -264,8 +192,8 @@ const progressBarColor = computed(() => {
         </button>
       </div>
 
-      <div class="flex items-center gap-1.5 flex-nowrap min-w-0 mt-auto">
-        <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--v2-accent)] bg-[var(--v2-accent)]/12 px-1.5 py-0.5 rounded-md min-w-0">
+      <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 mt-auto">
+        <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--v2-accent)] bg-[var(--v2-accent)]/12 px-1.5 py-0.5 rounded-md min-w-0 max-w-full">
           <User :size="10" class="shrink-0" />
           <span class="truncate">{{ sub.subgroup_name || $t('card.generic') }}</span>
         </span>

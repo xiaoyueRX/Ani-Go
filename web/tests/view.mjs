@@ -133,6 +133,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     if (name === '../composables/useSearchSubscribe') return loadSandboxedTs('composables/useSearchSubscribe')
     if (name === '../composables/useSubscriptionsData') return loadSandboxedTs('composables/useSubscriptionsData')
     if (name === '../composables/useWashOverrideForm') return loadSandboxedTs('composables/useWashOverrideForm')
+    if (name === '../composables/useSubscriptionCover') return loadSandboxedTs('composables/useSubscriptionCover')
     if (name === './settingsTabs') return loadSandboxedTs('views/settingsTabs')
     return name.endsWith('.vue') ? {} : require(name)
   }

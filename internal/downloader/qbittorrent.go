@@ -71,9 +71,26 @@ type QBittorrent struct {
 	loginMaxCooldown     time.Duration
 	loginNowFunc         func() time.Time
 	loginConsecFails     int
-	loginCooldownUntil   time.Time
-	loginCooldownSkip    uint64
-	loginCooldownLevel   int
+	loginCooldownUntil    time.Time
+	loginCooldownSkip     uint64
+	loginCooldownLevel    int
+	hasSuccessfulLogin    bool
+	coldStartGrace        time.Duration
+	coldStartStartedAt    time.Time
+	coldStartRefusedCount int
+}
+
+// SetColdStartGrace 配置冷启动连接被拒绝缓冲窗口：首次成功登录前，瞬态 connection refused 暂缓触发长熔断。
+func (q *QBittorrent) SetColdStartGrace(d time.Duration) {
+	q.loginMu.Lock()
+	defer q.loginMu.Unlock()
+	q.coldStartGrace = d
+	if d > 0 {
+		q.coldStartStartedAt = q.loginNow()
+	} else {
+		q.coldStartStartedAt = time.Time{}
+	}
+	q.coldStartRefusedCount = 0
 }
 
 // NewQBittorrent 创建 qBittorrent 下载器实例
@@ -293,6 +310,20 @@ func (q *QBittorrent) recordLoginFailureLocked(now time.Time, err error) {
 	if !isQBTransientFailureError(err) {
 		return
 	}
+	// 冷启动缓冲期内首次连接尚未建立，瞬态 connection refused 仅记录轻量缓冲日志，避免误触发长熔断
+	if !q.hasSuccessfulLogin && q.coldStartGrace > 0 && isQBConnectionRefusedError(err) {
+		if q.coldStartStartedAt.IsZero() {
+			q.coldStartStartedAt = now
+		}
+		if elapsed := now.Sub(q.coldStartStartedAt); elapsed >= 0 && elapsed < q.coldStartGrace {
+			q.coldStartRefusedCount++
+			rem := (q.coldStartGrace - elapsed).Round(time.Second)
+			if q.coldStartRefusedCount == 1 {
+				log.Printf("ℹ️ [qBittorrent] 冷启动缓冲期连接被拒绝 (stage=login, 剩余缓冲 %s)，暂缓触发长熔断", rem)
+			}
+			return
+		}
+	}
 	q.loginConsecFails++
 	threshold := q.loginFailThresholdCount()
 	if q.loginConsecFails < threshold {
@@ -319,6 +350,8 @@ func (q *QBittorrent) recordLoginSuccessLocked() {
 	if q.loginCooldownSkip > 0 {
 		log.Printf("ℹ️ [qBittorrent] stage=login 恢复正常，此前冷却期间共跳过 %d 次登录请求", q.loginCooldownSkip)
 	}
+	q.hasSuccessfulLogin = true
+	q.coldStartRefusedCount = 0
 	q.loginConsecFails = 0
 	q.loginCooldownUntil = time.Time{}
 	q.loginCooldownSkip = 0

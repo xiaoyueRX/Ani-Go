@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/config"
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
@@ -26,6 +27,9 @@ type MultiSource struct {
 	cachedACGRIPKey string
 	cachedTosho     *AnimeToshoSource
 	cachedToshoKey  string
+	errLogMu        sync.Mutex
+	errLogLastAt    map[string]time.Time
+	errLogFolded    map[string]uint64
 }
 
 func NewMultiSource(sources ...core.Source) *MultiSource {
@@ -285,7 +289,7 @@ startSources:
 				}
 				continue
 			}
-			log.Printf("⚠️  资源站 [%s] 搜索失败: %v", res.name, res.err)
+			ms.logSearchFailure(res.name, res.err)
 			lastErr = res.err
 			continue
 		}
@@ -312,6 +316,39 @@ startSources:
 		}
 	}
 	return allItems, nil
+}
+
+func (ms *MultiSource) logSearchFailure(sourceName string, err error) {
+	if err == nil {
+		return
+	}
+	if !isEOFError(err) {
+		log.Printf("⚠️  资源站 [%s] 搜索失败: %v", sourceName, err)
+		return
+	}
+	const foldWindow = 60 * time.Second
+	now := time.Now()
+	ms.errLogMu.Lock()
+	if ms.errLogLastAt == nil {
+		ms.errLogLastAt = make(map[string]time.Time)
+	}
+	if ms.errLogFolded == nil {
+		ms.errLogFolded = make(map[string]uint64)
+	}
+	if lastAt, ok := ms.errLogLastAt[sourceName]; ok && now.Sub(lastAt) < foldWindow {
+		ms.errLogFolded[sourceName]++
+		ms.errLogMu.Unlock()
+		return
+	}
+	folded := ms.errLogFolded[sourceName]
+	ms.errLogFolded[sourceName] = 0
+	ms.errLogLastAt[sourceName] = now
+	ms.errLogMu.Unlock()
+	if folded > 0 {
+		log.Printf("⚠️  资源站 [%s] 搜索失败: %v (本轮已折叠 %d 次同类 EOF 告警)", sourceName, err, folded)
+		return
+	}
+	log.Printf("⚠️  资源站 [%s] 搜索失败: %v", sourceName, err)
 }
 
 // 无站内作品 ID 的源按订阅别名查找，禁止将字幕组或其他站点的 ID 作为作品名。

@@ -23,7 +23,7 @@ const (
 	defaultAnimeToshoEOFThreshold        = 3
 	defaultAnimeToshoCooldownDuration    = 3 * time.Minute
 	defaultAnimeToshoMaxCooldownDuration = 15 * time.Minute
-	defaultAnimeToshoLogFoldWindow       = 30 * time.Second
+	defaultAnimeToshoLogFoldWindow       = 60 * time.Second
 )
 
 var defaultAnimeToshoRetryDelays = []time.Duration{2 * time.Second, 5 * time.Second}
@@ -64,6 +64,7 @@ type AnimeToshoSource struct {
 	cooldownUntil       time.Time
 	cooldownSkipped     atomic.Uint64
 	windowSkipped       uint64
+	roundEOFs           uint64
 	eofThreshold        int
 	cooldownDuration    time.Duration
 	maxCooldownDuration time.Duration
@@ -264,6 +265,7 @@ func (at *AnimeToshoSource) recordResult(err error) (bool, int, int) {
 		at.consecutiveEOFs = 0
 		at.cooldownStrikes = 0
 		at.cooldownUntil = time.Time{}
+		at.roundEOFs = 0
 		return false, 0, th
 	}
 	if isEOFError(err) {
@@ -276,7 +278,13 @@ func (at *AnimeToshoSource) recordResult(err error) (bool, int, int) {
 			at.cooldownStrikes++
 			dur := at.nextCooldownLocked()
 			at.cooldownUntil = now.Add(dur)
-			log.Printf("⚠️ [AnimeTosho] 连续 %d 次 EOF/断连，进入冷却 %s（第 %d 轮）", at.consecutiveEOFs, dur.Round(time.Second), at.cooldownStrikes)
+			roundEOFs := at.roundEOFs
+			at.roundEOFs = 0
+			if roundEOFs > 0 {
+				log.Printf("⚠️ [AnimeTosho] 连续 %d 次 EOF/断连，进入冷却 %s（第 %d 轮，已折叠 %d 次瞬态 EOF 重试）", at.consecutiveEOFs, dur.Round(time.Second), at.cooldownStrikes, roundEOFs)
+			} else {
+				log.Printf("⚠️ [AnimeTosho] 连续 %d 次 EOF/断连，进入冷却 %s（第 %d 轮）", at.consecutiveEOFs, dur.Round(time.Second), at.cooldownStrikes)
+			}
 			return true, at.consecutiveEOFs, th
 		}
 		return false, at.consecutiveEOFs, th
@@ -355,6 +363,9 @@ func (at *AnimeToshoSource) FetchRSS(ctx context.Context, rssURL string) ([]core
 			return nil, err
 		}
 		if attempt < maxRetries {
+			at.mu.Lock()
+			at.roundEOFs++
+			at.mu.Unlock()
 			delay := at.backoffDelay(attempt)
 			at.logFolded("eof-retry", "ℹ️ [AnimeTosho] RSS EOF 退避重试 (%d/%d，等待 %s)", attempt+1, maxRetries, delay.Round(time.Millisecond))
 			if serr := sleep(ctx, delay); serr != nil {
