@@ -74,8 +74,8 @@ const emit = defineEmits<{
 
   <div v-if="mode === 'manual'" class="space-y-1.5">
     <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('form.label.rssUrl') }}</label>
-    <div class="flex gap-2">
-      <input :value="rssUrl" type="url" class="v2-input flex-1 font-mono text-xs" :placeholder="$t('form.rss.placeholder')" @input="emit('update:rssUrl', ($event.target as HTMLInputElement).value)" />
+    <div class="flex gap-2 min-w-0">
+      <input :value="rssUrl" type="url" class="v2-input flex-1 min-w-0 font-mono text-xs" :placeholder="$t('form.rss.placeholder')" @input="emit('update:rssUrl', ($event.target as HTMLInputElement).value)" />
       <button v-if="rssUrl.trim()" type="button" class="v2-btn v2-btn-sm shrink-0" :disabled="rssPreviewing" @click="emit('preview')">
         {{ rssPreviewing ? $t('form.rss.parsing') : $t('form.rss.parseBtn') }}
       </button>

@@ -82,9 +82,10 @@ test('Phase 45A: Schedule.vue <= 180L 且拆出 ScheduleToolbar / ScheduleSkelet
 
 test('Phase 45A: ThemeStudioDrawer 375px 响应式列数防溢出、全量模板零硬编码中文与零私有 IP', () => {
   const drawerRel = 'src/components/v2/ThemeStudioDrawer.vue'
-  const drawer = read(drawerRel)
-  assert.match(drawer, /grid-cols-2 sm:grid-cols-4/, 'ThemeStudioDrawer 预览条应使用响应式 grid-cols-2 sm:grid-cols-4')
-  assert.doesNotMatch(drawer, /class="grid grid-cols-4 /, 'ThemeStudioDrawer 不应保留固定 4 列 grid-cols-4')
+  const cardRel = 'src/components/v2/ThemePackCard.vue'
+  const card = read(cardRel)
+  assert.match(card, /grid-cols-2 sm:grid-cols-4/, 'ThemePackCard 预览条应使用响应式 grid-cols-2 sm:grid-cols-4')
+  assert.doesNotMatch(card, /class="grid grid-cols-4 /, 'ThemePackCard 不应保留固定 4 列 grid-cols-4')
 
   const files = [
     'src/components/AutoWashPanel.vue',
@@ -94,6 +95,7 @@ test('Phase 45A: ThemeStudioDrawer 375px 响应式列数防溢出、全量模板
     'src/components/schedule/ScheduleToolbar.vue',
     'src/components/schedule/ScheduleSkeleton.vue',
     drawerRel,
+    cardRel,
   ]
   for (const rel of files) {
     const src = read(rel)

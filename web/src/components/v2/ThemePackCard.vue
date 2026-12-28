@@ -1,143 +1,129 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
-import { Check, Download, Moon, Sun, Trash2 } from 'lucide-vue-next'
+import { computed } from 'vue'
+import { Check } from 'lucide-vue-next'
 import type { ThemePack } from '../../composables/useTheme'
 
-defineProps<{
+const props = defineProps<{
   pack: ThemePack
   activePackId: string
   activeStyleId: string
-  activeStyleColors: ThemePack['styles'][number]['colors']
 }>()
 
 const emit = defineEmits<{
-  (e: 'select-style', packId: string, styleId: string): void
-  (e: 'export', pack: ThemePack): void
-  (e: 'remove', pack: ThemePack): void
+  (e: 'pick-style', packId: string, styleId: string): void
 }>()
 
-const { t } = useI18n()
+const isActivePack = computed(() => props.activePackId === props.pack.id)
+
+const previewColors = computed(() => {
+  if (isActivePack.value) {
+    const matched = props.pack.styles.find((s) => s.id === props.activeStyleId)
+    if (matched) return matched.colors
+  }
+  return props.pack.styles[0].colors
+})
 </script>
 
 <template>
   <div
-    class="v2-panel-muted p-4 sm:p-5 space-y-4 border transition-colors"
-    :class="activePackId === pack.id ? 'border-[var(--v2-accent)]/60' : 'border-[var(--v2-border)]'"
+    class="v2-panel-muted p-4 space-y-3 border transition-colors"
+    :class="isActivePack ? 'border-[var(--v2-accent)]/55' : 'border-[var(--v2-border)]'"
   >
-    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-      <div class="space-y-1 min-w-0">
+    <!-- 主题标题与来源 -->
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
-          <h4 class="text-sm font-bold text-[var(--v2-ink)]">{{ pack.name }}</h4>
+          <h3 class="text-xs font-bold text-[var(--v2-ink)]">
+            {{ pack.nameKey ? $t(pack.nameKey) : pack.name }}
+          </h3>
           <span
-            class="text-[10px] font-semibold px-2 py-0.5 rounded-full"
-            :class="pack.builtin ? 'bg-[var(--v2-accent)]/15 text-[var(--v2-accent)]' : 'bg-emerald-500/15 text-emerald-400'"
+            class="text-[10px] font-semibold px-1.5 py-0.5 rounded"
+            :class="pack.builtin ? 'bg-[var(--v2-accent)]/12 text-[var(--v2-accent)]' : 'bg-emerald-500/15 text-emerald-400'"
           >
-            {{ pack.builtin ? t('themePanel.officialBadge') : t('themePanel.thirdPartyBadge') }}
+            {{ pack.builtin ? $t('themeStudio.badgeOfficial') : $t('themeStudio.badgeThirdParty') }}
           </span>
-          <span class="v2-pill font-mono text-[10px]">v{{ pack.version }}</span>
-          <span class="text-[11px] text-[var(--v2-ink-subtle)]">by {{ pack.author }}</span>
         </div>
-        <p class="text-xs text-[var(--v2-ink-muted)]">{{ pack.description }}</p>
+        <p class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5 leading-snug">
+          {{ pack.descKey ? $t(pack.descKey) : pack.description }}
+        </p>
       </div>
-
-      <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
-        <button type="button" class="v2-btn v2-btn-sm" @click="emit('export', pack)">
-          <Download :size="13" />
-          <span>{{ t('themePanel.exportJson') }}</span>
-        </button>
-        <button
-          v-if="!pack.builtin"
-          type="button"
-          class="v2-btn v2-btn-sm text-red-400 hover:border-red-500/40"
-          @click="emit('remove', pack)"
-        >
-          <Trash2 :size="13" />
-          <span>{{ t('themePanel.deleteBtn') }}</span>
-        </button>
-      </div>
+      <span class="text-[10px] font-mono text-[var(--v2-ink-subtle)] shrink-0">
+        {{ pack.styles.length }} {{ $t('themeStudio.stylesUnit') }}
+      </span>
     </div>
 
-    <div class="grid lg:grid-cols-12 gap-4 items-center">
-      <!-- 微缩实时预览框 -->
-      <div
-        class="lg:col-span-5 p-3 border"
-        :style="{
-          backgroundColor: activeStyleColors.bg,
-          borderColor: activeStyleColors.borderStrong,
-          borderRadius: pack.chrome.radiusPanel,
-        }"
-      >
-        <div class="flex items-center justify-between gap-2 mb-2.5">
-          <div class="flex items-center gap-1.5">
-            <span class="w-2.5 h-2.5 rounded-full" :style="{ backgroundColor: activeStyleColors.accent }"></span>
-            <span
-              class="h-3 w-20 inline-block"
-              :style="{
-                backgroundColor: activeStyleColors.surface2,
-                borderRadius: pack.chrome.dockRadius,
-                border: `1px solid ${activeStyleColors.border}`,
-              }"
-            ></span>
-          </div>
+    <!-- 微缩 UI 结构预览条（直接展示圆角、质感与配色） -->
+    <div
+      class="p-2.5 border transition-all overflow-hidden"
+      :style="{
+        backgroundColor: previewColors.bg,
+        borderColor: previewColors.borderStrong,
+        borderRadius: pack.chrome.radiusPanel,
+      }"
+    >
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: previewColors.accent }"></span>
           <span
-            class="inline-block h-4 w-12"
-            aria-hidden="true"
+            class="h-2.5 w-16 inline-block"
             :style="{
-              backgroundColor: activeStyleColors.accent,
-              borderRadius: pack.chrome.radiusBtnSm,
+              backgroundColor: previewColors.surface2,
+              borderRadius: pack.chrome.dockRadius,
+              border: `1px solid ${previewColors.border}`,
             }"
           ></span>
         </div>
-        <div class="grid grid-cols-3 gap-2">
-          <div
-            v-for="idx in 3"
-            :key="idx"
-            class="h-10 p-1.5 border flex flex-col justify-between"
-            :style="{
-              backgroundColor: activeStyleColors.surface,
-              borderColor: idx === 1 ? activeStyleColors.accent : activeStyleColors.border,
-              borderRadius: pack.chrome.radiusMuted,
-            }"
-          >
-            <span class="block h-1.5 w-8 rounded-full" :style="{ backgroundColor: activeStyleColors.ink, opacity: 0.75 }"></span>
-            <span class="block h-1 w-full rounded-full" :style="{ backgroundColor: idx === 1 ? activeStyleColors.accent : activeStyleColors.surface3 }"></span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 多色彩风格开关网格 -->
-      <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <button
-          v-for="st in pack.styles"
-          :key="st.id"
-          type="button"
-          class="p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-all cursor-pointer min-w-0"
-          :class="activePackId === pack.id && activeStyleId === st.id
-            ? 'bg-[var(--v2-surface)] border-[var(--v2-accent)] ring-2 ring-[var(--v2-accent)]/20'
-            : 'bg-[var(--v2-surface)]/70 border-[var(--v2-border)] hover:border-[var(--v2-border-strong)]'"
-          @click="emit('select-style', pack.id, st.id)"
+        <span
+          class="px-2 py-0.5 text-[9px] font-bold"
+          :style="{
+            backgroundColor: previewColors.accent,
+            color: previewColors.accentInk,
+            borderRadius: pack.chrome.radiusBtnSm,
+          }"
         >
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="flex items-center -space-x-1 shrink-0">
-              <span class="w-4 h-4 rounded-full border border-white/25" :style="{ backgroundColor: st.colors.bg }"></span>
-              <span class="w-4 h-4 rounded-full border border-white/25" :style="{ backgroundColor: st.colors.accent }"></span>
-            </div>
-            <div class="min-w-0">
-              <div class="text-xs font-semibold text-[var(--v2-ink)] truncate">{{ st.name }}</div>
-              <div class="text-[10px] text-[var(--v2-ink-subtle)] flex items-center gap-1">
-                <Sun v-if="st.mode === 'anigo-light'" :size="10" />
-                <Moon v-else :size="10" />
-                <span>{{ st.mode === 'anigo-light' ? t('themePanel.lightMode') : t('themePanel.darkMode') }}</span>
-              </div>
-            </div>
-          </div>
-          <Check
-            v-if="activePackId === pack.id && activeStyleId === st.id"
-            :size="14"
-            class="text-[var(--v2-accent)] shrink-0"
-          />
-        </button>
+          Aa
+        </span>
       </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 min-w-0">
+        <div
+          v-for="n in 4"
+          :key="n"
+          class="h-7 min-w-0 border"
+          :style="{
+            backgroundColor: previewColors.surface,
+            borderColor: n === 1 ? previewColors.accent : previewColors.border,
+            borderRadius: pack.chrome.radiusMuted,
+          }"
+        ></div>
+      </div>
+    </div>
+
+    <!-- 色彩风格胶囊选择器 -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 min-w-0">
+      <button
+        v-for="styleItem in pack.styles"
+        :key="styleItem.id"
+        type="button"
+        @click="emit('pick-style', pack.id, styleItem.id)"
+        class="px-2.5 py-2 rounded-lg border text-left flex items-center justify-between gap-2 min-w-0 transition-all cursor-pointer"
+        :class="isActivePack && activeStyleId === styleItem.id
+          ? 'bg-[var(--v2-surface)] border-[var(--v2-accent)] shadow-xs'
+          : 'bg-[var(--v2-surface)]/60 border-[var(--v2-border)] hover:border-[var(--v2-border-strong)]'"
+      >
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="flex items-center -space-x-1 shrink-0">
+            <span class="w-3.5 h-3.5 rounded-full border border-white/25" :style="{ backgroundColor: styleItem.colors.bg }"></span>
+            <span class="w-3.5 h-3.5 rounded-full border border-white/25" :style="{ backgroundColor: styleItem.colors.accent }"></span>
+          </span>
+          <span class="text-[11px] font-semibold text-[var(--v2-ink)] truncate">
+            {{ styleItem.nameKey ? $t(styleItem.nameKey) : styleItem.name }}
+          </span>
+        </div>
+        <Check v-if="isActivePack && activeStyleId === styleItem.id" :size="12" class="text-[var(--v2-accent)] shrink-0" />
+        <span v-else class="text-[9px] text-[var(--v2-ink-subtle)] shrink-0">
+          {{ styleItem.mode === 'anigo-light' ? $t('themeStudio.modeLightTag') : $t('themeStudio.modeDarkTag') }}
+        </span>
+      </button>
     </div>
   </div>
 </template>
