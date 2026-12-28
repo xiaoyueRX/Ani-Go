@@ -46,6 +46,7 @@ export function useSubscriptionEventStream(options: UseSubscriptionEventStreamOp
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined
   let taskResetTimer: ReturnType<typeof setTimeout> | undefined
   let closed = false
+  let consecutiveFailures = 0
 
   function addLog(title: string, message: string) {
     taskCenter.value.logs.unshift({ id: Date.now() + Math.random(), title, message })
@@ -60,13 +61,17 @@ export function useSubscriptionEventStream(options: UseSubscriptionEventStreamOp
   }
 
   function closeEventStream(markClosed = false) {
-    if (markClosed) closed = true
+    if (markClosed) {
+      closed = true
+      consecutiveFailures = 0
+    }
     clearReconnectTimer()
     if (markClosed && taskResetTimer !== undefined) {
       clearTimeout(taskResetTimer)
       taskResetTimer = undefined
     }
     if (eventSource) {
+      eventSource.onopen = null
       eventSource.onerror = null
       eventSource.onmessage = null
       eventSource.close()
@@ -133,16 +138,23 @@ export function useSubscriptionEventStream(options: UseSubscriptionEventStreamOp
     if (isStreamClosed()) return
     closeEventStream(false)
     const token = localStorage.getItem('token')
-    const apiPath = window.location.origin + '/api/events/stream' + (token ? '?token=' + token : '')
+    const apiPath = window.location.origin + '/api/events/stream' + (token ? '?token=' + encodeURIComponent(token) : '')
     eventSource = new EventSource(apiPath)
+
+    eventSource.onopen = () => {
+      consecutiveFailures = 0
+    }
 
     eventSource.onerror = () => {
       closeEventStream(false)
       if (isStreamClosed()) return
-      reconnectTimer = setTimeout(setupEventStream, reconnectDelayMs)
+      const delay = Math.min(reconnectDelayMs * 2 ** consecutiveFailures, 30_000)
+      consecutiveFailures++
+      reconnectTimer = setTimeout(setupEventStream, delay)
     }
 
     eventSource.onmessage = (event) => {
+      consecutiveFailures = 0
       if (isStreamClosed()) return
       handleMessage(event.data)
     }

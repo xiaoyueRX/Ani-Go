@@ -291,7 +291,7 @@ function closeDrawer() {
 
     <!-- 移动端顶栏：唯一 header，长版本字符串 min-w-0 truncate 防挤出 -->
     <header class="sticky top-0 z-30 flex h-14 w-full items-center justify-between px-3 bg-[var(--v2-dock-bg)] backdrop-blur-xl border-b border-[var(--v2-border)] lg:hidden">
-      <button type="button" class="w-9 h-9 shrink-0 rounded-lg flex items-center justify-center text-[var(--v2-ink)] hover:bg-[var(--v2-surface-2)]" @click="isUserMenuOpen = false; isDrawerOpen = true" aria-label="Menu">
+      <button type="button" class="w-9 h-9 shrink-0 rounded-lg flex items-center justify-center text-[var(--v2-ink)] hover:bg-[var(--v2-surface-2)]" @click="isUserMenuOpen = false; isDrawerOpen = true" :aria-label="t('nav.menu')">
         <Menu :size="19" />
       </button>
 

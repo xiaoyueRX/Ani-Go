@@ -35,6 +35,7 @@ export default {
     settings: 'Settings',
     logout: 'Logout',
     navigation: 'Navigation',
+    menu: 'Menu',
     activeNow: 'Online',
     bgmExpired: {
       message: 'Bangumi Token expired (401). Bidirectional sync and progress updates are paused.',

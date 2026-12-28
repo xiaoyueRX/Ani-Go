@@ -35,6 +35,7 @@ export default {
     settings: '设置',
     logout: '退出登录',
     navigation: '导航',
+    menu: '菜单',
     activeNow: '在线',
     bgmExpired: {
       message: 'Bangumi Token 已失效（401），双向同步与进度回传已暂停。',

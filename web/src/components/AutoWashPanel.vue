@@ -2,17 +2,13 @@
 import { useI18n } from 'vue-i18n'
 import {
   AlertCircle,
-  ArrowDown,
-  ArrowUp,
   Check,
-  Clock,
-  Plus,
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
-  Trash2,
-  Zap,
 } from 'lucide-vue-next'
+import AutoWashPolicyCard from './AutoWashPolicyCard.vue'
+import AutoWashWeightsCard from './AutoWashWeightsCard.vue'
 import AutoWashScoreTester from './AutoWashScoreTester.vue'
 import AutoWashAuditPanel from './AutoWashAuditPanel.vue'
 import { useAutoWash } from '../composables/useAutoWash'
@@ -191,208 +187,30 @@ defineExpose({
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        <div class="v2-panel-muted p-4 flex items-center justify-between gap-4">
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-[var(--v2-ink)]">{{ t('settings.washTab.enableLabel') }}</div>
-            <p class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">{{ t('settings.washTab.enableDesc') }}</p>
-          </div>
-          <input v-model="config.enabled" type="checkbox" class="toggle toggle-primary shrink-0" />
-        </div>
-
-        <div class="v2-panel-muted p-4 flex items-center justify-between gap-4">
-          <div class="min-w-0">
-            <div class="text-xs font-bold text-[var(--v2-ink)]">{{ t('settings.washTab.dryRunLabel') }}</div>
-            <p class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">{{ t('settings.washTab.dryRunDesc') }}</p>
-          </div>
-          <input v-model="config.dry_run" type="checkbox" class="toggle toggle-secondary shrink-0" />
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div class="v2-panel-muted p-4 space-y-2">
-          <label class="block text-xs font-semibold text-[var(--v2-ink)]">{{ t('settings.washTab.minScoreDeltaLabel') }}</label>
-          <input
-            v-model.number="config.min_score_delta"
-            type="number"
-            min="0"
-            max="10000"
-            class="v2-input font-mono text-xs"
-          />
-          <p class="text-[11px] text-[var(--v2-ink-subtle)]">{{ t('settings.washTab.minScoreDeltaHint') }}</p>
-        </div>
-
-        <div class="v2-panel-muted p-4 space-y-2 lg:col-span-2">
-          <label class="block text-xs font-semibold text-[var(--v2-ink)]">{{ t('settings.washTab.cleanupPolicyLabel') }}</label>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              class="text-left p-3 rounded-lg border transition-colors"
-              :class="config.cleanup_policy === 'delayed'
-                ? 'border-[var(--v2-accent)] bg-[var(--v2-accent)]/10'
-                : 'border-[var(--v2-border)] bg-[var(--v2-surface)] hover:border-[var(--v2-ink-subtle)]'"
-              @click="config.cleanup_policy = 'delayed'"
-            >
-              <div class="flex items-center gap-2 text-xs font-bold text-[var(--v2-ink)]">
-                <Clock :size="14" class="text-amber-400" />
-                <span>{{ t('settings.washTab.policyDelayed') }}</span>
-              </div>
-              <p class="text-[11px] text-[var(--v2-ink-muted)] mt-1">{{ t('settings.washTab.policyDelayedDesc') }}</p>
-            </button>
-
-            <button
-              type="button"
-              class="text-left p-3 rounded-lg border transition-colors"
-              :class="config.cleanup_policy === 'immediate'
-                ? 'border-[var(--v2-accent)] bg-[var(--v2-accent)]/10'
-                : 'border-[var(--v2-border)] bg-[var(--v2-surface)] hover:border-[var(--v2-ink-subtle)]'"
-              @click="config.cleanup_policy = 'immediate'"
-            >
-              <div class="flex items-center gap-2 text-xs font-bold text-[var(--v2-ink)]">
-                <Zap :size="14" class="text-emerald-400" />
-                <span>{{ t('settings.washTab.policyImmediate') }}</span>
-              </div>
-              <p class="text-[11px] text-[var(--v2-ink-muted)] mt-1">{{ t('settings.washTab.policyImmediateDesc') }}</p>
-            </button>
-          </div>
-
-          <div v-if="config.cleanup_policy === 'delayed'" class="pt-2 flex flex-wrap items-center gap-3">
-            <label class="text-xs font-medium text-[var(--v2-ink-muted)]">{{ t('settings.washTab.delayHoursLabel') }}</label>
-            <input
-              v-model.number="config.cleanup_delay_hours"
-              type="number"
-              min="1"
-              max="720"
-              class="v2-input font-mono text-xs w-28"
-            />
-            <span class="text-[11px] text-[var(--v2-ink-subtle)]">{{ t('settings.washTab.delayHoursHint') }}</span>
-          </div>
-        </div>
-      </div>
+      <AutoWashPolicyCard
+        v-else
+        :config="config"
+        @update="Object.assign(config, $event)"
+      />
     </div>
 
-    <div class="v2-panel p-5 sm:p-6 space-y-5">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
-          <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ t('settings.washTab.subgroupTitle') }}</h3>
-          <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ t('settings.washTab.subgroupDesc') }}</p>
-        </div>
-        <button type="button" class="v2-btn v2-btn-sm shrink-0" @click="addSubgroup">
-          <Plus :size="13" />
-          <span>{{ t('settings.washTab.addRule') }}</span>
-        </button>
-      </div>
-
-      <div v-if="config.subgroup_weights.length === 0" class="v2-panel-muted p-4 text-center text-xs text-[var(--v2-ink-muted)]">
-        {{ t('settings.washTab.rulesEmpty') }}
-      </div>
-      <div v-else class="space-y-2">
-        <div
-          v-for="(rule, idx) in config.subgroup_weights"
-          :key="`sg-${idx}`"
-          class="v2-panel-muted p-3 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center"
-        >
-          <div class="md:col-span-1 flex items-center gap-1">
-            <span class="font-mono text-xs font-bold text-[var(--v2-accent)] w-5">#{{ idx + 1 }}</span>
-            <button type="button" class="v2-btn v2-btn-ghost p-1" :disabled="idx === 0" @click="moveSubgroup(idx, -1)">
-              <ArrowUp :size="13" />
-            </button>
-            <button type="button" class="v2-btn v2-btn-ghost p-1" :disabled="idx === config.subgroup_weights.length - 1" @click="moveSubgroup(idx, 1)">
-              <ArrowDown :size="13" />
-            </button>
-          </div>
-          <div class="md:col-span-3 space-y-1">
-            <label class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.ruleNameLabel') }}</label>
-            <input
-              v-model="rule.name"
-              type="text"
-              class="v2-input text-xs"
-              :placeholder="t('settings.washTab.ruleNamePlaceholder')"
-            />
-          </div>
-          <div class="md:col-span-5 space-y-1">
-            <label class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.aliasesLabel') }}</label>
-            <input
-              :value="formatAliases(rule.aliases)"
-              type="text"
-              class="v2-input text-xs font-mono"
-              :placeholder="t('settings.washTab.aliasesPlaceholder')"
-              @input="updateRuleAliases(config.subgroup_weights, idx, ($event.target as HTMLInputElement).value)"
-            />
-          </div>
-          <div class="md:col-span-2 space-y-1">
-            <label class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.scoreLabel') }}</label>
-            <input
-              v-model.number="rule.score"
-              type="number"
-              class="v2-input text-xs font-mono"
-              :placeholder="t('settings.washTab.scorePlaceholder')"
-            />
-          </div>
-          <div class="md:col-span-1 flex justify-end">
-            <button type="button" class="v2-btn v2-btn-ghost p-1.5 text-red-400" @click="removeSubgroup(idx)">
-              <Trash2 :size="14" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div class="pt-3 border-t border-[var(--v2-border)] space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap gap-1.5">
-            <button
-              v-for="tab in weightTabs"
-              :key="tab.key"
-              type="button"
-              class="v2-btn v2-btn-sm"
-              :class="activeWeightTab === tab.key ? 'v2-btn-primary' : 'v2-btn-ghost'"
-              @click="activeWeightTab = tab.key"
-            >
-              {{ tab.label }}
-            </button>
-          </div>
-          <button type="button" class="v2-btn v2-btn-sm" @click="addActiveDimensionRule">
-            <Plus :size="13" />
-            <span>{{ t('settings.washTab.addRule') }}</span>
-          </button>
-        </div>
-
-        <div v-if="activeWeightRules.length === 0" class="v2-panel-muted p-4 text-center text-xs text-[var(--v2-ink-muted)]">
-          {{ t('settings.washTab.rulesEmpty') }}
-        </div>
-        <div v-else class="space-y-2">
-          <div
-            v-for="(rule, idx) in activeWeightRules"
-            :key="`${activeWeightTab}-${idx}`"
-            class="v2-panel-muted p-3 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center"
-          >
-            <div class="md:col-span-3 space-y-1">
-              <label class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.ruleNameLabel') }}</label>
-              <input v-model="rule.name" type="text" class="v2-input text-xs" :placeholder="t('settings.washTab.ruleNamePlaceholder')" />
-            </div>
-            <div class="md:col-span-6 space-y-1">
-              <label class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.aliasesLabel') }}</label>
-              <input
-                :value="formatAliases(rule.aliases)"
-                type="text"
-                class="v2-input text-xs font-mono"
-                :placeholder="t('settings.washTab.aliasesPlaceholder')"
-                @input="updateRuleAliases(activeWeightRules, idx, ($event.target as HTMLInputElement).value)"
-              />
-            </div>
-            <div class="md:col-span-2 space-y-1">
-              <label class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.scoreLabel') }}</label>
-              <input v-model.number="rule.score" type="number" class="v2-input text-xs font-mono" />
-            </div>
-            <div class="md:col-span-1 flex justify-end">
-              <button type="button" class="v2-btn v2-btn-ghost p-1.5 text-red-400" @click="removeActiveDimensionRule(idx)">
-                <Trash2 :size="14" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <AutoWashWeightsCard
+      v-if="!(loadingConfig && !hasLoadedConfig)"
+      :subgroup-weights="config.subgroup_weights"
+      :weight-tabs="weightTabs"
+      :active-weight-tab="activeWeightTab"
+      :active-weight-rules="activeWeightRules"
+      :format-aliases="formatAliases"
+      @add-subgroup="addSubgroup"
+      @move-subgroup="moveSubgroup"
+      @remove-subgroup="removeSubgroup"
+      @update:active-weight-tab="activeWeightTab = $event"
+      @add-dimension-rule="addActiveDimensionRule"
+      @remove-dimension-rule="removeActiveDimensionRule"
+      @update-aliases="(target, idx, raw) => updateRuleAliases(target === 'subgroup' ? config.subgroup_weights : activeWeightRules, idx, raw)"
+    >
+      <template #rules-empty>{{ t('settings.washTab.rulesEmpty') }}</template>
+    </AutoWashWeightsCard>
 
     <AutoWashScoreTester
       v-model:test-title="testTitle"

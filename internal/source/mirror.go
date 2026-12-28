@@ -58,7 +58,11 @@ func (m *MikanSource) TestLatency(ctx context.Context) []MirrorLatency {
 				return
 			}
 			req.Header.Set("User-Agent", "Mozilla/5.0")
-			resp, err := (httpx.New(8 * time.Second)).Do(req)
+			client := m.mirrorClient
+			if client == nil {
+				client = httpx.New(8 * time.Second)
+			}
+			resp, err := client.Do(req)
 			elapsed := time.Since(start).Milliseconds()
 			if err != nil {
 				results[idx] = MirrorLatency{Domain: d, Latency: elapsed, OK: false}

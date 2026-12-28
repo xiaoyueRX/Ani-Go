@@ -179,14 +179,14 @@ func isEOFError(err error) bool {
 		strings.Contains(msg, "use of closed network connection")
 }
 
-func (at *AnimeToshoSource) recordResult(err error) {
+func (at *AnimeToshoSource) recordResult(err error) bool {
 	at.mu.Lock()
 	defer at.mu.Unlock()
 	if err == nil {
 		at.consecutiveEOFs = 0
 		at.cooldownStrikes = 0
 		at.cooldownUntil = time.Time{}
-		return
+		return false
 	}
 	if isEOFError(err) {
 		at.consecutiveEOFs++
@@ -195,8 +195,10 @@ func (at *AnimeToshoSource) recordResult(err error) {
 			dur := at.nextCooldownLocked()
 			at.cooldownUntil = at.nowFunc().Add(dur)
 			log.Printf("⚠️ [AnimeTosho] 连续 %d 次 EOF/断连，进入冷却 %s（第 %d 轮）", at.consecutiveEOFs, dur.Round(time.Second), at.cooldownStrikes)
+			return true
 		}
 	}
+	return false
 }
 
 func (at *AnimeToshoSource) Name() string { return "AnimeTosho" }
@@ -235,7 +237,9 @@ func (at *AnimeToshoSource) FetchRSS(ctx context.Context, rssURL string) ([]core
 
 	resp, err := at.httpClient.Do(req)
 	if err != nil {
-		at.recordResult(err)
+		if at.recordResult(err) {
+			return nil, fmt.Errorf("%w: AnimeTosho 请求失败: %v", ErrSourceInCooldown, err)
+		}
 		return nil, fmt.Errorf("AnimeTosho 请求失败: %w", err)
 	}
 	defer resp.Body.Close()
@@ -246,7 +250,9 @@ func (at *AnimeToshoSource) FetchRSS(ctx context.Context, rssURL string) ([]core
 
 	items, err := at.parseRSS(resp.Body)
 	if err != nil {
-		at.recordResult(err)
+		if at.recordResult(err) {
+			return nil, fmt.Errorf("%w: %v", ErrSourceInCooldown, err)
+		}
 		return nil, err
 	}
 	at.recordResult(nil)
