@@ -56,6 +56,7 @@ function session(health, update = {}) {
   }
   const version = load(read('composables/useVersion.ts'))
   modules['../composables/useVersion'] = version
+  modules['../composables/useLayoutShell'] = load(read('composables/useLayoutShell.ts'))
   load(layout).default.setup({}, { expose() {} })
   return {
     version: version.useVersion(), calls, storage,

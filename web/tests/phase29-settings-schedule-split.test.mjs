@@ -34,6 +34,9 @@ function collectLeafKeys(obj, prefix = '', out = new Set()) {
 
 test('Phase 29: SettingsPage.vue 瘦身 <350L，拆出 SettingsGenericSections.vue 且保留契约不变量', () => {
   const settingsSrc = read('src/views/SettingsPage.vue')
+  const stateSrc = read('src/composables/useSettingsPageState.ts')
+  const navSrc = read('src/components/settings/SettingsTabNav.vue')
+  const settingsBundle = settingsSrc + '\n' + stateSrc + '\n' + navSrc
   const settingsLines = settingsSrc.trimEnd().split('\n').length
   assert.ok(settingsLines < 350, `SettingsPage.vue 应瘦身至 <350 行，当前 ${settingsLines}`)
 
@@ -46,7 +49,7 @@ test('Phase 29: SettingsPage.vue 瘦身 <350L，拆出 SettingsGenericSections.v
     "l.includes('插件')",
     './TV/Media/番剧',
     './TV/Media/剧场版',
-    "from './settingsTabs'",
+    "from '../views/settingsTabs'",
     'buildSettingsTabGroups(t, isPluginActive)',
     'data-testid="settings-loading-skeleton"',
     'data-testid="settings-tab-skeleton"',
@@ -64,7 +67,7 @@ test('Phase 29: SettingsPage.vue 瘦身 <350L，拆出 SettingsGenericSections.v
     'SettingsLogsTab',
     'SettingsAccountTab',
   ]) {
-    assert.ok(settingsSrc.includes(marker), `SettingsPage.vue 必须保留 ${marker}`)
+    assert.ok(settingsBundle.includes(marker), `SettingsPage.vue 集合必须保留 ${marker}`)
   }
 
   const settingsTpl = parse(settingsSrc).descriptor.template?.content ?? ''

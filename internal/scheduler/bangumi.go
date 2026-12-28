@@ -58,7 +58,18 @@ func (s *Scheduler) pollSyncBangumi(ctx context.Context) {
 		s.bgmAuthCooldownSuppressed.Store(0)
 		errMsg := err.Error()
 		if errors.Is(err, metadata.ErrBGMUnauthorized) || strings.Contains(errMsg, "401") || strings.Contains(strings.ToLower(errMsg), "unauthorized") || strings.Contains(errMsg, "Token 无效") {
-			log.Printf("❌ 获取 Bangumi 收藏失败（请前往设置页更新 BGM UserToken）: %v", err)
+			nowInCooldown := false
+			var cooldownRemain time.Duration
+			if statusProvider, ok := s.metadataProvider.(interface{ AuthCooldownStatus() (bool, time.Duration, uint64) }); ok {
+				nowInCooldown, cooldownRemain, _ = statusProvider.AuthCooldownStatus()
+			}
+			if nowInCooldown {
+				if s.bgmAuthCooldownLogged.CompareAndSwap(false, true) {
+					log.Printf("ℹ️ Bangumi 收藏同步已触发令牌失效保护（冷却 %s，后续同源请求将合并抑制）", cooldownRemain.Round(time.Second))
+				}
+			} else {
+				log.Printf("❌ 获取 Bangumi 收藏失败（请前往设置页更新 BGM UserToken）: %v", err)
+			}
 			mediasync.MarkBGMTokenExpired(database.DB, http.StatusUnauthorized, err, "bangumi_sync")
 			if s.bus != nil {
 				s.bus.Publish(core.Event{

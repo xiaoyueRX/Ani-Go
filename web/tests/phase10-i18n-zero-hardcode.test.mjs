@@ -146,7 +146,7 @@ test('关键后端契约与测试不变量完整保留', () => {
   assert.match(sseSrc, /ADDED_STAGES\s*=\s*new Set\(\['added',\s*'download_added'\]\)/)
   assert.match(sseSrc, /FETCHED_STAGES\s*=\s*new Set\(\['fetched',\s*'candidates_fetched'\]\)/)
 
-  const settingsSrc = readFileSync(new URL('../src/views/SettingsPage.vue', import.meta.url), 'utf8')
+  const settingsSrc = readFileSync(new URL('../src/views/SettingsPage.vue', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../src/composables/useSettingsPageState.ts', import.meta.url), 'utf8')
   assert.match(settingsSrc, /l\.includes\('插件'\)/)
   assert.match(settingsSrc, /\.\/TV\/Media\/番剧/)
   assert.match(settingsSrc, /\.\/TV\/Media\/剧场版/)

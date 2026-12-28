@@ -36,6 +36,7 @@ const (
 	defaultBGMMirrorCooldown      = 90 * time.Second
 	defaultBGMMirrorFailThreshold = 2
 	defaultBGMAuthCooldown        = 5 * time.Minute
+	defaultBGMAuthCooldownMaxMult = 6 // 5m -> 15m -> 30m 封顶
 )
 
 // BGMUserProfile 表示 /v0/me 返回的认证用户信息
@@ -82,6 +83,7 @@ type BGMTVProvider struct {
 	authCooldownUntil    time.Time
 	authCooldownToken    string
 	authCooldownSkipped  int
+	authCooldownStep     int // 0 -> 1x(5m), 1 -> 3x(15m), >=2 -> 6x(30m 封顶)
 }
 
 // NewBGMTVProvider 创建 BGM.tv 元数据提供者
@@ -131,6 +133,7 @@ func (p *BGMTVProvider) SetUserToken(token string) {
 		p.authCooldownUntil = time.Time{}
 		p.authCooldownToken = ""
 		p.authCooldownSkipped = 0
+		p.authCooldownStep = 0
 	}
 	p.userToken = cleaned
 	p.mu.Unlock()
@@ -904,8 +907,8 @@ func (p *BGMTVProvider) tryMirrorsRequestInternal(ctx context.Context, method, p
 		if !p.authCooldownUntil.IsZero() && !now.Before(p.authCooldownUntil) {
 			expiredAuthSkipped = p.authCooldownSkipped
 			p.authCooldownUntil = time.Time{}
-			p.authCooldownToken = ""
 			p.authCooldownSkipped = 0
+			// 保留 authCooldownToken 与 authCooldownStep：若同一令牌再次 401 则继续指数退避
 		}
 		p.mu.Unlock()
 		if expiredAuthSkipped > 0 {
@@ -1103,31 +1106,57 @@ func (p *BGMTVProvider) authCooldownDur() time.Duration {
 	return defaultBGMAuthCooldown
 }
 
+func (p *BGMTVProvider) authCooldownDurForStep(step int) time.Duration {
+	base := p.authCooldownDur()
+	switch {
+	case step <= 0:
+		return base
+	case step == 1:
+		return base * 3
+	default:
+		return base * defaultBGMAuthCooldownMaxMult
+	}
+}
+
 func (p *BGMTVProvider) recordAuthFailure(token string, statusCode int) {
-	cooldown := p.authCooldownDur()
 	now := p.now()
 	shouldLog := false
+	var cooldown time.Duration
+	var step int
 	p.mu.Lock()
 	if p.userToken == token {
+		if p.authCooldownToken != token {
+			p.authCooldownStep = 0
+			p.authCooldownSkipped = 0
+		}
 		if p.authCooldownUntil.IsZero() || p.authCooldownToken != token || !now.Before(p.authCooldownUntil) {
 			shouldLog = true
 			p.authCooldownSkipped = 0
+			step = p.authCooldownStep
+			cooldown = p.authCooldownDurForStep(step)
+			if p.authCooldownStep < 2 {
+				p.authCooldownStep++
+			}
+		} else {
+			step = p.authCooldownStep
+			cooldown = p.authCooldownUntil.Sub(now)
 		}
 		p.authCooldownUntil = now.Add(cooldown)
 		p.authCooldownToken = token
 	}
 	p.mu.Unlock()
 	if shouldLog {
-		log.Printf("⚠️ BGM UserToken 鉴权失败 (HTTP %d)，已进入冷却 %s，请前往设置页更新 UserToken（冷却期间将合并跳过重复请求）", statusCode, cooldown)
+		log.Printf("⚠️ BGM UserToken 鉴权失败 (HTTP %d)，已进入冷却 %s（退避阶梯 %d），请前往设置页更新 UserToken（冷却期间将合并跳过重复请求）", statusCode, cooldown, step+1)
 	}
 }
 
 func (p *BGMTVProvider) resetAuthCooldownForToken(token string) {
 	p.mu.Lock()
-	if p.authCooldownToken == token && !p.authCooldownUntil.IsZero() {
+	if p.authCooldownToken == token && (!p.authCooldownUntil.IsZero() || p.authCooldownStep > 0) {
 		p.authCooldownUntil = time.Time{}
 		p.authCooldownToken = ""
 		p.authCooldownSkipped = 0
+		p.authCooldownStep = 0
 	}
 	p.mu.Unlock()
 }
@@ -1152,6 +1181,7 @@ func (p *BGMTVProvider) ResetAuthCooldown() {
 	p.authCooldownUntil = time.Time{}
 	p.authCooldownToken = ""
 	p.authCooldownSkipped = 0
+	p.authCooldownStep = 0
 	p.mu.Unlock()
 }
 

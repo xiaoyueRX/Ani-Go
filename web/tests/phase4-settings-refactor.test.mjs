@@ -28,7 +28,7 @@ test('SettingsPage splits 8 independent tab components under src/components/sett
 })
 
 test('Mobile 375px UX: tab strip fade masks, modal scroll limit, and MCP one-click copy button', () => {
-  const settingsPage = read('src/views/SettingsPage.vue')
+  const settingsPage = read('src/views/SettingsPage.vue') + '\n' + read('src/components/settings/SettingsTabNav.vue')
   assert.match(settingsPage, /bg-gradient-to-r/, 'missing left gradient fade mask on mobile tab strip')
   assert.match(settingsPage, /bg-gradient-to-l/, 'missing right gradient fade mask on mobile tab strip')
 

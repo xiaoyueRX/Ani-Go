@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch, onUnmounted, reactive } from 'vue'
+import { ref, onMounted, watch, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import ThemeAppearancePanel from '../components/v2/ThemeAppearancePanel.vue'
@@ -8,6 +8,7 @@ import AutoWashPanel from '../components/AutoWashPanel.vue'
 import MediaSyncCleanupPanel from '../components/MediaSyncCleanupPanel.vue'
 import RemoteRelayPanel from '../components/RemoteRelayPanel.vue'
 import CacheStatsCard from '../components/v2/CacheStatsCard.vue'
+import SettingsTabNav from '../components/settings/SettingsTabNav.vue'
 import SettingsGenericSections from '../components/settings/SettingsGenericSections.vue'
 import SettingsMirrorsTab from '../components/settings/SettingsMirrorsTab.vue'
 import SettingsAiTab from '../components/settings/SettingsAiTab.vue'
@@ -20,7 +21,7 @@ import SettingsAccountTab from '../components/settings/SettingsAccountTab.vue'
 import { Check, AlertCircle, X } from 'lucide-vue-next'
 import { useSettingsCore } from '../composables/useSettingsCore'
 import { useSettingsIntegrations } from '../composables/useSettingsIntegrations'
-import { buildSettingsTabGroups } from './settingsTabs'
+import { useSettingsPageState } from '../composables/useSettingsPageState'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -28,7 +29,6 @@ const route = useRoute()
 
 const settings = ref<Record<string, string>>({})
 const activeTab = ref(route.query.tab ? String(route.query.tab) : 'paths')
-
 const defaultMediaPaths = {
   anime: { placeholder: './TV/Media/番剧' }.placeholder,
   movie: { placeholder: './TV/Media/剧场版' }.placeholder,
@@ -39,109 +39,32 @@ watch(() => route.query.tab, (nextTab) => {
 })
 
 let isPluginActiveRef: (id: string) => boolean = () => false
-
-const {
-  savedSettings, savingSettings, settingsRead, settingsReady, loading, error, saved, showPasswords,
-  mirrorTesting, mirrorResults, selectedMirror, bgmGuardRefreshTick,
-  avatarUploading, avatarFileInput, avatarError, avatarSuccess,
-  oldPassword, newPassword, confirmPassword, changingPassword, passwordMsg, passwordError,
-  latestVersion, hasNewVersion, updating, triggerUpdate, canSelfUpdate, currentVersion,
-  checkingUpdate, manualCheckMsg, manualCheckMsgType, manualCheckResult,
-  sectionsByTab, allFields, currentTabSections,
-  getVal, setVal, isConfigured, isSwitchEnabled, toggleSwitch, togglePassword, inputType, selectValue,
-  customRegexList, savedRegex, regexRead, customRegexCompiled, customRegexLoading, customRegexSaved,
-  regexTestTitle, regexTestResult, regexTesting,
-  rssInspectUrl, rssInspectResult, rssInspectLoading, rssInspectError,
-  fetchCustomRegex, changedRegexSettings, rememberSavedRegex, saveCustomRegex,
-  runRegexTest, runRSSInspect, fillMikanRSS,
-  fetchSettings, saveAll, testMirrors, selectMirror, testingDownloaderKey, testDownloader,
-  triggerAvatarSelect, isValidAvatarUrl, handleAvatarFileChange, saveAvatarUrl, clearAvatar,
-  changePassword, triggerManualCheckUpdate, toggleAutoCheckUpdate,
-} = useSettingsCore({
+const core = useSettingsCore({
   t, router, settings, activeTab, isPluginActive: (id: string) => isPluginActiveRef(id), defaultMediaPaths,
 })
+const integrations = useSettingsIntegrations({
+  t, settings, activeTab, error: core.error, saved: core.saved, getVal: core.getVal, setVal: core.setVal,
+})
+isPluginActiveRef = integrations.isPluginActive
 
 const {
-  modelLoading, modelOptions,
-  backupLoading, backupList, creatingBackup, restoringBackup, deletingBackup, showBackupEpisodes,
-  pluginLoading, pluginList, pluginListError, customPlugins, pluginListRequest,
-  pendingPlugins, pluginSourceFilter, visiblePlugins,
-  showPluginModal, pluginModalTab, pluginForm, pluginJsonText, pluginJsonError,
-  pluginSaving, pluginFileReading, pluginFileRequest, availablePluginEvents,
-  logs, logLoading, logFilter, autoRefreshLogs, autoScrollBottom, logContainerRef,
-  logTimer, logLevels, currentLogLevel,
-  pluginRunning, isPluginActive, pluginIconComponent, enableNotifyPlugin,
-  showMcpToken, generatedMcpToken, mcpConfigured, mcpGeneratingToken,
-  mcpEndpointUrl, mcpClaudeConfigJson, generateMCPToken, copyText, copyClaudeConfig, copyCursorConfig,
-  notifyLogs, notifyLogsLoading, notifyRead, notifyLogsTotal, notifyLogsPage, notifyLogsPageSize,
-  notifyFilterChannel, notifyFilterStatus, notifyStats, clearingLogs,
-  fetchNotifyStats, fetchNotifyLogs, clearNotifyLogs, sendTestNotify,
-  fetchAIModels, connectBangumi,
-  fetchPlugins, reloadPlugins, togglePlugin, deletePlugin,
-  openAddPluginModal, newCustomPluginID, submitPluginForm, exportPluginsJSON, handlePluginFileImport,
-  showMigrateModal, migrateMode, migrateFile, migratePath, migrating, migrateResult, migrateError,
-  openMigrateModal, onMigrateFileSelect, executeMigration,
-  fetchBackupList, createBackup, restoreBackup, deleteBackup, downloadBackup,
-  formatBackupSize, formatBackupTime,
-  fetchLogs, copyAllLogs, pollLogsIfVisible, stopLogPolling,
-} = useSettingsIntegrations({ t, settings, activeTab, error, saved, getVal, setVal })
+  savingSettings, settingsReady, loading, error, saved, bgmGuardRefreshTick, currentVersion,
+  fetchSettings, saveAll, avatarError, avatarSuccess, clearAvatar, getVal, setVal,
+  handleAvatarFileChange, testDownloader, testingDownloaderKey, customRegexList, customRegexLoading,
+  customRegexSaved, fetchCustomRegex, saveCustomRegex,
+} = core
+const {
+  fetchPlugins, pollLogsIfVisible, stopLogPolling, pluginList, pluginListError, pluginSourceFilter,
+  visiblePlugins, togglePlugin, deletePlugin, isPluginActive, pluginRunning, showPluginModal,
+  pluginModalTab, pluginForm, pluginJsonText, pluginJsonError, openAddPluginModal, submitPluginForm, exportPluginsJSON,
+  handlePluginFileImport, notifyLogs, notifyLogsLoading, notifyLogsTotal, notifyLogsPage, notifyFilterChannel,
+  notifyFilterStatus, fetchNotifyLogs, fetchNotifyStats, reloadPlugins,
+} = integrations
 
-isPluginActiveRef = isPluginActive
-
-const filteredLogs = computed(() => {
-  let list = Array.isArray(logs.value) ? logs.value : []
-  if (currentLogLevel.value === 'error') {
-    list = list.filter(l => typeof l === 'string' && (l.includes('❌') || l.includes('ERROR') || l.includes('error') || l.includes('failed')))
-  } else if (currentLogLevel.value === 'warn') {
-    list = list.filter(l => typeof l === 'string' && (l.includes('⚠️') || l.includes('WARN') || l.includes('warn')))
-  } else if (currentLogLevel.value === 'info') {
-    list = list.filter(l => typeof l === 'string' && (l.includes('✅') || l.includes('ℹ️') || l.includes('SUCCESS') || l.includes('success')))
-  } else if (currentLogLevel.value === 'plugin') {
-    list = list.filter(l => typeof l === 'string' && (l.includes('🔗') || l.includes('🚀') || l.includes('插件') || l.includes('plugin')))
-  }
-  if (!logFilter.value.trim()) return list
-  const q = logFilter.value.toLowerCase()
-  return list.filter(l => typeof l === 'string' && l.toLowerCase().includes(q))
-})
-
-const tabGroups = computed(() => buildSettingsTabGroups(t, isPluginActive))
-const allFlatTabs = computed(() => tabGroups.value.flatMap(g => g.tabs))
-const tabSwitching = ref(false)
-let tabSwitchTimer: ReturnType<typeof setTimeout> | null = null
-
-function clearTabSwitchTimer() {
-  if (tabSwitchTimer !== null) {
-    clearTimeout(tabSwitchTimer)
-    tabSwitchTimer = null
-  }
-}
-
-function handleGlobalKeydown(e: KeyboardEvent) {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-    e.preventDefault()
-    saveAll()
-  }
-}
-
-function loadTabResources(tab: string) {
-  if (tab === 'logs') fetchLogs()
-  else if (tab === 'customRegex') fetchCustomRegex()
-  else if (tab === 'backup') fetchBackupList()
-  else if (tab === 'notify') {
-    fetchNotifyLogs()
-    fetchNotifyStats()
-  }
-}
-
-watch(activeTab, (newTab) => {
-  tabSwitching.value = true
-  clearTabSwitchTimer()
-  tabSwitchTimer = setTimeout(() => {
-    tabSwitching.value = false
-    tabSwitchTimer = null
-  }, 120)
-  loadTabResources(newTab)
-})
+const {
+  tabGroups, allFlatTabs, tabSwitching, clearTabSwitchTimer,
+  handleGlobalKeydown, loadTabResources, settingsCtx,
+} = useSettingsPageState({ t, settings, activeTab, core, integrations })
 
 onMounted(() => {
   fetchSettings()
@@ -158,42 +81,20 @@ onUnmounted(() => {
   stopLogPolling()
 })
 
-const settingsCtx = reactive({
-  savedSettings, savingSettings, settingsRead, settingsReady, loading, error, saved, showPasswords,
-  mirrorTesting, mirrorResults, selectedMirror, bgmGuardRefreshTick, avatarUploading, avatarFileInput,
-  avatarError, avatarSuccess, oldPassword, newPassword, confirmPassword, changingPassword, passwordMsg,
-  passwordError, latestVersion, hasNewVersion, updating, triggerUpdate, canSelfUpdate, currentVersion,
-  checkingUpdate, manualCheckMsg, manualCheckMsgType, manualCheckResult, sectionsByTab, allFields,
-  currentTabSections, getVal, setVal, isConfigured, isSwitchEnabled, toggleSwitch, togglePassword,
-  inputType, selectValue, customRegexList, savedRegex, regexRead, customRegexCompiled, customRegexLoading,
-  customRegexSaved, regexTestTitle, regexTestResult, regexTesting, rssInspectUrl, rssInspectResult,
-  rssInspectLoading, rssInspectError, fetchCustomRegex, changedRegexSettings, rememberSavedRegex,
-  saveCustomRegex, runRegexTest, runRSSInspect, fillMikanRSS, fetchSettings, saveAll, testMirrors,
-  selectMirror, testingDownloaderKey, testDownloader, triggerAvatarSelect, isValidAvatarUrl,
-  handleAvatarFileChange, saveAvatarUrl, clearAvatar, changePassword, triggerManualCheckUpdate,
-  toggleAutoCheckUpdate, modelLoading, modelOptions, backupLoading, backupList, creatingBackup,
-  restoringBackup, deletingBackup, showBackupEpisodes, pluginLoading, pluginList, pluginListError,
-  customPlugins, pluginListRequest, pendingPlugins, pluginSourceFilter, visiblePlugins, showPluginModal,
-  pluginModalTab, pluginForm, pluginJsonText, pluginJsonError, pluginSaving, pluginFileReading,
-  pluginFileRequest, availablePluginEvents, logs, logLoading, logFilter, autoRefreshLogs, autoScrollBottom,
-  logContainerRef, logTimer, logLevels, currentLogLevel, pluginRunning, isPluginActive, pluginIconComponent,
-  enableNotifyPlugin, showMcpToken, generatedMcpToken, mcpConfigured, mcpGeneratingToken, mcpEndpointUrl,
-  mcpClaudeConfigJson, generateMCPToken, copyText, copyClaudeConfig, copyCursorConfig, notifyLogs,
-  notifyLogsLoading, notifyRead, notifyLogsTotal, notifyLogsPage, notifyLogsPageSize, notifyFilterChannel,
-  notifyFilterStatus, notifyStats, clearingLogs, fetchNotifyStats, fetchNotifyLogs, clearNotifyLogs,
-  sendTestNotify, fetchAIModels, connectBangumi, fetchPlugins, reloadPlugins, togglePlugin, deletePlugin,
-  openAddPluginModal, newCustomPluginID, submitPluginForm, exportPluginsJSON, handlePluginFileImport,
-  showMigrateModal, migrateMode, migrateFile, migratePath, migrating, migrateResult, migrateError,
-  openMigrateModal, onMigrateFileSelect, executeMigration, fetchBackupList, createBackup, restoreBackup,
-  deleteBackup, downloadBackup, formatBackupSize, formatBackupTime, fetchLogs, copyAllLogs,
-  pollLogsIfVisible, stopLogPolling, settings, activeTab, filteredLogs, tabGroups, allFlatTabs,
-  handleGlobalKeydown, loadTabResources,
+defineExpose({
+  avatarError, avatarSuccess, clearAvatar, getVal, setVal, handleAvatarFileChange,
+  testDownloader, testingDownloaderKey, customRegexList, customRegexSaved,
+  fetchCustomRegex, saveCustomRegex, pluginList, pluginListError, pluginSourceFilter,
+  visiblePlugins, togglePlugin, deletePlugin, isPluginActive, pluginRunning, showPluginModal,
+  pluginModalTab, pluginForm, pluginJsonText, pluginJsonError, openAddPluginModal,
+  submitPluginForm, exportPluginsJSON, handlePluginFileImport, notifyLogs, notifyLogsLoading,
+  notifyLogsTotal, notifyLogsPage, notifyFilterChannel, notifyFilterStatus, fetchNotifyLogs,
+  fetchNotifyStats, reloadPlugins,
 })
 </script>
 
 <template>
   <div class="space-y-5 pb-16">
-    <!-- 顶部 Preferences 操作栏 -->
     <section class="v2-panel p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div class="flex items-center gap-3 min-w-0">
         <div>
@@ -205,12 +106,7 @@ const settingsCtx = reactive({
         </div>
       </div>
 
-      <button
-        type="button"
-        @click="saveAll"
-        class="v2-btn v2-btn-primary shrink-0"
-        :disabled="loading || !settingsReady || savingSettings || customRegexLoading"
-      >
+      <button type="button" @click="saveAll" class="v2-btn v2-btn-primary shrink-0" :disabled="loading || !settingsReady || savingSettings || customRegexLoading">
         <Check :size="15" />
         <span>{{ $t('settings.saveAll') }}</span>
         <kbd class="hidden md:inline-block font-mono text-[10px] px-1.5 py-0.5 rounded bg-black/20">{{ $t('settings.ctrlS') }}</kbd>
@@ -241,53 +137,9 @@ const settingsCtx = reactive({
       </div>
     </div>
 
-    <!-- Linear 风格双栏 Preferences -->
     <div v-else class="flex flex-col lg:flex-row gap-6 items-start">
-      <!-- 移动端横向标签条（带左右渐变遮罩提示可横滑） -->
-      <div class="lg:hidden w-full relative sticky top-14 z-20">
-        <div class="pointer-events-none absolute inset-y-0 left-0 w-5 rounded-l-xl bg-gradient-to-r from-[var(--v2-surface)] to-transparent z-10"></div>
-        <div class="pointer-events-none absolute inset-y-0 right-0 w-5 rounded-r-xl bg-gradient-to-l from-[var(--v2-surface)] to-transparent z-10"></div>
-        <div class="w-full overflow-x-auto no-scrollbar flex items-center gap-1.5 v2-panel p-1.5 px-3">
-          <button
-            v-for="tab in allFlatTabs"
-            :key="tab.key"
-            type="button"
-            @click="activeTab = tab.key"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
-            :class="activeTab === tab.key ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)]'"
-          >
-            <component :is="tab.icon" :size="13" />
-            <span>{{ tab.label }}</span>
-          </button>
-        </div>
-      </div>
+      <SettingsTabNav :active-tab="activeTab" :all-flat-tabs="allFlatTabs" :tab-groups="tabGroups" @select="activeTab = $event" />
 
-      <!-- 桌面端左侧粘性分类栏 -->
-      <aside class="hidden lg:block w-60 shrink-0 lg:sticky lg:top-20 v2-panel p-3 space-y-4">
-        <div v-for="group in tabGroups" :key="group.name" class="space-y-1">
-          <div class="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--v2-ink-subtle)]">
-            {{ group.name }}
-          </div>
-          <button
-            v-for="tab in group.tabs"
-            :key="tab.key"
-            type="button"
-            @click="activeTab = tab.key"
-            class="w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors cursor-pointer"
-            :class="activeTab === tab.key
-              ? 'bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] font-semibold'
-              : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)] hover:bg-[var(--v2-surface-2)] font-medium'"
-          >
-            <div class="flex items-center gap-2 min-w-0">
-              <component :is="tab.icon" :size="15" class="shrink-0" />
-              <span class="truncate">{{ tab.label }}</span>
-            </div>
-            <span v-if="activeTab === tab.key" class="w-1.5 h-1.5 rounded-full bg-[var(--v2-accent)] shrink-0"></span>
-          </button>
-        </div>
-      </aside>
-
-      <!-- 右侧内容区 -->
       <div class="flex-1 min-w-0 w-full space-y-5">
         <div v-if="tabSwitching" data-testid="settings-tab-skeleton" class="v2-panel p-5 sm:p-6 space-y-3 animate-pulse">
           <div class="h-4 w-36 rounded bg-[var(--v2-surface-2)]"></div>
@@ -301,7 +153,6 @@ const settingsCtx = reactive({
           <SettingsMirrorsTab :ctx="settingsCtx" />
           <MediaSyncCleanupPanel v-if="activeTab === 'bangumi'" :bgm-refresh-tick="bgmGuardRefreshTick" />
 
-          <!-- AI 预算警示横幅 -->
           <div v-if="activeTab === 'ai'" class="v2-panel border-amber-500/35 bg-amber-500/8 p-5 space-y-2.5">
             <div class="flex items-center gap-2 font-bold text-sm text-amber-400">
               <AlertCircle :size="17" />
@@ -329,8 +180,3 @@ const settingsCtx = reactive({
     </div>
   </div>
 </template>
-
-<style scoped>
-.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-.no-scrollbar::-webkit-scrollbar { display: none; }
-</style>

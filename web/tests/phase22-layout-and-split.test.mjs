@@ -8,12 +8,14 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const readWeb = (rel) => readFileSync(resolve(__dirname, '..', rel), 'utf8')
 
 test('Phase 22: Layout.vue tracks and clears showToast timers on unmount', () => {
-  const src = readWeb('src/views/Layout.vue')
-  assert.match(src, /const toastTimers = new Set<number>\(\)/, 'toastTimers Set should exist')
-  assert.match(src, /window\.setTimeout\(/, 'showToast should use window.setTimeout')
-  assert.match(src, /toastTimers\.add\(timerId\)/, 'showToast should register timerId')
-  assert.match(src, /toastTimers\.delete\(timerId\)/, 'timer callback should unregister timerId')
-  assert.match(src, /onUnmounted\([\s\S]*window\.clearTimeout\(timerId\)[\s\S]*toastTimers\.clear\(\)/, 'onUnmounted should clear all pending toast timers')
+  const layoutSrc = readWeb('src/views/Layout.vue')
+  const shellSrc = readWeb('src/composables/useLayoutShell.ts')
+  assert.match(shellSrc, /const toastTimers = new Set<number>\(\)/, 'toastTimers Set should exist')
+  assert.match(shellSrc, /window\.setTimeout\(/, 'showToast should use window.setTimeout')
+  assert.match(shellSrc, /toastTimers\.add\(timerId\)/, 'showToast should register timerId')
+  assert.match(shellSrc, /toastTimers\.delete\(timerId\)/, 'timer callback should unregister timerId')
+  assert.match(shellSrc, /clearToastTimers\(\)[\s\S]*window\.clearTimeout\(timerId\)[\s\S]*toastTimers\.clear\(\)/, 'clearToastTimers should clear all pending toast timers')
+  assert.match(layoutSrc, /onUnmounted\([\s\S]*unbindShellListeners\(\)/, 'onUnmounted should call unbindShellListeners')
 })
 
 test('Phase 22: SubscriptionForm.vue prevents 375px squeeze and documents Chinese anime_type contract', () => {

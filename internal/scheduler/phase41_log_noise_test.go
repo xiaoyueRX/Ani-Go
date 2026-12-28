@@ -136,11 +136,11 @@ func TestPhase41_PollSyncBangumi401CooldownDedupAndSettingsGuidance(t *testing.T
 	}
 
 	logs := buf.String()
-	if got := strings.Count(logs, "❌ 获取 Bangumi 收藏失败"); got != 1 {
-		t.Fatalf("expected exactly 1 error line before cooldown suppression, got %d:\n%s", got, logs)
+	if got := strings.Count(logs, "❌ 获取 Bangumi 收藏失败"); got != 0 {
+		t.Fatalf("expected 0 duplicate ❌ lines when metadata enters cooldown (Phase 47 merged log), got %d:\n%s", got, logs)
 	}
-	if got := strings.Count(logs, "Bangumi 收藏同步已暂停"); got != 1 {
-		t.Fatalf("expected exactly 1 downgraded cooldown summary across repeated polls, got %d:\n%s", got, logs)
+	if got := strings.Count(logs, "Bangumi 收藏同步已触发令牌失效保护"); got != 1 {
+		t.Fatalf("expected exactly 1 merged cooldown summary across repeated polls, got %d:\n%s", got, logs)
 	}
 	if !strings.Contains(logs, "前往设置页更新") {
 		t.Fatalf("expected settings page guidance in logs:\n%s", logs)
