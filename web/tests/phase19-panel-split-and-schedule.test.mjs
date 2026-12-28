@@ -104,15 +104,16 @@ test('Phase 19: AutoWashPanel 瘦身至 <550 行、拆分子组件与 composable
     assert.deepEqual(cjk, [], `${name} 模板不应包含硬编码中文，发现: ${cjk.join(', ')}`)
   }
 
+  const panelBundle = panel + '\n' + read('src/components/AutoWashStates.vue')
   for (const marker of [
     'v2-panel-muted',
     'animate-pulse',
-    'data-testid="auto-wash-config-retry"',
-    'data-testid="auto-wash-audits-retry"',
+    'auto-wash-config-retry',
+    'auto-wash-audits-retry',
     "t('settings.washTab.auditEmpty')",
     "t('settings.washTab.rulesEmpty')",
   ]) {
-    assert.ok(panel.includes(marker), `AutoWashPanel.vue 必须保留 ${marker}`)
+    assert.ok(panelBundle.includes(marker), `AutoWashPanel.vue 必须保留 ${marker}`)
   }
 })
 
@@ -154,7 +155,7 @@ test('Phase 19: useAutoWash 卸载时清理 configSaved 定时器、moveSubgroup
 })
 
 test('Phase 19: Schedule.vue 支持强制刷新、偶数骨架屏双行占位与 375px 防挤压', () => {
-  const src = read('src/views/Schedule.vue')
+  const src = read('src/views/Schedule.vue') + '\n' + read('src/components/schedule/ScheduleToolbar.vue') + '\n' + read('src/components/schedule/ScheduleSkeleton.vue')
   assert.ok(src.includes('fetchSchedule(false, true)'), '顶部刷新按钮应支持强制刷新 fetchSchedule(false, true)')
   assert.ok(src.includes('v-for="j in 6"'), '骨架屏在 grid-cols-2 下应对齐偶数张')
   assert.ok(src.includes('max-w-full') && src.includes('truncate'), '默认字幕组按钮应防 375px 溢出')

@@ -88,7 +88,7 @@ test('Phase 11 NotificationEditorModal 抽离、弹窗无障碍/ESC 清理与三
   const qb = read('src/components/QBHealthPanel.vue') + '\n' + read('src/components/QBOrphanCleanupModal.vue')
   const subs = read('src/views/Subscriptions.vue') + '\n' + read('src/components/subscription/SubscriptionDeleteDialog.vue')
   const mediaSync = read('src/components/MediaSyncCleanupPanel.vue')
-  const autoWash = read('src/components/AutoWashPanel.vue')
+  const autoWash = read('src/components/AutoWashPanel.vue') + '\n' + read('src/components/AutoWashStates.vue')
 
   assert.ok(ncp.includes('NotificationEditorModal'), 'NotificationCenterPanel 应挂载 NotificationEditorModal')
 

@@ -72,6 +72,7 @@ test('Phase 36A: Schedule.vue slimmed < 320L with extracted subcomponents & 375p
   const batch = read(batchPath)
 
   // Required parent contracts (phase19/phase29 guards)
+  const scheduleBundle = schedule + '\n' + read('src/components/schedule/ScheduleToolbar.vue') + '\n' + read('src/components/schedule/ScheduleSkeleton.vue')
   for (const token of [
     '<ScheduleWeekdayStrip',
     '<ScheduleSubgroupModals',
@@ -90,9 +91,9 @@ test('Phase 36A: Schedule.vue slimmed < 320L with extracted subcomponents & 375p
     'truncate',
     'flex-col sm:flex-row',
     'abortModalGroups()',
-    'max-w-full overflow-x-auto',
+    'overflow-x-auto',
   ]) {
-    assert.ok(schedule.includes(token), `Schedule.vue missing required token: ${token}`)
+    assert.ok(scheduleBundle.includes(token), `Schedule.vue missing required token: ${token}`)
   }
 
   // Subcomponent responsive & contract checks

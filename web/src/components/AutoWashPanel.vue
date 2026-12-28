@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import {
-  AlertCircle,
-  Check,
-  RefreshCw,
-  RotateCcw,
-  SlidersHorizontal,
-} from 'lucide-vue-next'
+import AutoWashHeader from './AutoWashHeader.vue'
+import AutoWashStates from './AutoWashStates.vue'
 import AutoWashPolicyCard from './AutoWashPolicyCard.vue'
 import AutoWashWeightsCard from './AutoWashWeightsCard.vue'
 import AutoWashScoreTester from './AutoWashScoreTester.vue'
@@ -25,167 +20,48 @@ export type {
 } from '../composables/useAutoWash'
 
 const { t } = useI18n()
+const wash = useAutoWash()
 
 const {
-  config,
-  defaults,
-  loadingConfig,
-  hasLoadedConfig,
-  savingConfig,
-  configSaved,
-  configError,
-  activeWeightTab,
-  weightTabs,
-  activeWeightRules,
-  testTitle,
-  testCompareTitle,
-  testGroupName,
-  testLoading,
-  testError,
-  testResult,
-  audits,
-  auditTotal,
-  pendingCleanupCount,
-  auditStats,
-  auditStatusFilter,
-  auditsLoading,
-  hasLoadedAudits,
-  auditsError,
-  actionBusyId,
-  confirmingCleanupId,
-  formatAliases,
-  updateRuleAliases,
-  statusBadgeClass,
-  formatDateTime,
-  moveSubgroup,
-  addSubgroup,
-  removeSubgroup,
-  addActiveDimensionRule,
-  removeActiveDimensionRule,
-  fetchConfig,
-  saveConfig,
-  resetToDefaults,
-  runScoreTest,
-  fetchAudits,
-  executeImmediateCleanup,
-  requestImmediateCleanup,
-  cancelPendingCleanup,
-} = useAutoWash()
+  config, defaults, loadingConfig, hasLoadedConfig, savingConfig, configSaved, configError,
+  activeWeightTab, weightTabs, activeWeightRules, testTitle, testCompareTitle, testGroupName,
+  testLoading, testError, testResult, audits, auditTotal, pendingCleanupCount, auditStats,
+  auditStatusFilter, auditsLoading, hasLoadedAudits, auditsError, actionBusyId,
+  confirmingCleanupId, formatAliases, updateRuleAliases, statusBadgeClass, formatDateTime,
+  moveSubgroup, addSubgroup, removeSubgroup, addActiveDimensionRule, removeActiveDimensionRule,
+  fetchConfig, saveConfig, resetToDefaults, runScoreTest, fetchAudits,
+  requestImmediateCleanup, executeImmediateCleanup, cancelPendingCleanup,
+} = wash
 
-defineExpose({
-  config,
-  defaults,
-  loadingConfig,
-  hasLoadedConfig,
-  savingConfig,
-  configSaved,
-  configError,
-  activeWeightTab,
-  weightTabs,
-  activeWeightRules,
-  testTitle,
-  testCompareTitle,
-  testGroupName,
-  testLoading,
-  testError,
-  testResult,
-  audits,
-  auditTotal,
-  pendingCleanupCount,
-  auditStats,
-  auditStatusFilter,
-  auditsLoading,
-  hasLoadedAudits,
-  auditsError,
-  actionBusyId,
-  confirmingCleanupId,
-  fetchConfig,
-  saveConfig,
-  resetToDefaults,
-  moveSubgroup,
-  addSubgroup,
-  removeSubgroup,
-  addActiveDimensionRule,
-  removeActiveDimensionRule,
-  runScoreTest,
-  fetchAudits,
-  executeImmediateCleanup,
-  requestImmediateCleanup,
-  cancelPendingCleanup,
-})
+defineExpose({ ...wash, defaults, auditTotal, executeImmediateCleanup })
 </script>
 
 <template>
   <div class="space-y-5">
     <div class="v2-panel p-5 sm:p-6 space-y-5">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <SlidersHorizontal :size="16" class="text-[var(--v2-accent)]" />
-            <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ t('settings.washTab.title') }}</h3>
-            <span
-              class="v2-pill text-[10px] font-semibold"
-              :class="config.enabled ? 'text-emerald-400' : 'text-[var(--v2-ink-subtle)]'"
-            >
-              {{ config.enabled ? t('settings.washTab.statusEnabled') : t('settings.washTab.statusDisabled') }}
-            </span>
-            <span v-if="config.dry_run" class="v2-pill text-[10px] font-semibold text-purple-300">
-              {{ t('settings.washTab.dryRunBadge') }}
-            </span>
-          </div>
-          <p class="text-xs text-[var(--v2-ink-muted)] mt-1">{{ t('settings.washTab.desc') }}</p>
-        </div>
+      <AutoWashHeader
+        :enabled="config.enabled"
+        :dry-run="config.dry_run"
+        :saving-config="savingConfig"
+        :loading-config="loadingConfig"
+        :config-saved="configSaved"
+        @reset="resetToDefaults"
+        @save="saveConfig"
+      />
 
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            class="v2-btn v2-btn-ghost v2-btn-sm"
-            :disabled="savingConfig || loadingConfig"
-            @click="resetToDefaults"
-          >
-            <RotateCcw :size="13" />
-            <span>{{ t('settings.washTab.resetDefaults') }}</span>
-          </button>
-          <button
-            type="button"
-            class="v2-btn v2-btn-primary v2-btn-sm"
-            :disabled="savingConfig || loadingConfig"
-            @click="saveConfig"
-          >
-            <RefreshCw v-if="savingConfig" :size="13" class="animate-spin" />
-            <Check v-else :size="13" />
-            <span>{{ configSaved ? t('settings.washTab.savedSuccess') : t('settings.washTab.saveHot') }}</span>
-          </button>
-        </div>
-      </div>
+      <AutoWashStates
+        v-if="configError"
+        variant="error"
+        test-id="auto-wash-config-retry"
+        :message="configError"
+        :loading="loadingConfig"
+        @retry="fetchConfig"
+      />
 
-      <div v-if="configError" class="p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-xs flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0">
-          <AlertCircle :size="14" class="shrink-0" />
-          <span class="break-words">{{ configError }}</span>
-        </div>
-        <button
-          type="button"
-          data-testid="auto-wash-config-retry"
-          class="v2-btn v2-btn-sm shrink-0 border-red-500/35 text-red-300 hover:bg-red-500/15"
-          :disabled="loadingConfig"
-          @click="fetchConfig"
-        >
-          <RefreshCw :size="12" :class="{ 'animate-spin': loadingConfig }" />
-          <span>{{ t('settings.washTab.retry') }}</span>
-        </button>
-      </div>
-
-      <div
+      <AutoWashStates
         v-if="loadingConfig && !hasLoadedConfig"
-        data-testid="auto-wash-skeleton"
-        class="grid grid-cols-1 md:grid-cols-2 gap-3.5"
-      >
-        <div v-for="i in 2" :key="i" class="v2-panel-muted p-4 space-y-2.5 animate-pulse">
-          <div class="h-4 w-32 rounded bg-[var(--v2-surface-2)]"></div>
-          <div class="h-3 w-52 max-w-full rounded bg-[var(--v2-surface-2)]"></div>
-        </div>
-      </div>
+        variant="skeleton"
+      />
 
       <AutoWashPolicyCard
         v-else
@@ -240,27 +116,16 @@ defineExpose({
       @cancel-cleanup="cancelPendingCleanup"
     >
       <template #error>
-        <div class="p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-xs flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <AlertCircle :size="14" class="shrink-0" />
-            <span class="break-words">{{ auditsError }}</span>
-          </div>
-          <button
-            type="button"
-            data-testid="auto-wash-audits-retry"
-            class="v2-btn v2-btn-sm shrink-0 border-red-500/35 text-red-300 hover:bg-red-500/15"
-            :disabled="auditsLoading"
-            @click="fetchAudits(auditStatusFilter)"
-          >
-            <RefreshCw :size="12" :class="{ 'animate-spin': auditsLoading }" />
-            <span>{{ t('settings.washTab.retry') }}</span>
-          </button>
-        </div>
+        <AutoWashStates
+          variant="error"
+          test-id="auto-wash-audits-retry"
+          :message="auditsError"
+          :loading="auditsLoading"
+          @retry="fetchAudits(auditStatusFilter)"
+        />
       </template>
       <template #empty>
-        <div class="v2-panel-muted p-6 text-center text-xs text-[var(--v2-ink-muted)]">
-          {{ t('settings.washTab.auditEmpty') }}
-        </div>
+        <AutoWashStates variant="empty" :message="t('settings.washTab.auditEmpty')" />
       </template>
     </AutoWashAuditPanel>
   </div>

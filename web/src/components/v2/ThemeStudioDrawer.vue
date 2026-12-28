@@ -176,11 +176,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
                     Aa
                   </span>
                 </div>
-                <div class="grid grid-cols-4 gap-1.5">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 min-w-0">
                   <div
                     v-for="n in 4"
                     :key="n"
-                    class="h-7 border"
+                    class="h-7 min-w-0 border"
                     :style="{
                       backgroundColor: previewColorsFor(pack).surface,
                       borderColor: n === 1 ? previewColorsFor(pack).accent : previewColorsFor(pack).border,
@@ -191,13 +191,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               </div>
 
               <!-- 色彩风格胶囊选择器 -->
-              <div class="grid grid-cols-2 gap-1.5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 min-w-0">
                 <button
                   v-for="styleItem in pack.styles"
                   :key="styleItem.id"
                   type="button"
                   @click="handlePickStyle(pack.id, styleItem.id)"
-                  class="px-2.5 py-2 rounded-lg border text-left flex items-center justify-between gap-2 transition-all cursor-pointer"
+                  class="px-2.5 py-2 rounded-lg border text-left flex items-center justify-between gap-2 min-w-0 transition-all cursor-pointer"
                   :class="activePackId === pack.id && activeStyleId === styleItem.id
                     ? 'bg-[var(--v2-surface)] border-[var(--v2-accent)] shadow-xs'
                     : 'bg-[var(--v2-surface)]/60 border-[var(--v2-border)] hover:border-[var(--v2-border-strong)]'"

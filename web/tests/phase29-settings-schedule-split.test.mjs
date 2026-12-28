@@ -91,6 +91,7 @@ test('Phase 29: Schedule.vue 瘦身 <400L，拆出 useScheduleModal.ts 且完成
   const viewTestHelper = read('tests/view.mjs')
   assert.ok(viewTestHelper.includes('../composables/useScheduleModal'), 'web/tests/view.mjs 应注册 ../composables/useScheduleModal')
 
+  const scheduleBundle = scheduleSrc + '\n' + read('src/components/schedule/ScheduleToolbar.vue') + '\n' + read('src/components/schedule/ScheduleSkeleton.vue')
   for (const marker of [
     '<ScheduleWeekdayStrip',
     '<ScheduleSubgroupModals',
@@ -107,7 +108,7 @@ test('Phase 29: Schedule.vue 瘦身 <400L，拆出 useScheduleModal.ts 且完成
     'flex-col sm:flex-row',
     'abortModalGroups()',
   ]) {
-    assert.ok(scheduleSrc.includes(marker), `Schedule.vue 必须保留 ${marker}`)
+    assert.ok(scheduleBundle.includes(marker), `Schedule.vue 必须保留 ${marker}`)
   }
 
   const scheduleTpl = parse(scheduleSrc).descriptor.template?.content ?? ''

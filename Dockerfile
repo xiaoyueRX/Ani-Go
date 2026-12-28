@@ -55,6 +55,6 @@ USER 1000:1000
 EXPOSE 20001
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget -qO /dev/null "http://127.0.0.1:${PORT:-20001}/api/health" || exit 1
+    CMD env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY wget -Y off -qO /dev/null "http://127.0.0.1:${PORT:-20001}/api/health" || exit 1
 
 ENTRYPOINT ["/app/anigo"]

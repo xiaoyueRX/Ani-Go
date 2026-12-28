@@ -36,9 +36,9 @@ test('Phase 14: AutoWashPanel & NotificationCenterPanel templates have zero hard
 })
 
 test('Phase 14: AutoWashPanel, NotificationCenterPanel, MediaSyncCleanupPanel include retry buttons and empty states', () => {
-  const wash = read('src/components/AutoWashPanel.vue')
-  assert.ok(wash.includes('data-testid="auto-wash-config-retry"'), 'AutoWashPanel must have config retry button')
-  assert.ok(wash.includes('data-testid="auto-wash-audits-retry"'), 'AutoWashPanel must have audits retry button')
+  const wash = read('src/components/AutoWashPanel.vue') + '\n' + read('src/components/AutoWashStates.vue')
+  assert.ok(wash.includes('auto-wash-config-retry'), 'AutoWashPanel must have config retry button')
+  assert.ok(wash.includes('auto-wash-audits-retry'), 'AutoWashPanel must have audits retry button')
   assert.ok(wash.includes("t('settings.washTab.auditEmpty')"), 'AutoWashPanel must render audit empty state')
   assert.ok(wash.includes("t('settings.washTab.rulesEmpty')"), 'AutoWashPanel must render rules empty state')
 
