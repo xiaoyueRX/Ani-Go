@@ -110,6 +110,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     if (name === '../composables/useScheduleCovers') return loadSandboxedTs('composables/useScheduleCovers')
     if (name === '../composables/useScheduleBatch') return loadSandboxedTs('composables/useScheduleBatch')
     if (name === '../composables/useScheduleData') return loadSandboxedTs('composables/useScheduleData')
+    if (name === '../composables/useScheduleModal') return loadSandboxedTs('composables/useScheduleModal')
     if (name === '../composables/useSubscriptionsDeleteQueue') return loadSandboxedTs('composables/useSubscriptionsDeleteQueue')
     if (name === '../composables/useSubscriptionEventStream') return loadSandboxedTs('composables/useSubscriptionEventStream')
     if (name === '../composables/useSubscriptionsAi') return loadSandboxedTs('composables/useSubscriptionsAi')

@@ -283,6 +283,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// 认证接口（AuthMiddleware 放行）
 	mux.HandleFunc("/api/login", handleLogin)
 	mux.HandleFunc("/api/health", s.handleHealth)
+	mux.HandleFunc("/api/v1/health", s.handleHealth)
 
 	// 用户信息与头像
 	mux.HandleFunc("GET /api/me", handleMe)

@@ -8,6 +8,7 @@ import AutoWashPanel from '../components/AutoWashPanel.vue'
 import MediaSyncCleanupPanel from '../components/MediaSyncCleanupPanel.vue'
 import RemoteRelayPanel from '../components/RemoteRelayPanel.vue'
 import CacheStatsCard from '../components/v2/CacheStatsCard.vue'
+import SettingsGenericSections from '../components/settings/SettingsGenericSections.vue'
 import SettingsMirrorsTab from '../components/settings/SettingsMirrorsTab.vue'
 import SettingsAiTab from '../components/settings/SettingsAiTab.vue'
 import SettingsCustomRegexTab from '../components/settings/SettingsCustomRegexTab.vue'
@@ -16,9 +17,7 @@ import SettingsPluginsTab from '../components/settings/SettingsPluginsTab.vue'
 import SettingsBackupTab from '../components/settings/SettingsBackupTab.vue'
 import SettingsLogsTab from '../components/settings/SettingsLogsTab.vue'
 import SettingsAccountTab from '../components/settings/SettingsAccountTab.vue'
-import {
-  Check, RefreshCw, Play, AlertCircle, X, Eye, EyeOff
-} from 'lucide-vue-next'
+import { Check, AlertCircle, X } from 'lucide-vue-next'
 import { useSettingsCore } from '../composables/useSettingsCore'
 import { useSettingsIntegrations } from '../composables/useSettingsIntegrations'
 import { buildSettingsTabGroups } from './settingsTabs'
@@ -36,9 +35,7 @@ const defaultMediaPaths = {
 }
 
 watch(() => route.query.tab, (nextTab) => {
-  if (typeof nextTab === 'string' && nextTab) {
-    activeTab.value = nextTab
-  }
+  if (typeof nextTab === 'string' && nextTab) activeTab.value = nextTab
 })
 
 let isPluginActiveRef: (id: string) => boolean = () => false
@@ -61,12 +58,7 @@ const {
   triggerAvatarSelect, isValidAvatarUrl, handleAvatarFileChange, saveAvatarUrl, clearAvatar,
   changePassword, triggerManualCheckUpdate, toggleAutoCheckUpdate,
 } = useSettingsCore({
-  t,
-  router,
-  settings,
-  activeTab,
-  isPluginActive: (id: string) => isPluginActiveRef(id),
-  defaultMediaPaths,
+  t, router, settings, activeTab, isPluginActive: (id: string) => isPluginActiveRef(id), defaultMediaPaths,
 })
 
 const {
@@ -92,15 +84,7 @@ const {
   fetchBackupList, createBackup, restoreBackup, deleteBackup, downloadBackup,
   formatBackupSize, formatBackupTime,
   fetchLogs, copyAllLogs, pollLogsIfVisible, stopLogPolling,
-} = useSettingsIntegrations({
-  t,
-  settings,
-  activeTab,
-  error,
-  saved,
-  getVal,
-  setVal,
-})
+} = useSettingsIntegrations({ t, settings, activeTab, error, saved, getVal, setVal })
 
 isPluginActiveRef = isPluginActive
 
@@ -120,10 +104,7 @@ const filteredLogs = computed(() => {
   return list.filter(l => typeof l === 'string' && l.toLowerCase().includes(q))
 })
 
-
-
 const tabGroups = computed(() => buildSettingsTabGroups(t, isPluginActive))
-
 const allFlatTabs = computed(() => tabGroups.value.flatMap(g => g.tabs))
 const tabSwitching = ref(false)
 let tabSwitchTimer: ReturnType<typeof setTimeout> | null = null
@@ -134,8 +115,6 @@ function clearTabSwitchTimer() {
     tabSwitchTimer = null
   }
 }
-
-
 
 function handleGlobalKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -180,187 +159,37 @@ onUnmounted(() => {
 })
 
 const settingsCtx = reactive({
-  canSelfUpdate,
-  triggerUpdate,
-  updating,
-  hasNewVersion,
-  latestVersion,
-  currentVersion,
-  triggerManualCheckUpdate,
-  handleAvatarFileChange,
-  handlePluginFileImport,
-  availablePluginEvents,
-  toggleAutoCheckUpdate,
-  changedRegexSettings,
-  testingDownloaderKey,
-  customRegexCompiled,
-  handleGlobalKeydown,
-  onMigrateFileSelect,
-  mcpClaudeConfigJson,
-  triggerAvatarSelect,
-  notifyFilterChannel,
-  pluginIconComponent,
-  bgmGuardRefreshTick,
-  rememberSavedRegex,
-  enableNotifyPlugin,
-  customRegexLoading,
-  notifyFilterStatus,
-  openAddPluginModal,
-  manualCheckMsgType,
-  currentTabSections,
-  mcpGeneratingToken,
-  pluginSourceFilter,
-  showBackupEpisodes,
-  notifyLogsPageSize,
-  notifyLogsLoading,
-  rssInspectLoading,
-  pollLogsIfVisible,
-  exportPluginsJSON,
-  generatedMcpToken,
-  manualCheckResult,
-  newCustomPluginID,
-  pluginFileReading,
-  pluginListRequest,
-  pluginFileRequest,
-  submitPluginForm,
-  copyCursorConfig,
-  fetchCustomRegex,
-  executeMigration,
-  customRegexSaved,
-  isValidAvatarUrl,
-  showMigrateModal,
-  fetchNotifyStats,
-  copyClaudeConfig,
-  loadTabResources,
-  generateMCPToken,
-  openMigrateModal,
-  formatBackupTime,
-  formatBackupSize,
-  rssInspectResult,
-  changingPassword,
-  autoScrollBottom,
-  isSwitchEnabled,
-  pluginJsonError,
-  fetchBackupList,
-  showPluginModal,
-  avatarUploading,
-  confirmPassword,
-  saveCustomRegex,
-  fetchNotifyLogs,
-  restoringBackup,
-  clearNotifyLogs,
-  pluginListError,
-  notifyLogsTotal,
-  currentLogLevel,
-  regexTestResult,
-  customRegexList,
-  rssInspectError,
-  avatarFileInput,
-  autoRefreshLogs,
-  logContainerRef,
-  isPluginActive,
-  regexTestTitle,
-  sendTestNotify,
-  downloadBackup,
-  testDownloader,
-  connectBangumi,
-  pluginModalTab,
-  pendingPlugins,
-  changePassword,
-  mcpEndpointUrl,
-  checkingUpdate,
-  savingSettings,
-  pluginJsonText,
-  selectedMirror,
-  deletingBackup,
-  visiblePlugins,
-  creatingBackup,
-  notifyLogsPage,
-  manualCheckMsg,
-  togglePassword,
-  migrateResult,
-  showPasswords,
-  restoreBackup,
-  mirrorResults,
-  mirrorTesting,
-  passwordError,
-  settingsReady,
-  sectionsByTab,
-  reloadPlugins,
-  mcpConfigured,
-  saveAvatarUrl,
-  rssInspectUrl,
-  avatarSuccess,
-  fetchAIModels,
-  customPlugins,
-  pluginRunning,
-  pluginLoading,
-  fetchSettings,
-  runRSSInspect,
-  savedSettings,
-  backupLoading,
-  runRegexTest,
-  toggleSwitch,
-  deletePlugin,
-  regexTesting,
-  createBackup,
-  fetchPlugins,
-  pluginSaving,
-  deleteBackup,
-  settingsRead,
-  filteredLogs,
-  fillMikanRSS,
-  showMcpToken,
-  selectMirror,
-  migrateError,
-  clearingLogs,
-  isConfigured,
-  togglePlugin,
-  modelLoading,
-  modelOptions,
-  allFlatTabs,
-  migratePath,
-  newPassword,
-  testMirrors,
-  passwordMsg,
-  avatarError,
-  copyAllLogs,
-  migrateFile,
-  migrateMode,
-  selectValue,
-  notifyStats,
-  oldPassword,
-  clearAvatar,
-  logLoading,
-  pluginForm,
-  savedRegex,
-  notifyLogs,
-  notifyRead,
-  backupList,
-  pluginList,
-  fetchLogs,
-  logFilter,
-  regexRead,
-  activeTab,
-  logLevels,
-  inputType,
-  migrating,
-  allFields,
-  tabGroups,
-  settings,
-  logTimer,
-  copyText,
-  loading,
-  saveAll,
-  getVal,
-  setVal,
-  error,
-  saved,
-  logs
+  savedSettings, savingSettings, settingsRead, settingsReady, loading, error, saved, showPasswords,
+  mirrorTesting, mirrorResults, selectedMirror, bgmGuardRefreshTick, avatarUploading, avatarFileInput,
+  avatarError, avatarSuccess, oldPassword, newPassword, confirmPassword, changingPassword, passwordMsg,
+  passwordError, latestVersion, hasNewVersion, updating, triggerUpdate, canSelfUpdate, currentVersion,
+  checkingUpdate, manualCheckMsg, manualCheckMsgType, manualCheckResult, sectionsByTab, allFields,
+  currentTabSections, getVal, setVal, isConfigured, isSwitchEnabled, toggleSwitch, togglePassword,
+  inputType, selectValue, customRegexList, savedRegex, regexRead, customRegexCompiled, customRegexLoading,
+  customRegexSaved, regexTestTitle, regexTestResult, regexTesting, rssInspectUrl, rssInspectResult,
+  rssInspectLoading, rssInspectError, fetchCustomRegex, changedRegexSettings, rememberSavedRegex,
+  saveCustomRegex, runRegexTest, runRSSInspect, fillMikanRSS, fetchSettings, saveAll, testMirrors,
+  selectMirror, testingDownloaderKey, testDownloader, triggerAvatarSelect, isValidAvatarUrl,
+  handleAvatarFileChange, saveAvatarUrl, clearAvatar, changePassword, triggerManualCheckUpdate,
+  toggleAutoCheckUpdate, modelLoading, modelOptions, backupLoading, backupList, creatingBackup,
+  restoringBackup, deletingBackup, showBackupEpisodes, pluginLoading, pluginList, pluginListError,
+  customPlugins, pluginListRequest, pendingPlugins, pluginSourceFilter, visiblePlugins, showPluginModal,
+  pluginModalTab, pluginForm, pluginJsonText, pluginJsonError, pluginSaving, pluginFileReading,
+  pluginFileRequest, availablePluginEvents, logs, logLoading, logFilter, autoRefreshLogs, autoScrollBottom,
+  logContainerRef, logTimer, logLevels, currentLogLevel, pluginRunning, isPluginActive, pluginIconComponent,
+  enableNotifyPlugin, showMcpToken, generatedMcpToken, mcpConfigured, mcpGeneratingToken, mcpEndpointUrl,
+  mcpClaudeConfigJson, generateMCPToken, copyText, copyClaudeConfig, copyCursorConfig, notifyLogs,
+  notifyLogsLoading, notifyRead, notifyLogsTotal, notifyLogsPage, notifyLogsPageSize, notifyFilterChannel,
+  notifyFilterStatus, notifyStats, clearingLogs, fetchNotifyStats, fetchNotifyLogs, clearNotifyLogs,
+  sendTestNotify, fetchAIModels, connectBangumi, fetchPlugins, reloadPlugins, togglePlugin, deletePlugin,
+  openAddPluginModal, newCustomPluginID, submitPluginForm, exportPluginsJSON, handlePluginFileImport,
+  showMigrateModal, migrateMode, migrateFile, migratePath, migrating, migrateResult, migrateError,
+  openMigrateModal, onMigrateFileSelect, executeMigration, fetchBackupList, createBackup, restoreBackup,
+  deleteBackup, downloadBackup, formatBackupSize, formatBackupTime, fetchLogs, copyAllLogs,
+  pollLogsIfVisible, stopLogPolling, settings, activeTab, filteredLogs, tabGroups, allFlatTabs,
+  handleGlobalKeydown, loadTabResources,
 })
 </script>
-
-
 
 <template>
   <div class="space-y-5 pb-16">
@@ -466,167 +295,35 @@ const settingsCtx = reactive({
           <div class="h-10 rounded-lg bg-[var(--v2-surface-2)]"></div>
         </div>
         <div :class="{ 'opacity-60 pointer-events-none transition-opacity': tabSwitching }" class="space-y-5">
-        <!-- 外观与多套主题工坊 -->
-        <ThemeAppearancePanel v-if="activeTab === 'appearance'" />
+          <ThemeAppearancePanel v-if="activeTab === 'appearance'" />
+          <NotificationCenterPanel v-if="activeTab === 'notifications'" />
+          <RemoteRelayPanel v-if="activeTab === 'relay'" />
+          <SettingsMirrorsTab :ctx="settingsCtx" />
+          <MediaSyncCleanupPanel v-if="activeTab === 'bangumi'" :bgm-refresh-tick="bgmGuardRefreshTick" />
 
-        <!-- 统一事件推送与多渠道热切换配置面板 -->
-        <NotificationCenterPanel v-if="activeTab === 'notifications'" />
-
-        <!-- 远程中转下载热配置面板 -->
-        <RemoteRelayPanel v-if="activeTab === 'relay'" />
-
-        <SettingsMirrorsTab :ctx="settingsCtx" />
-        <!-- Bangumi 同步与清旧种（热切换卡片） -->
-        <MediaSyncCleanupPanel v-if="activeTab === 'bangumi'" :bgm-refresh-tick="bgmGuardRefreshTick" />
-
-        <!-- AI 预算警示横幅 -->
-        <div v-if="activeTab === 'ai'" class="v2-panel border-amber-500/35 bg-amber-500/8 p-5 space-y-2.5">
-          <div class="flex items-center gap-2 font-bold text-sm text-amber-400">
-            <AlertCircle :size="17" />
-            <span>{{ $t('settings.ai.warningTitle') }}</span>
-          </div>
-          <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">{{ $t('settings.ai.warningDesc') }}</p>
-          <div class="flex flex-wrap items-center gap-2 pt-1">
-            <span class="v2-pill !h-auto !whitespace-normal max-w-full py-1 leading-snug font-mono text-[11px] border-amber-500/30 text-amber-400">{{ $t('settings.ai.badgeRecommend') }}: DeepSeek-V3 / Gemini 2.0 Flash / Ollama</span>
-            <span class="v2-pill !h-auto !whitespace-normal max-w-full py-1 leading-snug font-mono text-[11px] border-amber-500/30 text-amber-400">{{ $t('settings.ai.badgeProtection') }}</span>
-          </div>
-        </div>
-
-        <!-- 通用配置分组渲染（paths, downloader, sources, mikan, bangumi, ai, notify, scheduler, backup） -->
-        <template v-if="currentTabSections.length > 0">
-          <div v-for="section in currentTabSections" :key="section.title" class="v2-panel p-5 sm:p-6 space-y-5">
-            <div class="border-b border-[var(--v2-border)] pb-3">
-              <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ section.title }}</h3>
-              <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ section.desc }}</p>
+          <!-- AI 预算警示横幅 -->
+          <div v-if="activeTab === 'ai'" class="v2-panel border-amber-500/35 bg-amber-500/8 p-5 space-y-2.5">
+            <div class="flex items-center gap-2 font-bold text-sm text-amber-400">
+              <AlertCircle :size="17" />
+              <span>{{ $t('settings.ai.warningTitle') }}</span>
             </div>
-
-            <div class="grid gap-4">
-              <div v-for="field in section.fields" :key="field.key" class="space-y-1.5">
-                <!-- 布尔 Switch 行 -->
-                <div v-if="field.type === 'switch'" class="v2-panel-muted p-3.5 flex items-center justify-between gap-4">
-                  <div class="min-w-0">
-                    <div class="text-xs font-semibold text-[var(--v2-ink)]">{{ field.label }}</div>
-                    <p v-if="field.hint" class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">{{ field.hint }}</p>
-                    <p class="text-[10px] font-mono text-[var(--v2-ink-subtle)] mt-0.5">
-                      {{ field.key }} = {{ isSwitchEnabled(field.key) ? 'true' : 'false' }}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    class="v2-switch"
-                    :aria-checked="isSwitchEnabled(field.key)"
-                    :aria-label="field.label"
-                    @click="toggleSwitch(field.key)"
-                  >
-                    <span class="v2-switch-thumb"></span>
-                  </button>
-                </div>
-
-                <!-- 常规控件 -->
-                <template v-else>
-                  <div class="flex items-center justify-between gap-2">
-                    <label class="text-xs font-semibold text-[var(--v2-ink-muted)] flex items-center gap-1.5">
-                      <span>{{ field.label }}</span>
-                      <span v-if="isConfigured(field.key)" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                    </label>
-                    <button
-                      v-if="field.testChannel"
-                      type="button"
-                      class="text-xs font-semibold text-[var(--v2-accent)] hover:underline cursor-pointer bg-transparent border-0 p-0"
-                      @click="sendTestNotify(field.testChannel)"
-                    >
-                      {{ $t('settings.notify.sendTest') }}
-                    </button>
-                    <button
-                      v-if="field.testDownloader"
-                      type="button"
-                      class="text-xs font-semibold text-[var(--v2-accent)] hover:underline flex items-center gap-1 cursor-pointer bg-transparent border-0 p-0"
-                      :disabled="testingDownloaderKey === field.testDownloader"
-                      @click="testDownloader(field.testDownloader)"
-                    >
-                      <Play :size="11" />
-                      <span>{{ testingDownloaderKey === field.testDownloader ? $t('settings.testing') : $t('settings.testNow') }}</span>
-                    </button>
-                  </div>
-
-                  <select
-                    v-if="field.type === 'select'"
-                    :value="selectValue(field)"
-                    @change="(e: Event) => setVal(field.key, (e.target as HTMLSelectElement).value)"
-                    class="v2-input cursor-pointer"
-                  >
-                    <option v-for="opt in field.selectOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                  </select>
-
-                  <!-- AI 模型专用输入 + 拉取组合 -->
-                  <div v-else-if="field.key === 'AI_MODEL'" class="space-y-2">
-                    <div class="flex gap-2">
-                      <input
-                        type="text"
-                        :value="getVal(field.key)"
-                        @input="(e: Event) => setVal(field.key, (e.target as HTMLInputElement).value)"
-                        :placeholder="field.placeholder"
-                        class="v2-input font-mono text-xs flex-1"
-                      />
-                      <button
-                        type="button"
-                        @click="fetchAIModels"
-                        :disabled="modelLoading || !getVal('AI_ENDPOINT')"
-                        class="v2-btn shrink-0"
-                        :title="$t('settings.ai.fetchTooltip')"
-                      >
-                        <RefreshCw :size="13" :class="{ 'animate-spin': modelLoading }" />
-                        <span>{{ modelLoading ? $t('settings.ai.loadingModels') : $t('settings.ai.fetchModels') }}</span>
-                      </button>
-                    </div>
-                    <select
-                      v-if="modelOptions.length"
-                      :value="getVal('AI_MODEL')"
-                      @change="(e: Event) => setVal('AI_MODEL', (e.target as HTMLSelectElement).value)"
-                      class="v2-input font-mono text-xs cursor-pointer"
-                    >
-                      <option v-for="opt in modelOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                    </select>
-                  </div>
-
-                  <div v-else class="relative">
-                    <input
-                      :type="inputType(field)"
-                      :value="getVal(field.key)"
-                      @input="(e: Event) => setVal(field.key, (e.target as HTMLInputElement).value)"
-                      :placeholder="field.placeholder"
-                      autocomplete="off"
-                      class="v2-input font-mono text-xs pr-9"
-                    />
-                    <button
-                      v-if="field.type === 'password'"
-                      type="button"
-                      @click="togglePassword(field.key)"
-                      class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)] hover:text-[var(--v2-ink)]"
-                    >
-                      <EyeOff v-if="showPasswords.has(field.key)" :size="14" />
-                      <Eye v-else :size="14" />
-                    </button>
-                  </div>
-                </template>
-              </div>
+            <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">{{ $t('settings.ai.warningDesc') }}</p>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <span class="v2-pill !h-auto !whitespace-normal max-w-full py-1 leading-snug font-mono text-[11px] border-amber-500/30 text-amber-400">{{ $t('settings.ai.badgeRecommend') }}: DeepSeek-V3 / Gemini 2.0 Flash / Ollama</span>
+              <span class="v2-pill !h-auto !whitespace-normal max-w-full py-1 leading-snug font-mono text-[11px] border-amber-500/30 text-amber-400">{{ $t('settings.ai.badgeProtection') }}</span>
             </div>
           </div>
-        </template>
 
-        <SettingsAiTab :ctx="settingsCtx" />
-        <!-- 自动洗版热切换配置 -->
-        <AutoWashPanel v-if="activeTab === 'wash'" />
-
-        <SettingsCustomRegexTab :ctx="settingsCtx" />
-        <SettingsNotifyTab :ctx="settingsCtx" />
-        <SettingsPluginsTab :ctx="settingsCtx" />
-        <SettingsBackupTab :ctx="settingsCtx" />
-        <!-- 实时运行日志控制台 -->
-        <CacheStatsCard v-if="activeTab === 'logs'" />
-        <SettingsLogsTab :ctx="settingsCtx" />
-        <SettingsAccountTab :ctx="settingsCtx" />
+          <SettingsGenericSections :ctx="settingsCtx" />
+          <SettingsAiTab :ctx="settingsCtx" />
+          <AutoWashPanel v-if="activeTab === 'wash'" />
+          <SettingsCustomRegexTab :ctx="settingsCtx" />
+          <SettingsNotifyTab :ctx="settingsCtx" />
+          <SettingsPluginsTab :ctx="settingsCtx" />
+          <SettingsBackupTab :ctx="settingsCtx" />
+          <CacheStatsCard v-if="activeTab === 'logs'" />
+          <SettingsLogsTab :ctx="settingsCtx" />
+          <SettingsAccountTab :ctx="settingsCtx" />
         </div>
       </div>
     </div>
@@ -634,11 +331,6 @@ const settingsCtx = reactive({
 </template>
 
 <style scoped>
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 </style>
