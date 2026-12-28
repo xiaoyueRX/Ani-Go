@@ -390,11 +390,15 @@ func (m *WaterfallHookManager) UnregisterHooksByName(name string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	removed := 0
+
 	// 过滤命名钩子
 	newNaming := make([]HookRegistration, 0, len(m.namingHooks))
 	for _, h := range m.namingHooks {
 		if h.Name != name {
 			newNaming = append(newNaming, h)
+		} else {
+			removed++
 		}
 	}
 	m.namingHooks = newNaming
@@ -404,6 +408,8 @@ func (m *WaterfallHookManager) UnregisterHooksByName(name string) {
 	for _, h := range m.filterHooks {
 		if h.Name != name {
 			newFilter = append(newFilter, h)
+		} else {
+			removed++
 		}
 	}
 	m.filterHooks = newFilter
@@ -413,11 +419,15 @@ func (m *WaterfallHookManager) UnregisterHooksByName(name string) {
 	for _, h := range m.parseHooks {
 		if h.Name != name {
 			newParse = append(newParse, h)
+		} else {
+			removed++
 		}
 	}
 	m.parseHooks = newParse
 
-	log.Printf("🪝 已注销插件 [%s] 的所有钩子与拦截器", name)
+	if removed > 0 {
+		log.Printf("🪝 已注销插件 [%s] 的所有钩子与拦截器 (共移除 %d 个)", name, removed)
+	}
 }
 
 type VarValues struct {

@@ -237,7 +237,7 @@ func (q *QBittorrent) checkLoginCooldownLocked(now time.Time) error {
 		rem := q.loginCooldownUntil.Sub(now)
 		return &qbStageError{
 			stage: "login",
-			err:   fmt.Errorf("qBittorrent 登录处于冷却熔断窗口 (stage=login, 剩余 %s, 已跳过 %d 次): %w", rem.Round(time.Second), q.loginCooldownSkip, ErrQBLoginCooldown),
+			err:   fmt.Errorf("%w (stage=login, 剩余 %s, 已跳过 %d 次)", ErrQBLoginCooldown, rem.Round(time.Second), q.loginCooldownSkip),
 		}
 	}
 	if q.loginCooldownSkip > 0 {
@@ -537,7 +537,7 @@ func (q *QBittorrent) checkListCooldown() error {
 		rem := q.listCooldownUntil.Sub(now)
 		return &qbStageError{
 			stage: "list",
-			err:   fmt.Errorf("qBittorrent 列表拉取处于冷却熔断窗口 (stage=list, 剩余 %s, 已跳过 %d 次): %w", rem.Round(time.Second), q.listCooldownSkip, ErrQBListCooldown),
+			err:   fmt.Errorf("%w (stage=list, 剩余 %s, 已跳过 %d 次)", ErrQBListCooldown, rem.Round(time.Second), q.listCooldownSkip),
 		}
 	}
 	if q.listCooldownSkip > 0 {

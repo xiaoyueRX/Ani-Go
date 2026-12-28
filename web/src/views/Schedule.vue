@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import {
-  Antenna, LayoutGrid, RefreshCw,
-  AlertTriangle, X, Calendar,
-  SlidersHorizontal, WifiOff, Info, History, Sparkles, ListChecks
-} from 'lucide-vue-next'
+import { Antenna, LayoutGrid, RefreshCw, Calendar, SlidersHorizontal, WifiOff, Sparkles, ListChecks } from 'lucide-vue-next'
 import OnboardingModal from '../components/OnboardingModal.vue'
 import ChangelogModal from '../components/ChangelogModal.vue'
 import ScheduleWeekdayStrip from '../components/schedule/ScheduleWeekdayStrip.vue'
+import ScheduleStatusBanners from '../components/schedule/ScheduleStatusBanners.vue'
+import ScheduleEmptyState from '../components/schedule/ScheduleEmptyState.vue'
+import ScheduleBatchBar from '../components/schedule/ScheduleBatchBar.vue'
 import ScheduleGrid from '../components/schedule/ScheduleGrid.vue'
 import ScheduleSubgroupModals from '../components/schedule/ScheduleSubgroupModals.vue'
 import ScheduleDetailModal from '../components/schedule/ScheduleDetailModal.vue'
@@ -53,10 +52,7 @@ const {
   skipDefaultSubgroups, toggleSubgroup, addCustomSubgroup, isSelected, enterBatchMode,
   exitBatchMode, confirmBatchSubscribe,
 } = useScheduleBatch<TorrentItem>({
-  weekDays,
-  defaultSubgroups,
-  saveDefaultSubgroups,
-  t,
+  weekDays, defaultSubgroups, saveDefaultSubgroups, t,
   onRefresh: () => fetchSchedule(false),
 })
 
@@ -66,16 +62,9 @@ const {
   abortModalGroups, handleItemClick, toggleModalSubgroup, focusModalSubgroupList,
   openDefaultSubgroupEditor, subscribeFromModal, openCustomFormFromModal,
 } = useScheduleModal<TorrentItem>({
-  t,
-  router,
-  isAuthenticated,
-  defaultSubgroups,
-  subscribedIds,
-  currentSubgroupSet,
-  customSubgroupInput,
-  defaultSubgroupPickerOpen,
-  resolveSubscribedId,
-  registerSubId,
+  t, router, isAuthenticated, defaultSubgroups, subscribedIds,
+  currentSubgroupSet, customSubgroupInput, defaultSubgroupPickerOpen,
+  resolveSubscribedId, registerSubId,
 })
 
 const { changelog, showChangelog, checkVersion } = useVersion()
@@ -109,16 +98,14 @@ onUnmounted(() => {
 
 <template>
   <div class="space-y-5 pb-16">
-    <!-- 顶部工作室时间表栏 -->
     <section class="v2-panel p-4 sm:p-5 space-y-4">
       <div class="space-y-3.5">
-        <div class="flex items-center justify-between gap-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="min-w-0">
             <div class="flex items-center gap-2.5 flex-wrap">
               <h1 class="text-lg sm:text-xl font-bold tracking-tight text-[var(--v2-ink)] whitespace-nowrap">{{ $t('schedule.title') }}</h1>
               <span v-if="isOfflineMode" class="v2-pill text-amber-400 border-amber-500/30 bg-amber-500/10">
-                <WifiOff :size="11" />
-                <span>{{ $t('schedule.offlineMode') }}</span>
+                <WifiOff :size="11" /><span>{{ $t('schedule.offlineMode') }}</span>
               </span>
             </div>
             <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('schedule.subtitle') }}</p>
@@ -126,20 +113,18 @@ onUnmounted(() => {
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <!-- 数据源切换 -->
-          <div class="inline-flex items-center p-0.5 rounded-lg bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-xs">
-            <button type="button" @click="setScheduleSource('bangumi')" class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 transition-colors cursor-pointer" :class="scheduleSource === 'bangumi' ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'">
+          <div class="inline-flex items-center p-0.5 rounded-lg bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-xs max-w-full overflow-x-auto no-scrollbar">
+            <button type="button" @click="setScheduleSource('bangumi')" class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap" :class="scheduleSource === 'bangumi' ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'">
               <Calendar :size="12" /><span>{{ $t('schedule.sourceBangumi') }}</span>
             </button>
-            <button type="button" @click="setScheduleSource('mikan')" class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 transition-colors cursor-pointer" :class="scheduleSource === 'mikan' ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'">
+            <button type="button" @click="setScheduleSource('mikan')" class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap" :class="scheduleSource === 'mikan' ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'">
               <Sparkles :size="12" /><span>{{ $t('schedule.sourceMikan') }}</span>
             </button>
-            <button v-if="isYucPluginEnabled" type="button" @click="setScheduleSource('yuc')" class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 transition-colors cursor-pointer" :class="scheduleSource === 'yuc' ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'">
+            <button v-if="isYucPluginEnabled" type="button" @click="setScheduleSource('yuc')" class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap" :class="scheduleSource === 'yuc' ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'">
               <Antenna :size="12" /><span>{{ $t('schedule.sourceYuc') }}</span>
             </button>
           </div>
 
-          <!-- 季度选择 -->
           <div v-if="activeTab === 'schedule'" class="flex items-center gap-1 bg-[var(--v2-surface-2)] border border-[var(--v2-border)] rounded-lg px-1.5 h-8">
             <select v-model="selectedYear" @change="fetchSchedule(false)" class="bg-transparent text-xs font-semibold outline-none cursor-pointer">
               <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
@@ -150,7 +135,6 @@ onUnmounted(() => {
             </select>
           </div>
 
-          <!-- 全站时间表 / 我的订阅 -->
           <div class="inline-flex items-center p-0.5 rounded-lg bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-xs">
             <button type="button" class="h-7 px-2.5 rounded-md font-semibold flex items-center gap-1 cursor-pointer" :class="activeTab === 'schedule' ? 'bg-[var(--v2-surface)] text-[var(--v2-ink)]' : 'text-[var(--v2-ink-muted)]'" @click="activeTab = 'schedule'">
               <Antenna :size="12" /><span>{{ $t('schedule.tabs.all') }}</span>
@@ -177,43 +161,20 @@ onUnmounted(() => {
       </div>
 
       <ScheduleWeekdayStrip
-        :selected-day-filter="selectedDayFilter"
-        :week-order="weekOrder"
-        :today-weekday="todayWeekday"
-        :day-names="dayNames"
-        :day-counts="dayCounts"
-        :total-entries-count="totalEntriesCount"
+        :selected-day-filter="selectedDayFilter" :week-order="weekOrder" :today-weekday="todayWeekday"
+        :day-names="dayNames" :day-counts="dayCounts" :total-entries-count="totalEntriesCount"
         :schedule-search="scheduleSearch"
         @update:selected-day-filter="selectedDayFilter = $event"
         @update:schedule-search="scheduleSearch = $event"
       />
     </section>
 
-    <div v-if="fallbackSourceNotice && !loading" class="v2-panel border-[var(--v2-accent)]/30 bg-[var(--v2-accent)]/8 px-4 py-3 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5 text-xs font-medium text-[var(--v2-ink)]">
-        <Info :size="16" class="text-[var(--v2-accent)] shrink-0" /><span>{{ fallbackSourceNotice }}</span>
-      </div>
-      <button type="button" class="p-1 rounded hover:bg-black/10" @click="fallbackSourceNotice = ''"><X :size="14" /></button>
-    </div>
-
-    <div v-if="seasonNotice && !loading" class="v2-panel border-sky-500/30 bg-sky-500/10 text-sky-300 px-4 py-3 flex items-start justify-between gap-3">
-      <div class="flex items-start gap-2.5 text-xs">
-        <Info :size="16" class="shrink-0 mt-0.5" />
-        <div><p class="font-semibold">{{ seasonNotice }}</p><p class="opacity-85 mt-0.5">{{ seasonNoticeDetail }}</p></div>
-      </div>
-      <button type="button" class="p-1 rounded hover:bg-sky-500/20" @click="seasonNotice = ''"><X :size="14" /></button>
-    </div>
-
-    <div v-if="error && !loading" class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-start sm:items-center gap-2.5 text-xs font-medium min-w-0">
-        <AlertTriangle :size="18" class="shrink-0 mt-0.5 sm:mt-0" />
-        <div class="min-w-0"><h3 class="font-semibold">{{ $t('schedule.error.sync') }}</h3><p class="opacity-85 mt-0.5 break-words">{{ error }}</p></div>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 shrink-0">
-        <button type="button" class="v2-btn v2-btn-sm" @click="setScheduleSource('bangumi')">{{ $t('schedule.useBangumiSource') }}</button>
-        <button type="button" class="p-1 rounded hover:bg-red-500/20" @click="error = ''"><X :size="14" /></button>
-      </div>
-    </div>
+    <ScheduleStatusBanners
+      :loading="loading" :fallback-source-notice="fallbackSourceNotice"
+      :season-notice="seasonNotice" :season-notice-detail="seasonNoticeDetail" :error="error"
+      @dismiss-fallback="fallbackSourceNotice = ''" @dismiss-season="seasonNotice = ''"
+      @dismiss-error="error = ''" @use-bangumi="setScheduleSource('bangumi')"
+    />
 
     <div v-if="loading" class="grid gap-6">
       <div v-for="i in 2" :key="i" class="space-y-3">
@@ -230,38 +191,19 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <div v-else-if="(activeTab === 'schedule' ? filteredDays.length === 0 : Object.keys(subscribedSchedule).length === 0)" class="v2-panel py-14 px-6 text-center space-y-3">
-      <div class="w-12 h-12 rounded-2xl bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] flex items-center justify-center mx-auto">
-        <Calendar :size="22" />
-      </div>
-      <h3 class="text-sm font-bold text-[var(--v2-ink)]">
-        {{ scheduleSearch || selectedDayFilter !== 'all' ? $t('schedule.empty.noMatch') : $t('schedule.empty.title') }}
-      </h3>
-      <p class="text-xs text-[var(--v2-ink-muted)] max-w-md mx-auto">
-        {{ scheduleSearch || selectedDayFilter !== 'all' ? $t('schedule.empty.noMatchDesc') : $t('schedule.empty.desc') }}
-      </p>
-      <div class="pt-1 flex justify-center gap-2">
-        <button v-if="!scheduleSearch && selectedDayFilter === 'all'" type="button" class="v2-btn v2-btn-sm" @click="gotoPreviousSeason">
-          <History :size="13" /><span>{{ $t('schedule.empty.viewPrevious') }}</span>
-        </button>
-        <button v-else type="button" class="v2-btn v2-btn-sm" @click="scheduleSearch = ''; selectedDayFilter = 'all'">
-          {{ $t('schedule.showFullWeek') }}
-        </button>
-      </div>
-    </div>
+    <ScheduleEmptyState
+      v-else-if="(activeTab === 'schedule' ? filteredDays.length === 0 : Object.keys(subscribedSchedule).length === 0)"
+      :has-filter="Boolean(scheduleSearch || selectedDayFilter !== 'all')"
+      @goto-previous-season="gotoPreviousSeason"
+      @reset-filters="scheduleSearch = ''; selectedDayFilter = 'all'"
+    />
 
     <ScheduleGrid
       v-else
-      :active-tab="activeTab"
-      :filtered-days="filteredDays"
-      :subscribed-schedule="subscribedSchedule"
-      :today-weekday="todayWeekday"
-      :batch-mode="batchMode"
-      :is-selected="isSelected"
-      :is-item-subscribed="isItemSubscribed"
-      :get-item-cover="getItemCover"
-      :get-item-stats="getItemStats"
-      :handle-cover-error="handleCoverError"
+      :active-tab="activeTab" :filtered-days="filteredDays" :subscribed-schedule="subscribedSchedule"
+      :today-weekday="todayWeekday" :batch-mode="batchMode" :is-selected="isSelected"
+      :is-item-subscribed="isItemSubscribed" :get-item-cover="getItemCover"
+      :get-item-stats="getItemStats" :handle-cover-error="handleCoverError"
       @item-click="(item) => (batchMode ? toggleSelect(item) : handleItemClick(item))"
     />
 
@@ -271,71 +213,39 @@ onUnmounted(() => {
       </p>
     </div>
 
-    <div v-if="batchMode" class="fixed bottom-16 lg:bottom-5 left-0 right-0 z-50 px-3 sm:px-4 pointer-events-none">
-      <div class="max-w-3xl mx-auto v2-panel border border-[var(--v2-border-strong)] shadow-2xl px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 pointer-events-auto">
-        <div class="flex items-center gap-2.5 text-xs font-semibold min-w-0">
-          <span class="shrink-0">{{ $t('schedule.batch.selected', { count: selectedCount }) }}</span>
-          <span v-if="defaultSubgroups.length > 0" class="text-[var(--v2-ink-muted)] truncate">{{ defaultSubgroups.join(', ') }}</span>
-        </div>
-        <div class="flex items-center justify-end gap-2 shrink-0">
-          <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="exitBatchMode">{{ $t('common.cancel') }}</button>
-          <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" :disabled="selectedCount === 0 || selectedCount > 20 || batchSubmitting" @click="confirmBatchSubscribe">
-            {{ $t('schedule.batch.confirm') }} ({{ selectedCount }})
-          </button>
-        </div>
-      </div>
-    </div>
+    <ScheduleBatchBar
+      :visible="batchMode" :selected-count="selectedCount"
+      :default-subgroups="defaultSubgroups" :batch-submitting="batchSubmitting"
+      @cancel="exitBatchMode" @confirm="confirmBatchSubscribe"
+    />
 
     <ScheduleSubgroupModals
-      :common-subgroups="COMMON_SUBGROUPS"
-      :default-subgroup-picker-open="defaultSubgroupPickerOpen"
-      :subgroup-picker-open="subgroupPickerOpen"
-      :subgroup-picker-item-title="subgroupPickerItem?.title"
-      :current-subgroup-set="currentSubgroupSet"
-      :custom-subgroup-input="customSubgroupInput"
-      :batch-mode="batchMode"
-      :batch-result-modal="batchResultModal"
-      :batch-result="batchResult"
-      :subgroup-prompt-mode="subgroupPromptMode"
-      :default-subgroups="defaultSubgroups"
+      :common-subgroups="COMMON_SUBGROUPS" :default-subgroup-picker-open="defaultSubgroupPickerOpen"
+      :subgroup-picker-open="subgroupPickerOpen" :subgroup-picker-item-title="subgroupPickerItem?.title"
+      :current-subgroup-set="currentSubgroupSet" :custom-subgroup-input="customSubgroupInput"
+      :batch-mode="batchMode" :batch-result-modal="batchResultModal" :batch-result="batchResult"
+      :subgroup-prompt-mode="subgroupPromptMode" :default-subgroups="defaultSubgroups"
       :modal-subscribing="modalSubscribing"
-      @toggle-subgroup="toggleSubgroup"
-      @update:custom-subgroup-input="customSubgroupInput = $event"
-      @add-custom-subgroup="addCustomSubgroup"
-      @clear-subgroups="currentSubgroupSet = new Set()"
-      @skip-default-subgroups="skipDefaultSubgroups"
-      @confirm-default-subgroups="confirmDefaultSubgroups"
-      @cancel-subgroup-picker="cancelSubgroupPicker"
-      @confirm-subgroup-picker="confirmSubgroupPicker"
-      @close-batch-result="batchResultModal = false"
-      @close-subgroup-prompt="subgroupPromptMode = null"
-      @focus-modal-subgroup-list="focusModalSubgroupList"
-      @open-default-subgroup-editor="openDefaultSubgroupEditor"
+      @toggle-subgroup="toggleSubgroup" @update:custom-subgroup-input="customSubgroupInput = $event"
+      @add-custom-subgroup="addCustomSubgroup" @clear-subgroups="currentSubgroupSet = new Set()"
+      @skip-default-subgroups="skipDefaultSubgroups" @confirm-default-subgroups="confirmDefaultSubgroups"
+      @cancel-subgroup-picker="cancelSubgroupPicker" @confirm-subgroup-picker="confirmSubgroupPicker"
+      @close-batch-result="batchResultModal = false" @close-subgroup-prompt="subgroupPromptMode = null"
+      @focus-modal-subgroup-list="focusModalSubgroupList" @open-default-subgroup-editor="openDefaultSubgroupEditor"
       @subscribe-any-subgroup="subscribeFromModal({ allowUnrestricted: true })"
     />
 
     <ScheduleDetailModal
-      :selected-item="selectedItem"
-      :selected-metadata="selectedMetadata"
-      :meta-loading="metaLoading"
-      :is-authenticated="isAuthenticated"
-      :is-subscribed="selectedItem ? isItemSubscribed(selectedItem) : false"
+      :selected-item="selectedItem" :selected-metadata="selectedMetadata" :meta-loading="metaLoading"
+      :is-authenticated="isAuthenticated" :is-subscribed="selectedItem ? isItemSubscribed(selectedItem) : false"
       :subscribed-id="selectedItem ? resolveSubscribedId(selectedItem) : null"
-      :cover-url="selectedItem ? getItemCover(selectedItem) : ''"
-      :default-subgroups="defaultSubgroups"
-      :modal-groups="modalGroups"
-      :modal-groups-loading="modalGroupsLoading"
-      :modal-groups-error="modalGroupsError"
-      :modal-selected-subgroups="modalSelectedSubgroups"
-      :modal-subscribing="modalSubscribing"
-      :modal-sub-error="modalSubError"
-      :highlight-subgroup-list="highlightSubgroupList"
-      :common-subgroups="COMMON_SUBGROUPS"
-      :is-default-subgroup="isDefaultSubgroup"
-      @close="selectedItem = null"
-      @open-default-editor="openDefaultSubgroupEditor"
-      @toggle-subgroup="toggleModalSubgroup"
-      @subscribe="subscribeFromModal()"
+      :cover-url="selectedItem ? getItemCover(selectedItem) : ''" :default-subgroups="defaultSubgroups"
+      :modal-groups="modalGroups" :modal-groups-loading="modalGroupsLoading" :modal-groups-error="modalGroupsError"
+      :modal-selected-subgroups="modalSelectedSubgroups" :modal-subscribing="modalSubscribing"
+      :modal-sub-error="modalSubError" :highlight-subgroup-list="highlightSubgroupList"
+      :common-subgroups="COMMON_SUBGROUPS" :is-default-subgroup="isDefaultSubgroup"
+      @close="selectedItem = null" @open-default-editor="openDefaultSubgroupEditor"
+      @toggle-subgroup="toggleModalSubgroup" @subscribe="subscribeFromModal()"
       @open-custom-form="openCustomFormFromModal"
       @view-detail="(id) => { selectedItem = null; router.push(`/subscriptions/${id}`) }"
       @search-anime="(title) => router.push(`/search?q=${encodeURIComponent(title)}`)"

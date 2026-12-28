@@ -140,6 +140,12 @@ func copyExecutable(src, dst string) error {
 	return closeErr
 }
 
+var (
+	handoffExecutableFn = os.Executable
+	runReplacementFn    = runReplacement
+	handoffExitFn       = os.Exit
+)
+
 // RunHandoff 仅处理更新子进程。新版健康后才确认更新，失败时恢复旧程序。
 func RunHandoff(args []string) bool {
 	if len(args) < 1 || args[0] != handoffFlag {
@@ -149,7 +155,7 @@ func RunHandoff(args []string) bool {
 		log.Print("更新交接参数无效")
 		return true
 	}
-	old, err := os.Executable()
+	old, err := handoffExecutableFn()
 	if err != nil {
 		log.Printf("读取旧版路径失败: %v", err)
 		return true
@@ -164,13 +170,14 @@ func RunHandoff(args []string) bool {
 			return true
 		}
 	}
-	if err := runReplacement(old, args[1], args[2], args[3], args[4:]); err != nil {
+	if err := runReplacementFn(old, args[1], args[2], args[3], args[4:]); err != nil {
 		log.Printf("更新交接失败: %v", err)
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) && exitErr.ExitCode() > 0 {
-			os.Exit(exitErr.ExitCode())
+			handoffExitFn(exitErr.ExitCode())
+			return true
 		}
-		os.Exit(1)
+		handoffExitFn(1)
 	}
 	return true
 }

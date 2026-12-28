@@ -577,7 +577,7 @@ func (p *BGMTVProvider) GetCollections(ctx context.Context, username string) ([]
 
 			resp, err := p.tryMirrorsRequest(ctx, http.MethodGet, path, nil)
 			if err != nil {
-				return nil, fmt.Errorf("获取收藏失败 (status=%d): %w", status, err)
+				return nil, fmt.Errorf("获取收藏失败 (status=%s): %w", bgmCollectionStatusLabel(status), err)
 			}
 
 			if resp.StatusCode == http.StatusNotFound {
@@ -586,7 +586,7 @@ func (p *BGMTVProvider) GetCollections(ctx context.Context, username string) ([]
 			}
 			if resp.StatusCode != http.StatusOK {
 				resp.Body.Close()
-				return nil, fmt.Errorf("获取收藏失败 (status=%d): HTTP %d", status, resp.StatusCode)
+				return nil, fmt.Errorf("获取收藏失败 (status=%s): HTTP %d", bgmCollectionStatusLabel(status), resp.StatusCode)
 			}
 
 			var collResp struct {
@@ -1137,4 +1137,15 @@ func (p *BGMTVProvider) ResetAuthCooldown() {
 	p.authCooldownToken = ""
 	p.authCooldownSkipped = 0
 	p.mu.Unlock()
+}
+
+func bgmCollectionStatusLabel(status int) string {
+	switch status {
+	case 1:
+		return "想看(1)"
+	case 3:
+		return "在看(3)"
+	default:
+		return fmt.Sprintf("状态(%d)", status)
+	}
 }

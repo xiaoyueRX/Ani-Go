@@ -94,12 +94,19 @@ func (m *Manager) SetListenAddress(host string, port int) {
 	m.healthURL = "http://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/api/health"
 }
 
+var (
+	detectStatFn     = os.Stat
+	detectReadFileFn = os.ReadFile
+	executablePathFn = os.Executable
+	startHandoffFn   = startHandoff
+)
+
 // DetectEnvironment 检测当前运行环境
 func DetectEnvironment() (EnvironmentType, bool) {
 	isDocker := false
-	if _, err := os.Stat("/.dockerenv"); err == nil {
+	if _, err := detectStatFn("/.dockerenv"); err == nil {
 		isDocker = true
-	} else if data, err := os.ReadFile("/proc/1/cgroup"); err == nil {
+	} else if data, err := detectReadFileFn("/proc/1/cgroup"); err == nil {
 		if strings.Contains(string(data), "docker") || strings.Contains(string(data), "containerd") {
 			isDocker = true
 		}
@@ -107,7 +114,7 @@ func DetectEnvironment() (EnvironmentType, bool) {
 
 	if isDocker {
 		hasSock := false
-		if _, err := os.Stat("/var/run/docker.sock"); err == nil {
+		if _, err := detectStatFn("/var/run/docker.sock"); err == nil {
 			hasSock = true
 		}
 		return EnvDocker, hasSock
@@ -318,7 +325,7 @@ func (m *Manager) updateBinary(ctx context.Context, targetVersion string) error 
 	m.mu.Lock()
 	m.progress = UpdateProgress{Status: "applying", Progress: 75, Message: "发行包校验成功，正在准备交接"}
 	m.mu.Unlock()
-	executable, err := os.Executable()
+	executable, err := executablePathFn()
 	if err != nil {
 		return err
 	}
@@ -326,7 +333,7 @@ func (m *Manager) updateBinary(ctx context.Context, targetVersion string) error 
 	if err != nil {
 		return err
 	}
-	pending, err := startHandoff(executable, program, targetVersion, m.healthURL)
+	pending, err := startHandoffFn(executable, program, targetVersion, m.healthURL)
 	if err != nil {
 		return err
 	}

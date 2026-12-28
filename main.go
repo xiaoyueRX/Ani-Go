@@ -244,7 +244,7 @@ func main() {
 	})
 
 	fmt.Println("\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-	fmt.Println("✅ Ani-Go 启动成功 — Phase 3 全栈引擎运行中")
+	fmt.Printf("✅ Ani-Go %s 启动成功 — 全栈引擎运行中\n", version)
 	address := net.JoinHostPort(cfg.Server.Host, strconv.Itoa(cfg.Server.Port))
 	fmt.Printf("   Web UI: http://%s\n", address)
 	fmt.Printf("   API: http://%s/api/login\n", address)
