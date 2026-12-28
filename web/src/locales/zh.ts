@@ -1708,6 +1708,7 @@ export default {
       sortSizeDesc: '体积最大',
       sortSizeAsc: '体积最小',
       filterKeyword: '结果内即时过滤...',
+      filterEmpty: '没有匹配当前筛选条件的结果',
       filterGroups: '字幕组',
       allGroups: '全部',
       seriesEntry: '番剧条目',

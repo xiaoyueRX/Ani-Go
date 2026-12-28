@@ -1708,6 +1708,7 @@ export default {
       sortSizeDesc: 'Size Desc',
       sortSizeAsc: 'Size Asc',
       filterKeyword: 'Quick in-result filter...',
+      filterEmpty: 'No results match the current filter criteria',
       filterGroups: 'Release group',
       allGroups: 'All groups',
       seriesEntry: 'Series',

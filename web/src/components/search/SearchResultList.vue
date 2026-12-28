@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import {
-  Filter, ListChecks, CheckSquare, Square, Download, Plus, Check,
-  HardDrive, Calendar, CloudUpload, Copy, ExternalLink
-} from 'lucide-vue-next'
+import { Filter, ListChecks, CheckSquare, Square, Download, Plus } from 'lucide-vue-next'
+import SearchResultItemRow from './SearchResultItemRow.vue'
 
 export interface SearchTorrentItem {
   title: string
@@ -63,46 +61,6 @@ const emit = defineEmits<{
   (e: 'open-subscribe', item: SearchTorrentItem): void
   (e: 'view-detail', id: number): void
 }>()
-
-function proxyImage(url: string | undefined): string {
-  if (!url) return ''
-  if (url.startsWith('http') || url.startsWith('//')) {
-    const target = url.startsWith('//') ? 'https:' + url : url
-    return `/api/proxy/image?url=${encodeURIComponent(target)}`
-  }
-  return url
-}
-
-function extractQualityTags(title: string): string[] {
-  const hits: string[] = []
-  const patterns: [RegExp, string][] = [
-    [/2160p|4K/i, '4K'],
-    [/1080p/i, '1080P'],
-    [/720p/i, '720P'],
-    [/HEVC|x265|H\.265/i, 'HEVC'],
-    [/简日|简繁|CHS|CHT/i, '中文'],
-  ]
-  for (const [re, label] of patterns) {
-    if (re.test(title) && !hits.includes(label)) hits.push(label)
-  }
-  return hits.slice(0, 3)
-}
-
-function formatSize(size: number): string {
-  if (!size || size <= 0) return '0 B'
-  const mb = size / 1024 / 1024
-  return mb >= 1024 ? (mb / 1024).toFixed(2) + ' GB' : mb.toFixed(1) + ' MB'
-}
-
-function sourceBadgeClass(source: string): string {
-  const map: Record<string, string> = {
-    Mikan: 'bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] border-[var(--v2-accent)]/30',
-    Nyaa: 'bg-sky-500/12 text-sky-400 border-sky-500/30',
-    'ACG.RIP': 'bg-emerald-500/12 text-emerald-400 border-emerald-500/30',
-    AnimeTosho: 'bg-violet-500/12 text-violet-400 border-violet-500/30',
-  }
-  return map[source] || 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)]'
-}
 </script>
 
 <template>
@@ -217,133 +175,25 @@ function sourceBadgeClass(source: string): string {
       </div>
     </div>
 
+    <!-- 过滤空态 -->
+    <div v-if="resultsCount > 0 && filteredResults.length === 0" data-testid="search-filter-empty" class="v2-panel p-8 text-center text-sm text-[var(--v2-ink-muted)]">{{ $t('search.filterEmpty') }}</div>
+
     <!-- 高密度结构化搜索结果行 -->
     <div v-if="filteredResults.length > 0" class="v2-panel overflow-hidden divide-y divide-[var(--v2-border)]">
-      <div
+      <SearchResultItemRow
         v-for="(item, idx) in filteredResults"
         :key="item.info_hash || idx"
-        class="p-3.5 sm:px-5 hover:bg-[var(--v2-surface-2)]/55 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-3"
-        :class="{ 'bg-[var(--v2-accent)]/6': props.isItemSelected(item) }"
-      >
-        <div class="flex items-start gap-3 min-w-0 flex-1">
-          <input
-            v-if="batchMode && props.canDownload(item)"
-            type="checkbox"
-            :checked="props.isItemSelected(item)"
-            :disabled="batchProcessing"
-            :aria-label="$t('search.action.selectResult', { title: item.title })"
-            class="checkbox checkbox-primary checkbox-sm mt-1 shrink-0"
-            @change="emit('toggle-item', item)"
-          />
-
-          <div v-if="item.cover_url" class="w-11 h-15 rounded-lg bg-[var(--v2-surface-2)] shrink-0 overflow-hidden border border-[var(--v2-border)] hidden sm:block">
-            <img :src="proxyImage(item.cover_url)" :alt="item.title" class="w-full h-full object-cover" loading="lazy" decoding="async" />
-          </div>
-
-          <div class="min-w-0 flex-1 space-y-1.5">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span
-                v-if="item.url && item.url.includes('/Home/Bangumi/') && !item.magnet"
-                class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[var(--v2-accent)] text-white"
-              >
-                {{ $t('search.seriesEntry') }}
-              </span>
-              <span v-else class="text-[10px] font-bold px-2 py-0.5 rounded-md border" :class="sourceBadgeClass(item.source)">
-                {{ item.source }}
-              </span>
-
-              <span v-if="props.extractItemSubgroup(item.title)" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[var(--v2-surface-2)] text-[var(--v2-ink)] border border-[var(--v2-border)]">
-                {{ props.extractItemSubgroup(item.title) }}
-              </span>
-
-              <span v-for="tag in extractQualityTags(item.title)" :key="tag" class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[var(--v2-accent)]/10 text-[var(--v2-accent)]">
-                {{ tag }}
-              </span>
-            </div>
-
-            <h3 class="text-sm font-semibold leading-snug text-[var(--v2-ink)] break-all select-all">
-              {{ item.title }}
-            </h3>
-
-            <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono text-[var(--v2-ink-subtle)] tabular-nums">
-              <span v-if="item.size > 0" class="flex items-center gap-1">
-                <HardDrive :size="11" /> {{ formatSize(item.size) }}
-              </span>
-              <span v-if="props.formatPubDate(item.pub_date)" class="flex items-center gap-1">
-                <Calendar :size="11" /> {{ props.formatPubDate(item.pub_date) }}
-              </span>
-              <span v-if="item.bangumi_id">BGM: {{ item.bangumi_id }}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-          <button
-            v-if="props.canDownload(item)"
-            type="button"
-            :disabled="directDownloading[props.getItemKey(item)]"
-            class="v2-btn v2-btn-sm text-[var(--v2-accent)]"
-            :title="$t('search.action.downloadDirect')"
-            @click="emit('direct-download', item)"
-          >
-            <Download :size="13" />
-            <span>{{ $t('search.action.downloadDirect') }}</span>
-          </button>
-
-          <button
-            v-if="props.resourceMagnet(item) && pluginTargetsCount > 0"
-            type="button"
-            class="v2-btn v2-btn-sm"
-            :title="$t('search.plugin.open')"
-            @click="emit('choose-plugin', item)"
-          >
-            <CloudUpload :size="13" />
-          </button>
-
-          <button
-            v-if="props.resourceMagnet(item)"
-            type="button"
-            class="v2-btn v2-btn-sm"
-            :title="$t('search.action.copyMagnet')"
-            @click="emit('copy-magnet', item)"
-          >
-            <Copy :size="13" />
-            <span class="hidden sm:inline">{{ $t('search.action.copyMagnet') }}</span>
-          </button>
-
-          <a
-            v-if="props.sourceLink(item)"
-            :href="props.sourceLink(item)"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="v2-btn v2-btn-sm w-8 px-0"
-            :title="$t('search.action.openSource')"
-          >
-            <ExternalLink :size="13" />
-          </a>
-
-          <button
-            v-if="subscribed.has(item.title) && props.findSubscribedId(item)"
-            type="button"
-            class="v2-btn v2-btn-sm bg-emerald-500/15 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/25"
-            @click="emit('view-detail', props.findSubscribedId(item)!)"
-          >
-            <Check :size="13" />
-            <span>{{ $t('search.action.viewDetail') }}</span>
-          </button>
-          <button
-            v-else
-            type="button"
-            class="v2-btn v2-btn-sm"
-            :class="subscribed.has(item.title) ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400' : 'v2-btn-primary'"
-            :disabled="subscribed.has(item.title)"
-            @click="emit('open-subscribe', item)"
-          >
-            <component :is="subscribed.has(item.title) ? Check : Plus" :size="13" />
-            <span>{{ subscribed.has(item.title) ? $t('search.action.subscribed') : $t('search.action.subscribe') }}</span>
-          </button>
-        </div>
-      </div>
+        :item="item" :batch-mode="batchMode" :batch-processing="batchProcessing"
+        :selected="props.isItemSelected(item)" :can-download="props.canDownload(item)"
+        :is-direct-downloading="!!directDownloading[props.getItemKey(item)]"
+        :plugin-targets-count="pluginTargetsCount" :is-subscribed="subscribed.has(item.title)"
+        :subscribed-id="props.findSubscribedId(item)" :magnet="props.resourceMagnet(item)"
+        :source-url="props.sourceLink(item)" :pub-date-label="props.formatPubDate(item.pub_date)"
+        :subgroup="props.extractItemSubgroup(item.title)"
+        @toggle-item="emit('toggle-item', $event)" @direct-download="emit('direct-download', $event)"
+        @choose-plugin="emit('choose-plugin', $event)" @copy-magnet="emit('copy-magnet', $event)"
+        @open-subscribe="emit('open-subscribe', $event)" @view-detail="emit('view-detail', $event)"
+      />
     </div>
   </div>
 </template>

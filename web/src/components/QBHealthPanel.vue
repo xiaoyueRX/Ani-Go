@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import QBHealthHeader from './QBHealthHeader.vue'
 import QBHealthStatsGrid from './QBHealthStatsGrid.vue'
 import QBAbnormalTasksSection from './QBAbnormalTasksSection.vue'
 import QBLastCleanupBanner from './QBLastCleanupBanner.vue'
@@ -11,9 +12,7 @@ import {
   type QueueTaskSummary, type TorrentStats, type DiskHealthStatus, type QBHealthReport,
   type OrphanTorrent, type OrphanScanReport, type OrphanCleanupRequest, type OrphanActionItem, type OrphanCleanupResult,
 } from '../composables/useQBHealthPanel'
-import {
-  Activity, AlertTriangle, ChevronDown, ChevronUp, RefreshCw, Search, ShieldAlert, Trash2, Wifi, WifiOff, X,
-} from 'lucide-vue-next'
+import { AlertTriangle, RefreshCw, X } from 'lucide-vue-next'
 
 export type {
   QueueTaskSummary, TorrentStats, DiskHealthStatus, QBHealthReport,
@@ -92,23 +91,10 @@ const {
   onRefreshQueue: () => emit('refresh-queue'),
 })
 
-onMounted(() => {
-  void fetchHealth()
-  window.addEventListener?.('keydown', handleCleanupEscape)
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener?.('keydown', handleCleanupEscape)
-})
-
-onUnmounted(() => {
-  dispose()
-})
-
-defineExpose({
-  fetchHealth,
-  scanOrphans,
-})
+onMounted(() => { void fetchHealth(); window.addEventListener?.('keydown', handleCleanupEscape) })
+onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleCleanupEscape) })
+onUnmounted(() => { dispose() })
+defineExpose({ fetchHealth, scanOrphans })
 </script>
 
 <template>
@@ -117,104 +103,23 @@ defineExpose({
     :class="hasCriticalAlert ? 'border-red-500/35' : (hasWarningAlert ? 'border-amber-500/30' : '')"
   >
     <!-- 顶部健康状态与操作条 -->
-    <div class="p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-      <div class="flex items-start sm:items-center gap-3 min-w-0">
-        <div
-          class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border"
-          :class="hasCriticalAlert
-            ? 'bg-red-500/15 text-red-400 border-red-500/35'
-            : (hasWarningAlert
-              ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
-              : 'bg-emerald-500/12 text-emerald-400 border-emerald-500/25')"
-        >
-          <ShieldAlert v-if="hasCriticalAlert" :size="17" />
-          <AlertTriangle v-else-if="hasWarningAlert" :size="17" />
-          <Activity v-else :size="17" />
-        </div>
-
-        <div class="min-w-0 space-y-1">
-          <div class="flex flex-wrap items-center gap-2">
-            <h2 class="text-sm font-bold text-[var(--v2-ink)]">
-              {{ $t('downloads.health.title') }}
-            </h2>
-            <span
-              v-if="health"
-              class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-mono font-semibold"
-              :class="connectionBadge.cls"
-            >
-              <Wifi v-if="connectionBadge.online" :size="11" />
-              <WifiOff v-else :size="11" />
-              <span>{{ connectionBadge.label }}</span>
-            </span>
-            <span v-if="health?.downloader" class="v2-pill font-mono text-[11px]">
-              {{ health.downloader }}<template v-if="health.version"> {{ health.version }}</template>
-            </span>
-            <span
-              v-if="health && health.connection_status !== 'unsupported' && health.connected"
-              class="v2-pill font-mono text-[11px]"
-              :class="health.dht_nodes < 10 ? 'border-amber-500/40 text-amber-400' : ''"
-            >
-              DHT {{ health.dht_nodes }}
-            </span>
-            <span v-if="health?.checked_at" class="text-[11px] font-mono text-[var(--v2-ink-subtle)]">
-              {{ formatTime(health.checked_at) }}
-            </span>
-          </div>
-          <p class="text-xs text-[var(--v2-ink-muted)]">
-            {{ $t('downloads.health.subtitle') }}
-          </p>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
-        <button
-          type="button"
-          class="v2-btn v2-btn-sm justify-center"
-          :disabled="healthLoading"
-          @click="fetchHealth"
-        >
-          <RefreshCw :size="12" :class="{ 'animate-spin': healthLoading }" />
-          <span class="truncate">{{ $t('downloads.health.inspect') }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="v2-btn v2-btn-sm justify-center"
-          :disabled="orphanLoading"
-          @click="scanOrphans"
-        >
-          <Search :size="12" :class="{ 'animate-pulse': orphanLoading }" />
-          <span class="truncate">{{ $t('downloads.orphans.scanBtn') }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="v2-btn v2-btn-sm justify-center border-red-500/35 text-red-400 hover:bg-red-500/12 hover:border-red-500/50 col-span-2 sm:col-span-1"
-          :disabled="previewLoading || cleanupExecuting"
-          @click="openCleanupPreview"
-        >
-          <Trash2 :size="12" />
-          <span class="truncate">{{ $t('downloads.orphans.cleanupBtn') }}</span>
-          <span v-if="selectedOrphanHashes.length > 0" class="font-mono text-[10px] opacity-85">
-            ({{ selectedOrphanHashes.length }})
-          </span>
-        </button>
-
-        <button
-          type="button"
-          class="v2-btn v2-btn-ghost v2-btn-sm w-full sm:w-7 h-8 sm:h-7 px-2.5 sm:px-0 col-span-2 sm:col-span-1 justify-center gap-1"
-          :aria-expanded="detailsExpanded"
-          :title="detailsExpanded ? $t('downloads.health.collapse') : $t('downloads.health.expand')"
-          @click="detailsExpanded = !detailsExpanded"
-        >
-          <ChevronUp v-if="detailsExpanded" :size="14" />
-          <ChevronDown v-else :size="14" />
-          <span class="sm:hidden text-xs">
-            {{ detailsExpanded ? $t('downloads.health.collapse') : $t('downloads.health.expand') }}
-          </span>
-        </button>
-      </div>
-    </div>
+    <QBHealthHeader
+      :health="health"
+      :health-loading="healthLoading"
+      :orphan-loading="orphanLoading"
+      :preview-loading="previewLoading"
+      :cleanup-executing="cleanupExecuting"
+      :details-expanded="detailsExpanded"
+      :has-critical-alert="hasCriticalAlert"
+      :has-warning-alert="hasWarningAlert"
+      :connection-badge="connectionBadge"
+      :selected-orphan-count="selectedOrphanHashes.length"
+      :format-time="formatTime"
+      @fetch-health="fetchHealth"
+      @scan-orphans="scanOrphans"
+      @open-cleanup-preview="openCleanupPreview"
+      @toggle-details="detailsExpanded = !detailsExpanded"
+    />
 
     <!-- 首次巡检骨架屏 -->
     <div
@@ -233,7 +138,7 @@ defineExpose({
           <div class="h-5 w-12 rounded bg-[var(--v2-surface-3)]" />
         </div>
       </div>
-      <div class="text-[11px] text-[var(--v2-ink-subtle)]">
+      <div class="text-[11px] text-[var(--v2-ink-subtle)] sm:hidden">
         {{ $t('downloads.health.loading') }}
       </div>
     </div>

@@ -222,6 +222,19 @@ func isQBLoginTimeoutError(err error) bool {
 	return strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline exceeded")
 }
 
+func isQBTransientFailureError(err error) bool {
+	if isQBLoginTimeoutError(err) {
+		return true
+	}
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "connection refused") ||
+		strings.Contains(msg, "connection reset by peer") ||
+		strings.Contains(msg, "broken pipe")
+}
+
 func (q *QBittorrent) isInLoginCooldown() bool {
 	q.loginMu.Lock()
 	defer q.loginMu.Unlock()
@@ -249,7 +262,7 @@ func (q *QBittorrent) checkLoginCooldownLocked(now time.Time) error {
 }
 
 func (q *QBittorrent) recordLoginFailureLocked(now time.Time, err error) {
-	if !isQBLoginTimeoutError(err) {
+	if !isQBTransientFailureError(err) {
 		return
 	}
 	q.loginConsecFails++
@@ -549,7 +562,7 @@ func (q *QBittorrent) checkListCooldown() error {
 }
 
 func (q *QBittorrent) recordListTimeout(err error) bool {
-	if !isQBListTimeoutError(err) {
+	if !isQBTransientFailureError(err) {
 		return false
 	}
 	q.listMu.Lock()
@@ -616,7 +629,7 @@ func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 				return nil, fmt.Errorf("查询下载列表失败 (stage=%s): %w", lastStage, lastErr)
 			}
 			enteredCooldown := false
-			if lastStage == "list" && parentCtx.Err() == nil && isQBListTimeoutError(err) {
+			if lastStage == "list" && parentCtx.Err() == nil && isQBTransientFailureError(err) {
 				enteredCooldown = q.recordListTimeout(err)
 			} else if lastStage == "login" && q.isInLoginCooldown() {
 				enteredCooldown = true

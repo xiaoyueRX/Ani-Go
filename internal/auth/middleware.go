@@ -5,16 +5,98 @@ import (
 	"errors"
 	"gorm.io/gorm"
 	"log"
+	"net"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 )
 
+const defaultAuthLogFoldWindow = 30 * time.Second
+
+type authLogFoldEntry struct {
+	windowStart time.Time
+	suppressed  int
+}
+
+type authLogFolder struct {
+	mu      sync.Mutex
+	window  time.Duration
+	nowFunc func() time.Time
+	entries map[string]*authLogFoldEntry
+}
+
+func newAuthLogFolder(window time.Duration) *authLogFolder {
+	if window <= 0 {
+		window = defaultAuthLogFoldWindow
+	}
+	return &authLogFolder{
+		window:  window,
+		nowFunc: time.Now,
+		entries: make(map[string]*authLogFoldEntry),
+	}
+}
+
+func (f *authLogFolder) now() time.Time {
+	if f.nowFunc != nil {
+		return f.nowFunc()
+	}
+	return time.Now()
+}
+
+func extractClientHost(remoteAddr string) string {
+	addr := strings.TrimSpace(remoteAddr)
+	if addr == "" {
+		return "unknown"
+	}
+	if idx := strings.IndexByte(addr, ','); idx >= 0 {
+		addr = strings.TrimSpace(addr[:idx])
+	}
+	if host, _, err := net.SplitHostPort(addr); err == nil && host != "" {
+		return host
+	}
+	return addr
+}
+
+func (f *authLogFolder) shouldLog(remoteAddr, errorKind string) (bool, int) {
+	key := extractClientHost(remoteAddr) + "|" + errorKind
+	now := f.now()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	entry, ok := f.entries[key]
+	if !ok {
+		f.entries[key] = &authLogFoldEntry{windowStart: now}
+		return true, 0
+	}
+	if now.Sub(entry.windowStart) >= f.window {
+		suppressed := entry.suppressed
+		entry.windowStart = now
+		entry.suppressed = 0
+		return true, suppressed
+	}
+	entry.suppressed++
+	return false, 0
+}
+
+func (f *authLogFolder) logFolded(remoteAddr, errorKind, format string, args ...any) {
+	emit, suppressed := f.shouldLog(remoteAddr, errorKind)
+	if !emit {
+		return
+	}
+	if suppressed > 0 {
+		log.Printf(format+" (窗口内已折叠 %d 次重复日志)", append(args, suppressed)...)
+		return
+	}
+	log.Printf(format, args...)
+}
+
+var defaultAuthLogFolder = newAuthLogFolder(defaultAuthLogFoldWindow)
+
 // CORSMiddleware 处理跨域请求
 // allowedOrigins 非空时进行 Origin 白名单校验，为空则允许所有来源
 func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
-	// 预构建 origin 集合用于快速查找
 	originSet := make(map[string]bool, len(allowedOrigins))
 	for _, o := range allowedOrigins {
 		originSet[o] = true
@@ -27,16 +109,13 @@ func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 				origin = r.Header.Get("Referer")
 			}
 
-			// 有 Origin 时才设置 CORS 头
 			if origin != "" {
 				if len(originSet) > 0 {
-					// 白名单模式：仅允许配置的 Origin
 					if originSet[origin] {
 						w.Header().Set("Access-Control-Allow-Origin", origin)
 						w.Header().Set("Vary", "Origin")
 					}
 				} else {
-					// 兜底模式：允许所有来源（仅限开发或私有网络部署）
 					w.Header().Set("Access-Control-Allow-Origin", "*")
 				}
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
@@ -45,7 +124,6 @@ func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 				w.Header().Set("Access-Control-Max-Age", "86400")
 			}
 
-			// OPTIONS 预检请求直接返回
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)
 				return
@@ -62,7 +140,6 @@ func AuthMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 
-		// 放行登录接口、健康检查、OAuth 回调以及公开代理流和头像查看
 		if path == "/api/login" || path == "/api/login/" ||
 			path == "/api/health" || path == "/api/health/" ||
 			path == "/api/v1/health" || path == "/api/v1/health/" ||
@@ -74,20 +151,17 @@ func AuthMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		// 仅拦截 /api/* 路径
 		if !strings.HasPrefix(path, "/api/") {
 			next.ServeHTTP(w, r)
 			return
 		}
 
-		// 提取 Authorization 头
 		authHeader := r.Header.Get("Authorization")
 		if authHeader == "" {
 			http.Error(w, `{"error":"缺少 Authorization 头"}`, http.StatusUnauthorized)
 			return
 		}
 
-		// 解析 Bearer Token
 		parts := strings.SplitN(authHeader, " ", 2)
 		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 			http.Error(w, `{"error":"Authorization 格式错误，应为 Bearer <token>"}`, http.StatusUnauthorized)
@@ -97,24 +171,23 @@ func AuthMiddleware(next http.Handler) http.Handler {
 		tokenString := parts[1]
 		claims, err := ValidateToken(tokenString)
 		if err != nil {
-			log.Printf("⚠️  JWT 校验失败: %v (来源: %s)", err, r.RemoteAddr)
+			clientHost := extractClientHost(r.RemoteAddr)
+			defaultAuthLogFolder.logFolded(r.RemoteAddr, "jwt_invalid", "⚠️  JWT 校验失败: %v (来源: %s)", err, clientHost)
 			http.Error(w, `{"error":"Token 无效或已过期"}`, http.StatusUnauthorized)
 			return
 		}
 
-		// 校验 Token 版本
 		var user database.User
 		if err := database.DB.WithContext(r.Context()).Where("username = ? AND token_version = ?", claims.Username, claims.TokenVersion).First(&user).Error; err != nil {
 			if !errors.Is(err, gorm.ErrRecordNotFound) {
 				http.Error(w, `{"error":"账户数据暂时不可用"}`, http.StatusServiceUnavailable)
 				return
 			}
-			log.Printf("⚠️  Token 版本不匹配或用户已失效: %s", claims.Username)
+			defaultAuthLogFolder.logFolded(r.RemoteAddr, "token_version_mismatch", "⚠️  Token 版本不匹配或用户已失效: %s", claims.Username)
 			http.Error(w, `{"error":"登录已过期，请重新登录"}`, http.StatusUnauthorized)
 			return
 		}
 
-		// 将 claims 注入 context 供后续 handler 使用
 		ctx := context.WithValue(r.Context(), "claims", claims)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -124,7 +197,6 @@ func AuthMiddleware(next http.Handler) http.Handler {
 // 通过 X-Forwarded-For / X-Forwarded-Proto / X-Forwarded-Host 传递原始请求信息
 func ProxyHeadersMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// 信任反代头
 		if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" {
 			r.URL.Scheme = proto
 		}
@@ -132,7 +204,6 @@ func ProxyHeadersMiddleware(next http.Handler) http.Handler {
 			r.Host = host
 		}
 
-		// 记录真实客户端 IP
 		realIP := r.Header.Get("X-Forwarded-For")
 		if realIP == "" {
 			realIP = r.Header.Get("X-Real-IP")
