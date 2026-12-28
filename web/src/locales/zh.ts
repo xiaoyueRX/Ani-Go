@@ -2020,6 +2020,7 @@ export default {
     misses: '未命中',
     notModified: '304 复用',
     staleHits: 'SWR 复用',
+    lowHitRate: '低命中告警',
     errors: '错误',
     entries: '条目数',
     diskSize: '磁盘体积',

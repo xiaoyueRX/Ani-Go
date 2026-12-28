@@ -49,7 +49,8 @@ test('SettingsPage uses settingsTabs helper and renders animate-pulse loading/ta
 
 test('OnboardingModal uses responsive downloader grid and clears redirectTimer on unmount', async () => {
   const src = readFileSync(new URL('../src/components/OnboardingModal.vue', import.meta.url), 'utf8')
-  assert.match(src, /grid-cols-1 min-\[360px\]:grid-cols-3 gap-2/)
+  const dlStepSrc = readFileSync(new URL('../src/components/onboarding/OnboardingDownloaderStep.vue', import.meta.url), 'utf8')
+  assert.match(src + '\n' + dlStepSrc, /grid-cols-1 min-\[360px\]:grid-cols-3 gap-2/)
   assert.match(src, /let redirectTimer: ReturnType<typeof setTimeout> \| null = null/)
   assert.match(src, /if \(redirectTimer !== null\)[\s\S]*clearTimeout\(redirectTimer\)/)
 

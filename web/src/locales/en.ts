@@ -2020,6 +2020,7 @@ export default {
     misses: 'Misses',
     notModified: '304 Reuse',
     staleHits: 'SWR Reuse',
+    lowHitRate: 'Low Hit Alert',
     errors: 'Errors',
     entries: 'Entries',
     diskSize: 'Disk Size',

@@ -57,6 +57,7 @@ type Scheduler struct {
 	pluginManager              *plugin.Manager
 	taskParser                 core.TaskParser
 	pollRelayRunning           atomic.Bool
+	supplementJitter           func() time.Duration
 }
 
 // New 创建调度器实例

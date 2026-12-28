@@ -1,11 +1,13 @@
 package api
 
 import (
+	"log"
 	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
@@ -14,6 +16,36 @@ import (
 )
 
 var processStartTime = time.Now()
+
+const (
+	cacheLowHitMinSamples    = 20
+	cacheLowHitThreshold     = 35.0
+	cacheLowHitAlertInterval = 30 * time.Minute
+)
+
+var (
+	cacheLowHitMu      sync.Mutex
+	cacheLowHitLastLog = map[string]time.Time{}
+	cacheLowHitNow     = time.Now
+	cacheLowHitLogf    = log.Printf
+)
+
+func maybeLogLowCacheHitRate(layer string, stats CacheLayerStats) bool {
+	if stats.Hits+stats.Misses < cacheLowHitMinSamples || stats.HitRate >= cacheLowHitThreshold {
+		return false
+	}
+	now := cacheLowHitNow()
+	cacheLowHitMu.Lock()
+	if last, ok := cacheLowHitLastLog[layer]; ok && now.Sub(last) < cacheLowHitAlertInterval {
+		cacheLowHitMu.Unlock()
+		return false
+	}
+	cacheLowHitLastLog[layer] = now
+	cacheLowHitMu.Unlock()
+	cacheLowHitLogf("⚠️ [CacheStats] low_hit_rate layer=%s hit_rate=%.1f%% hits=%d misses=%d errors=%d",
+		layer, stats.HitRate, stats.Hits, stats.Misses, stats.Errors)
+	return true
+}
 
 // CacheLayerStats 单个缓存层的可观测性统计信息
 type CacheLayerStats struct {
@@ -189,6 +221,11 @@ func (s *Server) buildCacheStatsResponse() SystemCacheStatsResponse {
 	if uptimeSec < 0 {
 		uptimeSec = 0
 	}
+
+	maybeLogLowCacheHitRate("image_proxy", imgStats)
+	maybeLogLowCacheHitRate("schedule", schedStats)
+	maybeLogLowCacheHitRate("parser", parserStats)
+	maybeLogLowCacheHitRate("mikan_source", *mikanStats)
 
 	return SystemCacheStatsResponse{
 		ImageProxy:     imgStats,

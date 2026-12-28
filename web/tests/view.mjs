@@ -106,6 +106,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
   const customRequire = name => {
     if (name in modules) return modules[name]
     if (name === '../composables/useSettingsCore') return loadSandboxedTs('composables/useSettingsCore')
+    if (name === '../composables/useSubscriptionFormPreviews') return loadSandboxedTs('composables/useSubscriptionFormPreviews')
     if (name === '../composables/useSettingsIntegrations') return loadSandboxedTs('composables/useSettingsIntegrations')
     if (name === '../composables/useScheduleCovers') return loadSandboxedTs('composables/useScheduleCovers')
     if (name === '../composables/useScheduleBatch') return loadSandboxedTs('composables/useScheduleBatch')

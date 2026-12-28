@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math/rand/v2"
 	"strings"
 	"time"
 
@@ -89,9 +90,25 @@ func (s *Scheduler) pollSupplement(ctx context.Context) {
 
 	log.Printf("📋 发现 %d 个需要补全的订阅", len(targets))
 
-	for _, sub := range targets {
+	for i, sub := range targets {
 		if ctx.Err() != nil {
 			return
+		}
+		if i > 0 {
+			if delay := s.nextSupplementJitter(); delay > 0 {
+				timer := time.NewTimer(delay)
+				select {
+				case <-ctx.Done():
+					if !timer.Stop() {
+						select {
+						case <-timer.C:
+						default:
+						}
+					}
+					return
+				case <-timer.C:
+				}
+			}
 		}
 		s.supplementOne(ctx, sub)
 	}
@@ -350,4 +367,11 @@ func (s *Scheduler) scanSubscription(ctx context.Context, sub database.Subscript
 		log.Printf("更新订阅 %d 补全进度失败: %v", sub.ID, err)
 	}
 	return scanErr
+}
+
+func (s *Scheduler) nextSupplementJitter() time.Duration {
+	if s.supplementJitter != nil {
+		return s.supplementJitter()
+	}
+	return 300*time.Millisecond + time.Duration(rand.IntN(201))*time.Millisecond
 }

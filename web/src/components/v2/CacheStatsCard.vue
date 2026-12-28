@@ -74,9 +74,14 @@ function formatUptime(seconds?: number): string {
   return `${secs}s`
 }
 
-function progressBarClass(rate: number): string {
-  if (rate >= 70) return 'bg-emerald-500'
-  if (rate >= 35) return 'bg-amber-500'
+function isLowHitRate(layer: CacheLayerStats): boolean {
+  return layer.hits + layer.misses >= 20 && layer.hit_rate < 35
+}
+
+function progressBarClass(layer: CacheLayerStats): string {
+  if (isLowHitRate(layer)) return 'bg-red-500/80'
+  if (layer.hit_rate >= 70) return 'bg-emerald-500'
+  if (layer.hit_rate >= 35) return 'bg-amber-500'
   return 'bg-[var(--v2-accent)]'
 }
 
@@ -264,15 +269,24 @@ defineExpose({ fetchStats, stats, loading, error })
               {{ t(`cacheStats.layers.${layer.key}`) }}
             </span>
           </div>
-          <span class="font-mono text-xs font-bold text-[var(--v2-ink)] shrink-0">
-            {{ layer.data.hit_rate.toFixed(1) }}%
-          </span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span
+              v-if="isLowHitRate(layer.data)"
+              data-testid="cache-low-hit-badge"
+              class="rounded-full border border-red-500/35 bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-red-400"
+            >
+              {{ t('cacheStats.lowHitRate') }}
+            </span>
+            <span class="font-mono text-xs font-bold text-[var(--v2-ink)]">
+              {{ layer.data.hit_rate.toFixed(1) }}%
+            </span>
+          </div>
         </div>
 
         <div class="h-2 w-full rounded-full bg-[var(--v2-surface-2)] overflow-hidden">
           <div
             class="h-full rounded-full transition-all duration-300"
-            :class="progressBarClass(layer.data.hit_rate)"
+            :class="progressBarClass(layer.data)"
             :style="{ width: `${Math.min(100, Math.max(0, layer.data.hit_rate))}%` }"
           ></div>
         </div>
@@ -298,6 +312,14 @@ defineExpose({ fetchStats, stats, loading, error })
             >
               {{ layer.key === 'parser' ? layer.data.errors : layer.data.not_modified }}
             </span>
+          </div>
+          <div
+            v-if="(layer.data.stale_hits ?? 0) > 0"
+            data-testid="cache-stale-hits"
+            class="col-span-2 flex items-center justify-between text-[var(--v2-ink-muted)]"
+          >
+            <span>{{ t('cacheStats.staleHits') }}</span>
+            <span class="font-mono font-semibold text-amber-400">{{ layer.data.stale_hits }}</span>
           </div>
           <div v-if="layer.data.disk_bytes > 0" class="col-span-2 flex items-center justify-between pt-1 border-t border-[var(--v2-border)] text-[var(--v2-ink-muted)]">
             <span>{{ t('cacheStats.diskSize') }}</span>
