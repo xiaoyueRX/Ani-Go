@@ -41,7 +41,7 @@ test('Mobile 375px UX: tab strip fade masks, modal scroll limit, and MCP one-cli
   assert.match(backupTab, /max-h-\[90vh\]\s+overflow-y-auto/, 'migration modal missing max-h scroll cap')
   assert.match(backupTab, /grid-cols-1\s+sm:grid-cols-3/, 'migration result stats grid not mobile-responsive')
 
-  const pluginsTab = read('src/components/settings/SettingsPluginsTab.vue')
+  const pluginsTab = read('src/components/settings/SettingsPluginsTab.vue') + '\n' + read('src/components/settings/PluginImportModal.vue')
   assert.match(pluginsTab, /max-h-\[90vh\]\s+overflow-y-auto/, 'plugin modal missing max-h scroll cap')
 })
 

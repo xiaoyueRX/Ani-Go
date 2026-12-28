@@ -81,6 +81,8 @@ test('Phase 30: SubscriptionForm.vue < 310L and preserves contracts & lifecycle 
 
 test('Phase 30: OnboardingModal.vue < 260L and preserves all wizard invariants & responsive grids', () => {
   const modalSrc = readWeb('src/components/OnboardingModal.vue')
+  const compSrc = readWeb('src/composables/useOnboardingWizard.ts')
+  const combinedSrc = modalSrc + '\n' + compSrc
   const storageSrc = readWeb('src/components/onboarding/OnboardingStorageStep.vue')
   const dlSrc = readWeb('src/components/onboarding/OnboardingDownloaderStep.vue')
   const sourceSrc = readWeb('src/components/onboarding/OnboardingSourceSummaryStep.vue')
@@ -103,7 +105,7 @@ test('Phase 30: OnboardingModal.vue < 260L and preserves all wizard invariants &
     'finishSetup',
     'testDownloader',
   ]) {
-    assert.ok(modalSrc.includes(inv), `OnboardingModal.vue must preserve ${inv}`)
+    assert.ok(combinedSrc.includes(inv), `OnboardingModal + useOnboardingWizard must preserve ${inv}`)
   }
 
   assert.ok(storageSrc.includes("applyPreset('fnos')") && storageSrc.includes("applyPreset('windows')"), 'Storage step should provide 4 presets')

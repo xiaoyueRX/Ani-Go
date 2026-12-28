@@ -34,7 +34,7 @@ test('Phase 5 i18n sections themePanel and wizardP5 are symmetric between zh.ts 
 })
 
 test('OnboardingModal adds Escape handler and uses i18n wizardP5 keys', () => {
-  const src = read('src/components/OnboardingModal.vue')
+  const src = read('src/components/OnboardingModal.vue') + '\n' + read('src/composables/useOnboardingWizard.ts')
   assert.match(src, /addEventListener\?\.\("keydown",\s*handleWizardKeydown\)/)
   assert.match(src, /removeEventListener\?\.\("keydown",\s*handleWizardKeydown\)/)
   assert.match(src, /e\.key\s*===\s*"Escape"/)

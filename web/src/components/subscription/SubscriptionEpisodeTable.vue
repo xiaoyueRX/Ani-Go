@@ -113,7 +113,12 @@ function toggleGroup(groupName: string, idx: number) {
         </svg>
       </div>
 
-      <div v-show="isGroupExpanded(groupName, gIdx)" class="overflow-x-auto">
+      <div v-show="isGroupExpanded(groupName, gIdx)" class="relative">
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l from-[var(--v2-surface)] to-transparent sm:hidden"
+        />
+        <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="border-b border-[var(--v2-border)] bg-[var(--v2-surface-2)]/70 text-[11px] font-semibold uppercase tracking-wider text-[var(--v2-ink-subtle)]">
@@ -235,6 +240,7 @@ function toggleGroup(groupName: string, idx: number) {
             </tr>
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   </div>
