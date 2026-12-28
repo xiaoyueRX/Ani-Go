@@ -19,8 +19,16 @@ import SubscriptionsBatchDeleteModal from '../components/subscription/Subscripti
 import SubscriptionDeleteDialog from '../components/subscription/SubscriptionDeleteDialog.vue'
 import { useSubscriptionsDeleteQueue } from '../composables/useSubscriptionsDeleteQueue'
 import { useSubscriptionEventStream } from '../composables/useSubscriptionEventStream'
+import { useSubscriptionsAi } from '../composables/useSubscriptionsAi'
+import { useSubscriptionsActions } from '../composables/useSubscriptionsActions'
 
 const { t } = useI18n()
+
+declare global {
+  interface Window {
+    showToast: (message: string, type?: 'success' | 'error' | 'info') => void
+  }
+}
 
 interface Subscription {
   id: number
@@ -65,12 +73,6 @@ function setViewMode(mode: 'grid' | 'list') {
   viewMode.value = mode
   localStorage.setItem('anigo_subs_view_mode', mode)
 }
-
-const aiDrawerOpen = ref(false)
-const aiInput = ref('')
-const aiParsing = ref(false)
-const aiResult = ref<any | null>(null)
-const aiSubscribing = ref(false)
 
 function openDetail(id: number) {
   router.push({ name: 'subscription-detail', params: { id }, state: { subscriptionListOrigin: entry ?? null } })
@@ -255,179 +257,27 @@ const fetchDeletedSubscriptions = coalesceRefresh(async () => {
   }
 })
 
-async function restoreSubscription(ids: number[]) {
-  if (ids.length === 0) return
-  try {
-    await request.post('/subscriptions/batch-restore', { ids })
-    window.showToast(t('subs.recycle.restoreSuccess', { count: ids.length }), 'success')
-    await Promise.all([fetchSubscriptions(), fetchDeletedSubscriptions()])
-  } catch (e: any) {
-    window.showToast(e.response?.data?.error || t('subs.error.op'), 'error')
-  }
-}
-
 watch(filterType, (newVal) => {
   if (newVal === 'recycle') fetchDeletedSubscriptions()
 })
 
-async function parseAiTask() {
-  if (!aiInput.value.trim()) return
-  aiParsing.value = true
-  aiResult.value = null
-  try {
-    const { data } = await request.post('/parse', { input: aiInput.value.trim() })
-    aiResult.value = data
-  } catch (e: any) {
-    window.showToast(e.response?.data?.error || t('subsP10.parseInputFailed'), 'error')
-  } finally {
-    aiParsing.value = false
-  }
-}
+const {
+  aiDrawerOpen, aiInput, aiParsing, aiResult, aiSubscribing,
+  parseAiTask, applyAiSubscribe, adjustAiRules,
+} = useSubscriptionsAi({ router, t, onSubscribed: fetchSubscriptions })
 
-async function applyAiSubscribe() {
-  if (!aiResult.value || !aiResult.value.title) return
-  aiSubscribing.value = true
-  try {
-    const payload: any = {
-      title_cn: aiResult.value.title,
-      season: aiResult.value.season || 1,
-      source_name: 'Mikan',
-    }
-    if (aiResult.value.subgroup_pref) {
-      payload.subgroup_name = aiResult.value.subgroup_pref
-      payload.allowed_subgroups = [aiResult.value.subgroup_pref]
-    }
-    await request.post('/subscriptions', payload)
-    window.showToast(t('subs.quickSubscribeSuccess'), 'success')
-    aiResult.value = null
-    aiInput.value = ''
-    await fetchSubscriptions()
-  } catch (e: any) {
-    window.showToast(e.response?.data?.error || t('subs.error.op'), 'error')
-  } finally {
-    aiSubscribing.value = false
-  }
-}
-
-function adjustAiRules() {
-  if (!aiResult.value) return
-  router.push({
-    path: '/subscriptions/new',
-    query: {
-      title: aiResult.value.title || '',
-      season: String(aiResult.value.season || 1),
-      subgroup: aiResult.value.subgroup_pref || undefined,
-    },
-  })
-}
-
-async function toggleEnabled(sub: Subscription) {
-  try {
-    await request.put(`/subscriptions/${sub.id}`, { enabled: !sub.enabled })
-    sub.enabled = !sub.enabled
-  } catch (e: any) {
-    error.value = e.response?.data?.error || t('subscriptions.error.operation')
-  }
-}
-
-declare global {
-  interface Window {
-    showToast: (message: string, type?: 'success' | 'error' | 'info') => void
-  }
-}
-
-async function triggerSupplement(sub: any) {
-  try {
-    await request.post(`/subscriptions/${sub.id}/trigger-supplement`)
-    window.showToast(t('subs.supplementTriggered'))
-  } catch (e: any) {
-    error.value = e.response?.data?.error || t('subs.error.supplement')
-    window.showToast(error.value, 'error')
-  }
-}
-
-async function triggerSupplementAll() {
-  try {
-    const { data } = await request.post('/subscriptions/supplement-all')
-    window.showToast(data.message || t('subs.supplementAllTriggered'), 'success')
-  } catch (e: any) {
-    error.value = e.response?.data?.error || t('subs.error.supplementAll')
-    window.showToast(error.value, 'error')
-  }
-}
-
-const mergingCollections = ref(false)
-const healingCovers = ref(false)
-const coverHealResult = ref<{ checked: number; healed: number; failed: number; remaining: number } | null>(null)
-
-function needsCoverHealLocal(url: string | undefined): boolean {
-  const u = (url || '').trim().toLowerCase()
-  if (!u) return true
-  return u.includes('mikanime.tv') || u.includes('mikanani.')
-}
-
-const missingCoverCount = computed(() => subs.value.filter(sub => needsCoverHealLocal(sub.cover_url)).length)
-
-async function triggerHealCovers() {
-  if (healingCovers.value) return
-  healingCovers.value = true
-  coverHealResult.value = null
-  try {
-    const { data } = await request.post('/subscriptions/heal-covers')
-    const checked = Number(data?.checked ?? 0)
-    const healed = Number(data?.healed ?? 0)
-    const failed = Number(data?.failed ?? 0)
-    const remaining = Number(data?.remaining ?? 0)
-    coverHealResult.value = { checked, healed, failed, remaining }
-    if (healed > 0 && failed > 0) {
-      window.showToast(t('subs.healCovers.partial', { checked, healed, failed }), 'info')
-    } else if (healed > 0) {
-      window.showToast(t('subs.healCovers.done', { checked, healed }), 'success')
-    } else {
-      window.showToast(t('subs.healCovers.noChanges', { checked }), 'info')
-    }
-    if (healed > 0) await fetchSubscriptions()
-  } catch (e: any) {
-    window.showToast(e.response?.data?.error || t('subs.healCovers.error'), 'error')
-  } finally {
-    healingCovers.value = false
-  }
-}
-
-function listCoverFailed(event: Event) {
-  const img = event.currentTarget as HTMLImageElement
-  if (!img || img.src.startsWith('data:')) return
-  img.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='128' viewBox='0 0 88 128'%3E%3Crect width='88' height='128' fill='%2318181b'/%3E%3Crect x='28' y='48' width='32' height='24' rx='4' fill='none' stroke='%2352525b' stroke-width='2'/%3E%3Ccircle cx='38' cy='56' r='2.5' fill='%2352525b'/%3E%3Cpath d='M30 69l10-9 8 7 4-4 6 6' fill='none' stroke='%2352525b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
-}
-
-async function triggerMergeCollections() {
-  mergingCollections.value = true
-  try {
-    const { data } = await request.post('/subscriptions/merge-collections', { apply: true })
-    const count = data?.data?.total_applied ?? 0
-    if (count > 0) {
-      window.showToast(t('subs.mergeCollectionsSuccess', { count }), 'success')
-      await fetchSubscriptions()
-    } else {
-      window.showToast(data?.message || t('subs.mergeCollectionsNoChanges'), 'info')
-    }
-  } catch (e: any) {
-    window.showToast(e.response?.data?.error || t('subs.error.op'), 'error')
-  } finally {
-    mergingCollections.value = false
-  }
-}
+const {
+  mergingCollections, healingCovers, coverHealResult, missingCoverCount,
+  needsCoverHealLocal, toggleEnabled, restoreSubscription, triggerSupplement,
+  triggerSupplementAll, triggerHealCovers, triggerMergeCollections, listCoverFailed,
+} = useSubscriptionsActions<Subscription>({
+  subs, error, t, fetchSubscriptions, fetchDeletedSubscriptions,
+})
 
 let refreshTimer: ReturnType<typeof setInterval>
-const {
-  taskCenter,
-  setupEventStream,
-  closeEventStream,
-} = useSubscriptionEventStream({
+const { taskCenter, setupEventStream, closeEventStream } = useSubscriptionEventStream({
   t,
-  onRefresh: () => {
-    if (!document.hidden) void fetchSubscriptions()
-  },
+  onRefresh: () => { if (!document.hidden) void fetchSubscriptions() },
   isClosed: () => listClosed,
 })
 
@@ -442,11 +292,8 @@ const onVisibilityChange = () => refreshVisible(true)
 onMounted(() => {
   const active = fetchSubscriptions()
   const deleted = fetchDeletedSubscriptions()
-  if (previousEntry) {
-    void restoreScroll(filterType.value === 'recycle' ? Promise.all([active, deleted]) : active)
-  } else {
-    window.scrollTo?.({ top: 0, behavior: 'instant' })
-  }
+  if (previousEntry) void restoreScroll(filterType.value === 'recycle' ? Promise.all([active, deleted]) : active)
+  else window.scrollTo?.({ top: 0, behavior: 'instant' })
   setupEventStream()
   document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener?.('keydown', handleSubsModalKeydown)
@@ -455,16 +302,11 @@ onMounted(() => {
 
 function handleSubsModalKeydown(e: KeyboardEvent) {
   if (e.key !== 'Escape') return
-  if (deleteModalOpen.value) {
-    deleteModalOpen.value = false
-  } else if (batchDeleteModalOpen.value) {
-    batchDeleteModalOpen.value = false
-  }
+  if (deleteModalOpen.value) deleteModalOpen.value = false
+  else if (batchDeleteModalOpen.value) batchDeleteModalOpen.value = false
 }
 
-onBeforeUnmount(() => {
-  window.removeEventListener?.('keydown', handleSubsModalKeydown)
-})
+onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleSubsModalKeydown) })
 
 onUnmounted(() => {
   listClosed = true
@@ -474,9 +316,7 @@ onUnmounted(() => {
   cleanupDeleteQueue()
 })
 
-void scheduleDelete
-void executePendingDeletes
-void pendingDeletes
+void scheduleDelete; void executePendingDeletes; void pendingDeletes; void needsCoverHealLocal
 </script>
 
 <template>

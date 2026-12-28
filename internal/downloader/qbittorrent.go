@@ -52,6 +52,8 @@ type QBittorrent struct {
 	loggedIn             bool
 	lastLogin            time.Time
 	sessionGen           uint64 // 登录时间可能相同，用代次区分不同会话
+	lastLoginInvalidated bool
+	lastRoutineLoginLog  time.Time
 	retryCount           int
 	listAttemptTimeout   time.Duration
 	listRetryBackoff     time.Duration
@@ -332,12 +334,33 @@ func (q *QBittorrent) login(ctx context.Context) error {
 		return &qbStageError{stage: "login", err: errors.New("qBittorrent 拒绝了登录凭据 (stage=login)")}
 	}
 
+	hadFailure := q.loginConsecFails > 0 || q.loginCooldownSkip > 0
+	reason := q.classifyLoginReasonLocked(hadFailure)
 	q.recordLoginSuccessLocked()
 	q.loggedIn = true
 	q.lastLogin = time.Now()
+	q.lastLoginInvalidated = false
 	q.sessionGen++
-	log.Println("✅ qBittorrent 登录成功")
+	if reason != "例行会话续期" || q.lastRoutineLoginLog.IsZero() || time.Since(q.lastRoutineLoginLog) >= 10*time.Minute {
+		if reason == "例行会话续期" {
+			q.lastRoutineLoginLog = q.lastLogin
+		}
+		log.Printf("✅ qBittorrent 登录成功 (原因: %s, session=%d)", reason, q.sessionGen)
+	}
 	return nil
+}
+
+func (q *QBittorrent) classifyLoginReasonLocked(hadFailure bool) string {
+	switch {
+	case hadFailure:
+		return "故障恢复"
+	case q.sessionGen == 0:
+		return "首次登录"
+	case q.lastLoginInvalidated:
+		return "Session 失效重建"
+	default:
+		return "例行会话续期"
+	}
 }
 
 // Add 添加种子到 qBittorrent
@@ -424,6 +447,7 @@ func (q *QBittorrent) addWithRetry(ctx context.Context, item core.TorrentItem, s
 	// 标记会话失效并重新登录
 	q.loginMu.Lock()
 	q.loggedIn = false
+	q.lastLoginInvalidated = true
 	q.loginMu.Unlock()
 	if loginErr := q.login(ctx); loginErr != nil {
 		return fmt.Errorf("重新登录失败: %w", loginErr)
@@ -859,6 +883,7 @@ func (q *QBittorrent) doWithSession(ctx context.Context, method, endpoint, body,
 		q.loginMu.Lock()
 		if q.sessionGen == session {
 			q.loggedIn = false
+			q.lastLoginInvalidated = true
 		}
 		q.loginMu.Unlock()
 	}

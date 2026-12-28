@@ -314,8 +314,13 @@ onMounted(loadConfig)
         {{ t('settings.pluginPanel.credentialTarget', { url: plugin.url }) }}
       </p>
       <p v-if="config" class="text-[var(--v2-ink-muted)]">{{ copy('source.' + config.source) }}</p>
+      <div v-else-if="busy" data-testid="plugin-panel-skeleton" class="v2-panel-muted animate-pulse space-y-2 p-3">
+        <div class="h-3 w-36 rounded bg-[var(--v2-surface-2)]"></div>
+        <div class="h-8 w-full rounded bg-[var(--v2-surface-2)]"></div>
+        <div class="h-6 w-24 rounded bg-[var(--v2-surface-2)]"></div>
+      </div>
       <button v-else type="button" class="btn btn-outline btn-xs" :disabled="busy" @click="loadConfig">
-        {{ busy ? t('common.loading') : copy('retryConfig') }}
+        {{ copy('retryConfig') }}
       </button>
       <form v-if="config && config.source !== 'environment'" class="space-y-2" @submit.prevent="updateToken('save')">
         <label class="block">
