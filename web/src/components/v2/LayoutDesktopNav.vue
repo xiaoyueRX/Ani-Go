@@ -154,6 +154,7 @@ const { t, locale } = useI18n()
         <div class="relative" data-user-menu>
           <button
             type="button"
+            :aria-expanded="isUserMenuOpen"
             class="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full border border-[var(--v2-border)] bg-[var(--v2-surface)] hover:border-[var(--v2-border-strong)] transition-colors cursor-pointer"
             @click.stop="emit('toggle-user-menu')"
           >

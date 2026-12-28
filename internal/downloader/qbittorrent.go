@@ -37,6 +37,7 @@ const (
 	defaultQBLoginFailThreshold   = 3
 	defaultQBLoginBaseCooldown    = 30 * time.Second
 	defaultQBLoginMaxCooldown     = 5 * time.Minute
+	defaultQBSessionRebuildWindow = 10 * time.Minute
 )
 
 // ErrQBLoginCooldown 表示 qBittorrent 登录阶段因连续超时处于冷却熔断窗口
@@ -52,11 +53,15 @@ type QBittorrent struct {
 	password             string
 	category             string
 	loginMu              sync.Mutex
-	loggedIn             bool
-	lastLogin            time.Time
-	sessionGen           uint64 // 登录时间可能相同，用代次区分不同会话
-	lastLoginInvalidated bool
-	lastRoutineLoginLog  time.Time
+	loggedIn                  bool
+	lastLogin                 time.Time
+	sessionGen                uint64 // 登录时间可能相同，用代次区分不同会话
+	lastLoginInvalidated      bool
+	lastInvalidateReason      string
+	lastRoutineLoginLog       time.Time
+	sessionRebuildWindow      time.Duration
+	sessionRebuildWindowStart time.Time
+	sessionRebuildSuppressed  int
 	retryCount           int
 	listAttemptTimeout   time.Duration
 	listRetryBackoff     time.Duration
@@ -419,18 +424,78 @@ func (q *QBittorrent) login(ctx context.Context) error {
 
 	hadFailure := q.loginConsecFails > 0 || q.loginCooldownSkip > 0
 	reason := q.classifyLoginReasonLocked(hadFailure)
+	invalidateReason := q.lastInvalidateReason
 	q.recordLoginSuccessLocked()
 	q.loggedIn = true
 	q.lastLogin = time.Now()
 	q.lastLoginInvalidated = false
+	q.lastInvalidateReason = ""
 	q.sessionGen++
-	if reason != "例行会话续期" || q.lastRoutineLoginLog.IsZero() || time.Since(q.lastRoutineLoginLog) >= 10*time.Minute {
-		if reason == "例行会话续期" {
-			q.lastRoutineLoginLog = q.lastLogin
-		}
-		log.Printf("✅ qBittorrent 登录成功 (原因: %s, session=%d)", reason, q.sessionGen)
-	}
+	q.logLoginSuccessLocked(reason, invalidateReason, q.loginNow())
 	return nil
+}
+
+func (q *QBittorrent) sessionRebuildWindowDuration() time.Duration {
+	if q.sessionRebuildWindow > 0 {
+		return q.sessionRebuildWindow
+	}
+	return defaultQBSessionRebuildWindow
+}
+
+func (q *QBittorrent) invalidateLogin(session uint64, stage string, statusCode int) {
+	q.loginMu.Lock()
+	defer q.loginMu.Unlock()
+	if q.sessionGen != session {
+		return
+	}
+	q.loggedIn = false
+	q.lastLoginInvalidated = true
+	stage = strings.TrimSpace(stage)
+	if stage == "" {
+		stage = "unknown"
+	}
+	if statusCode > 0 {
+		q.lastInvalidateReason = fmt.Sprintf("stage=%s status=%d", stage, statusCode)
+	} else {
+		q.lastInvalidateReason = fmt.Sprintf("stage=%s", stage)
+	}
+}
+
+func (q *QBittorrent) logLoginSuccessLocked(reason, invalidateReason string, now time.Time) {
+	if reason == "Session 失效重建" {
+		window := q.sessionRebuildWindowDuration()
+		if q.sessionRebuildWindowStart.IsZero() || now.Sub(q.sessionRebuildWindowStart) >= window {
+			suppressed := q.sessionRebuildSuppressed
+			q.sessionRebuildWindowStart = now
+			q.sessionRebuildSuppressed = 0
+			trigger := invalidateReason
+			if trigger == "" {
+				trigger = "stage=unknown"
+			}
+			if suppressed > 0 {
+				log.Printf("✅ qBittorrent 登录成功 (原因: %s, %s, 此前窗口折叠 %d 次, session=%d)", reason, trigger, suppressed, q.sessionGen)
+			} else {
+				log.Printf("✅ qBittorrent 登录成功 (原因: %s, %s, session=%d)", reason, trigger, q.sessionGen)
+			}
+			return
+		}
+		q.sessionRebuildSuppressed++
+		return
+	}
+	if reason == "例行会话续期" && !q.lastRoutineLoginLog.IsZero() && now.Sub(q.lastRoutineLoginLog) < q.sessionRebuildWindowDuration() {
+		return
+	}
+	if reason == "例行会话续期" {
+		q.lastRoutineLoginLog = now
+	}
+	if q.sessionRebuildSuppressed > 0 {
+		suppressed := q.sessionRebuildSuppressed
+		q.sessionRebuildSuppressed = 0
+		q.sessionRebuildWindowStart = time.Time{}
+		log.Printf("✅ qBittorrent 登录成功 (原因: %s, 此前窗口折叠 %d 次 Session 重建, session=%d)", reason, suppressed, q.sessionGen)
+		return
+	}
+	log.Printf("✅ qBittorrent 登录成功 (原因: %s, session=%d)", reason, q.sessionGen)
 }
 
 func (q *QBittorrent) classifyLoginReasonLocked(hadFailure bool) string {
@@ -533,12 +598,7 @@ func (q *QBittorrent) addWithRetry(ctx context.Context, item core.TorrentItem, s
 
 	// 仅在 401/403 且当前代次仍与发起请求时一致时失效旧会话，避免并发竞态或瞬态 5xx 误清 Cookie
 	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized {
-		q.loginMu.Lock()
-		if q.sessionGen == session {
-			q.loggedIn = false
-			q.lastLoginInvalidated = true
-		}
-		q.loginMu.Unlock()
+		q.invalidateLogin(session, "add", resp.StatusCode)
 		if loginErr := q.login(ctx); loginErr != nil {
 			return fmt.Errorf("重新登录失败: %w", loginErr)
 		}
@@ -1002,12 +1062,7 @@ func (q *QBittorrent) doWithSession(ctx context.Context, method, endpoint, body,
 		}
 		_, _ = io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
-		q.loginMu.Lock()
-		if q.sessionGen == session {
-			q.loggedIn = false
-			q.lastLoginInvalidated = true
-		}
-		q.loginMu.Unlock()
+		q.invalidateLogin(session, endpoint, resp.StatusCode)
 	}
 }
 

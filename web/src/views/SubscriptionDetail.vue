@@ -116,7 +116,7 @@ onUnmounted(() => {
     <SubscriptionDetailSkeleton v-if="loading && !sub" data-testid="subscription-detail-skeleton" class="space-y-5 animate-pulse" />
 
     <div v-if="error" role="alert" class="max-w-3xl mx-auto">
-      <div class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 p-4 flex items-start gap-3">
+      <div class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 p-4 flex flex-wrap items-start gap-3">
         <AlertTriangle :size="19" class="shrink-0 mt-0.5" />
         <div class="flex-1 min-w-0">
           <h3 class="font-bold text-sm">{{ t('detail.error.load') }}</h3>
