@@ -160,3 +160,45 @@ func TestQBittorrentLogin_TimeoutCooldownExponentialBackoffAndReset(t *testing.T
 			qb.loginConsecFails, qb.loginCooldownLevel, qb.loginCooldownUntil)
 	}
 }
+
+func TestListSkipsRetryWhenLoginJustEnteredCooldown(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v2/auth/login" {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(500 * time.Millisecond):
+			}
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("[]"))
+	}))
+	defer srv.Close()
+
+	var logBuf bytes.Buffer
+	origOut := log.Writer()
+	log.SetOutput(&logBuf)
+	t.Cleanup(func() { log.SetOutput(origOut) })
+
+	qb := NewQBittorrent(srv.URL, "admin", "secret", "Ani-Go")
+	qb.loginAttemptTimeout = 40 * time.Millisecond
+	qb.loginFailThreshold = 1
+	qb.loginBaseCooldown = 30 * time.Second
+	qb.listRetryBackoff = 1 * time.Second
+
+	start := time.Now()
+	_, err := qb.List(context.Background())
+	elapsed := time.Since(start)
+	if err == nil {
+		t.Fatal("expected timeout error from login")
+	}
+	if elapsed >= 200*time.Millisecond {
+		t.Fatalf("expected List() to skip 1s retry backoff after entering login cooldown, took %v", elapsed)
+	}
+	if strings.Contains(logBuf.String(), "后重试") {
+		t.Fatalf("expected no retry log when login just entered cooldown, got:\n%s", logBuf.String())
+	}
+	if qb.loginCooldownSkip != 0 {
+		t.Fatalf("expected loginCooldownSkip == 0 (no wasted retry), got %d", qb.loginCooldownSkip)
+	}
+}

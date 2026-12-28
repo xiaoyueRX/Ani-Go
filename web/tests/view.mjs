@@ -125,6 +125,9 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     if (name === '../composables/useAutoWash') return loadSandboxedTs('composables/useAutoWash')
     if (name === '../composables/useNotificationCenter') return loadSandboxedTs('composables/useNotificationCenter')
     if (name === '../composables/useCloud115Strm') return loadSandboxedTs('composables/useCloud115Strm')
+    if (name === '../composables/useSearchEngine') return loadSandboxedTs('composables/useSearchEngine')
+    if (name === '../composables/useSearchSubscribe') return loadSandboxedTs('composables/useSearchSubscribe')
+    if (name === '../composables/useSubscriptionsData') return loadSandboxedTs('composables/useSubscriptionsData')
     if (name === './settingsTabs') return loadSandboxedTs('views/settingsTabs')
     return name.endsWith('.vue') ? {} : require(name)
   }

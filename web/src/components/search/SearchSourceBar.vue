@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Search, X, Globe, Sparkles, Timer, Clock, Info, AlertTriangle } from 'lucide-vue-next'
+import { Search, X, Globe, Sparkles, Timer, Clock, Info, AlertTriangle, RefreshCw } from 'lucide-vue-next'
 
 export interface SourceToggleDef {
   key: 'ACGRIP_ENABLED' | 'NYAA_ENABLED' | 'ANIMETOSHO_ENABLED'
@@ -167,17 +167,29 @@ defineExpose({
 
     <!-- 人性化网络错误诊断 -->
     <div v-if="error" class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 p-4 space-y-2">
-      <div class="flex items-start justify-between gap-3">
-        <div class="flex items-start gap-3 min-w-0">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="flex items-start gap-3 min-w-0 flex-1">
           <AlertTriangle :size="18" class="shrink-0 mt-0.5" />
           <div class="space-y-1 min-w-0">
             <h4 class="font-semibold text-xs">{{ $t('search.error.title') }}</h4>
             <p class="text-xs text-[var(--v2-ink)] break-words">{{ error }}</p>
           </div>
         </div>
-        <button type="button" class="p-1 rounded hover:bg-red-500/20 shrink-0" @click="emit('clear-error')">
-          <X :size="14" />
-        </button>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            class="v2-btn v2-btn-sm min-h-[32px]"
+            data-testid="search-retry-btn"
+            :disabled="loading || !query.trim()"
+            @click="emit('search')"
+          >
+            <RefreshCw :size="13" />
+            <span>{{ $t('search.error.retry') }}</span>
+          </button>
+          <button type="button" class="p-1 rounded hover:bg-red-500/20 shrink-0" @click="emit('clear-error')">
+            <X :size="14" />
+          </button>
+        </div>
       </div>
       <details v-if="rawError && rawError !== error" class="pl-7 text-[11px] font-mono text-[var(--v2-ink-muted)]">
         <summary class="cursor-pointer hover:text-[var(--v2-ink)]">{{ $t('search.error.rawDetails') }}</summary>

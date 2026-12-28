@@ -1139,6 +1139,7 @@ export default {
       subtitle: '管理你的全量追踪番剧库',
       find: '寻找新番',
       new: '新增订阅',
+      retry: '重试',
       supplementAll: '全量补全',
       mergeCollections: 'TMDB 系列归并',
       mergeCollectionsSuccess: '已成功归并 {count} 个系列订阅',
@@ -1732,6 +1733,7 @@ export default {
         failed: '检索失败，请稍后重试',
         timeout: '检索超时，请检查数据源网络',
         rawDetails: '查看原始网络错误',
+        retry: '重试搜索',
       },
       empty: {
         title: '未找到相关资源',

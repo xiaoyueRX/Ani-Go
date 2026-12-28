@@ -221,6 +221,12 @@ func isQBLoginTimeoutError(err error) bool {
 	return strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline exceeded")
 }
 
+func (q *QBittorrent) isInLoginCooldown() bool {
+	q.loginMu.Lock()
+	defer q.loginMu.Unlock()
+	return !q.loginCooldownUntil.IsZero() && q.loginNow().Before(q.loginCooldownUntil)
+}
+
 func (q *QBittorrent) checkLoginCooldownLocked(now time.Time) error {
 	if q.loginCooldownUntil.IsZero() {
 		return nil
@@ -599,6 +605,8 @@ func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 			enteredCooldown := false
 			if lastStage == "list" && parentCtx.Err() == nil && isQBListTimeoutError(err) {
 				enteredCooldown = q.recordListTimeout(err)
+			} else if lastStage == "login" && q.isInLoginCooldown() {
+				enteredCooldown = true
 			}
 			if !enteredCooldown && attempt < maxAttempts && parentCtx.Err() == nil && isTransientQBListError(err) {
 				log.Printf("⚠️ [qBittorrent] 拉取列表发生瞬时异常 (stage=%s, attempt=%d/%d)，%s 后重试: %v", lastStage, attempt, maxAttempts, retryBackoff, err)

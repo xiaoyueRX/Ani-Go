@@ -108,7 +108,7 @@ function coverLoaded(event: Event) {
 function coverFailed(event: Event) {
   const target = event.currentTarget as HTMLImageElement
   if (!target.isConnected || target.src.startsWith('data:')) return
-  target.src = 'data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'300\' height=\'450\' viewBox=\'0 0 300 450\'%3E%3Crect width=\'300\' height=\'450\' fill=\'%23141417\'/%3E%3Ctext x=\'50%25\' y=\'50%25\' dominant-baseline=\'middle\' text-anchor=\'middle\' fill=\'%23a1a1aa\' font-size=\'13\' font-family=\'sans-serif\'%3E暂无封面%3C/text%3E%3C/svg%3E'
+  target.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='450' viewBox='0 0 300 450'%3E%3Crect x='118' y='198' width='64' height='48' rx='8' fill='none' stroke='%2371717a' stroke-width='4' stroke-opacity='0.7'/%3E%3Ccircle cx='138' cy='214' r='5' fill='%2371717a' fill-opacity='0.7'/%3E%3Cpath d='M122 240l20-18 16 14 8-8 12 12' fill='none' stroke='%2371717a' stroke-width='4' stroke-opacity='0.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
   if (!fallbackTried.value && typeof window !== 'undefined' && window.location?.origin) {
     void resolveFallbackCover()
   }
@@ -169,7 +169,7 @@ const progressBarColor = computed(() => {
           <Pause :size="10" />
           <span>{{ $t('card.paused') }}</span>
         </div>
-        <div v-if="sub.stalled_episodes > 0" class="bg-amber-500/95 backdrop-blur-md text-zinc-950 text-[10px] font-bold py-0.5 px-2 rounded-full shadow-sm flex items-center gap-1">
+        <div v-if="sub.stalled_episodes > 0" class="bg-amber-500/95 backdrop-blur-md text-zinc-950 text-[10px] font-bold py-0.5 px-2 rounded-full shadow-sm inline-flex items-center gap-1 whitespace-nowrap shrink-0">
           <AlertTriangle :size="10" />
           <span>{{ $t('card.stalled', { count: sub.stalled_episodes }) }}</span>
         </div>

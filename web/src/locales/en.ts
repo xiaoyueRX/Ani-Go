@@ -1139,6 +1139,7 @@ export default {
       subtitle: 'Manage your tracked anime library',
       find: 'Find Anime',
       new: 'New Entry',
+      retry: 'Retry',
       supplementAll: 'Supplement All',
       mergeCollections: 'Merge Collections',
       mergeCollectionsSuccess: 'Successfully merged {count} subscriptions into collections',
@@ -1732,6 +1733,7 @@ export default {
         failed: 'Search failed, please retry later',
         timeout: 'Search timeout, please check source connectivity',
         rawDetails: 'View raw network error',
+        retry: 'Retry Search',
       },
       empty: {
         title: 'No Resources Found',

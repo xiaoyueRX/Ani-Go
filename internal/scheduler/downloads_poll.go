@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -43,9 +44,17 @@ func (s *Scheduler) pollDownloads(ctx context.Context) {
 
 	tasks, err := s.downloader.List(ctx)
 	if err != nil {
+		if errors.Is(err, downloader.ErrQBLoginCooldown) || errors.Is(err, downloader.ErrQBListCooldown) {
+			if s.downloadCooldownLogged.CompareAndSwap(false, true) {
+				log.Printf("⚠️ 下载器处于冷却熔断窗口，暂停轮询下载列表直至窗口结束: %v", err)
+			}
+			return
+		}
+		s.downloadCooldownLogged.Store(false)
 		log.Printf("❌ 获取下载列表失败: %v", err)
 		return
 	}
+	s.downloadCooldownLogged.Store(false)
 
 	index := newDownloadIndex(tasks, episodes)
 	for _, ep := range episodes {

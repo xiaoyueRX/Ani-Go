@@ -1,22 +1,19 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onBeforeUnmount, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onBeforeUnmount, onMounted, onUnmounted } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
-import { listEntry, listView, saveListView, type ListFilter, type ListSort } from '../utils/subscriptionListHistory'
-import { extractETag, getViewCache, setViewCache } from '../utils/viewCache'
-import request from '../utils/request'
-import {
-  Search, AlertTriangle, X, LayoutGrid, RefreshCw,
-  RotateCcw, Trash2, Check, ImagePlus,
-} from 'lucide-vue-next'
+import { saveListView } from '../utils/subscriptionListHistory'
 import SubscriptionCard from '../components/SubscriptionCard.vue'
 import { useI18n } from 'vue-i18n'
 import SubscriptionsHeader from '../components/subscription/SubscriptionsHeader.vue'
 import SubscriptionsAiDrawer from '../components/subscription/SubscriptionsAiDrawer.vue'
+import SubscriptionsStatusBanners from '../components/subscription/SubscriptionsStatusBanners.vue'
+import SubscriptionsEmptyState from '../components/subscription/SubscriptionsEmptyState.vue'
 import SubscriptionsListView from '../components/subscription/SubscriptionsListView.vue'
 import SubscriptionsTrashView from '../components/subscription/SubscriptionsTrashView.vue'
 import SubscriptionsTaskCenter from '../components/subscription/SubscriptionsTaskCenter.vue'
 import SubscriptionsBatchDeleteModal from '../components/subscription/SubscriptionsBatchDeleteModal.vue'
 import SubscriptionDeleteDialog from '../components/subscription/SubscriptionDeleteDialog.vue'
+import { useSubscriptionsData, type SubscriptionItem as Subscription } from '../composables/useSubscriptionsData'
 import { useSubscriptionsDeleteQueue } from '../composables/useSubscriptionsDeleteQueue'
 import { useSubscriptionEventStream } from '../composables/useSubscriptionEventStream'
 import { useSubscriptionsAi } from '../composables/useSubscriptionsAi'
@@ -25,54 +22,18 @@ import { useSubscriptionsActions } from '../composables/useSubscriptionsActions'
 const { t } = useI18n()
 
 declare global {
-  interface Window {
-    showToast: (message: string, type?: 'success' | 'error' | 'info') => void
-  }
-}
-
-interface Subscription {
-  id: number
-  title_cn: string
-  title_en: string
-  title_jp: string
-  year: number
-  season: number
-  bangumi_id: string
-  subgroup_name: string
-  cover_url: string
-  anime_type: string
-  total_episodes: number
-  current_episodes: number
-  stalled_episodes: number
-  enabled: boolean
-  completed: boolean
-  created_at: string
-  updated_at: string
-  deleted_at?: string
+  interface Window { showToast: (message: string, type?: 'success' | 'error' | 'info') => void }
 }
 
 const router = useRouter()
-const cachedActiveSubs = getViewCache<Subscription[]>('subscriptions:active')
-const subs = ref<Subscription[]>(cachedActiveSubs?.data ?? [])
-const loading = ref(!cachedActiveSubs)
-let subsEtag = cachedActiveSubs?.etag
-const error = ref('')
 const deletingId = ref<number | null>(null)
-const session = localStorage.getItem('token')
-const previousEntry = window.history?.state?.subscriptionListEntry
-const entry = listEntry(window.history)
-const saved = listView(entry, session)
-const filterText = ref(saved?.search ?? '')
-const filterType = ref<ListFilter>(saved?.filter ?? 'all')
-const sortBy = ref<ListSort>(saved?.sort ?? 'created_at')
+let listClosed = false
 
-const viewMode = ref<'grid' | 'list'>(
-  localStorage.getItem('anigo_subs_view_mode') === 'list' ? 'list' : 'grid'
-)
-function setViewMode(mode: 'grid' | 'list') {
-  viewMode.value = mode
-  localStorage.setItem('anigo_subs_view_mode', mode)
-}
+const {
+  subs, deletedSubs, loading, deletedLoading, error, filterText, filterType, sortBy,
+  viewMode, setViewMode, statusTabs, filteredSubs, entry, previousEntry, session,
+  proxyImage, fetchSubscriptions, fetchDeletedSubscriptions, restoreScroll,
+} = useSubscriptionsData({ t, isClosed: () => listClosed })
 
 function openDetail(id: number) {
   router.push({ name: 'subscription-detail', params: { id }, state: { subscriptionListOrigin: entry ?? null } })
@@ -88,106 +49,20 @@ onBeforeRouteLeave(to => {
   })
 })
 
-async function restoreScroll(ready: Promise<unknown>) {
-  await ready
-  await nextTick()
-  if (window.history.state?.subscriptionListEntry !== entry || localStorage.getItem('token') !== session) return
-  if (saved && (error.value || filterText.value !== saved.search || filterType.value !== saved.filter || sortBy.value !== saved.sort)) return
-  window.scrollTo({ top: saved?.y ?? 0, behavior: 'instant' })
-  if (!saved?.card) return
-  const bounds = document.querySelector(`[data-subscription-id="${saved.card.id}"]`)?.getBoundingClientRect()
-  if (bounds && (bounds.bottom <= 0 || bounds.top >= window.innerHeight)) {
-    window.scrollBy({ top: bounds.top - saved.card.top, behavior: 'instant' })
-  }
-}
-
-const deletedSubs = ref<Subscription[]>([])
-const deletedLoading = ref(false)
-const deletedSubsCount = computed(() => deletedSubs.value.length)
-
-const activeSubsCount = computed(() => subs.value.filter(s => s.enabled && !s.completed).length)
-const completedSubsCount = computed(() => subs.value.filter(s => s.completed).length)
-const stalledSubsCount = computed(() => subs.value.filter(s => s.stalled_episodes > 0).length)
-
-const statusTabs = computed(() => [
-  { key: 'all' as ListFilter, label: t('subs.stats.all'), count: subs.value.length },
-  { key: 'active' as ListFilter, label: t('subs.stats.active'), count: activeSubsCount.value },
-  { key: 'completed' as ListFilter, label: t('subs.stats.completed'), count: completedSubsCount.value },
-  { key: 'stalled' as ListFilter, label: t('subs.stats.stalled'), count: stalledSubsCount.value },
-  { key: 'recycle' as ListFilter, label: t('subs.filter.recycle'), count: deletedSubsCount.value },
-])
-
 const {
-  batchDeleteMode,
-  batchDeleteSelected,
-  undoBarVisible,
-  remainingSeconds,
-  deleteModalOpen,
-  deletingSub,
-  deleteFilesChecked,
-  batchDeleteModalOpen,
-  batchDeleteFilesChecked,
-  pendingDeletes,
-  undoDeleteFiles,
-  undoCount,
-  enterBatchDeleteMode,
-  exitBatchDeleteMode,
-  toggleBatchSelect,
-  openBatchDeleteModal,
-  confirmBatchDeleteWithFiles,
-  scheduleDelete,
-  executePendingDeletes,
-  undoDelete,
-  isPending,
-  handleDelete,
-  confirmSingleDelete,
-  cleanup: cleanupDeleteQueue,
+  batchDeleteMode, batchDeleteSelected, undoBarVisible, remainingSeconds, deleteModalOpen,
+  deletingSub, deleteFilesChecked, batchDeleteModalOpen, batchDeleteFilesChecked, pendingDeletes,
+  undoDeleteFiles, undoCount, enterBatchDeleteMode, exitBatchDeleteMode, toggleBatchSelect,
+  openBatchDeleteModal, confirmBatchDeleteWithFiles, scheduleDelete, executePendingDeletes,
+  undoDelete, isPending, handleDelete, confirmSingleDelete, cleanup: cleanupDeleteQueue,
 } = useSubscriptionsDeleteQueue<Subscription>({ subs, error, t })
 
-function proxyImage(url: string | undefined): string {
-  if (!url) return ''
-  if (url.startsWith('/api/') || url.startsWith('data:') || url.includes('api/proxy/image')) return url
-  let target = url
-  if (url.startsWith('//')) target = 'https:' + url
-  return `/api/proxy/image?url=${encodeURIComponent(target)}`
-}
-
-const filteredSubs = computed(() => {
-  let list = filterType.value === 'recycle' ? [...deletedSubs.value] : [...subs.value]
-  if (filterType.value === 'active') list = list.filter(s => s.enabled && !s.completed)
-  else if (filterType.value === 'completed') list = list.filter(s => s.completed)
-  else if (filterType.value === 'stalled') list = list.filter(s => s.stalled_episodes > 0)
-
-  const q = filterText.value.trim().toLowerCase()
-  if (q) {
-    list = list.filter(s =>
-      s.title_cn.toLowerCase().includes(q) ||
-      (s.title_en && s.title_en.toLowerCase().includes(q)) ||
-      (s.subgroup_name && s.subgroup_name.toLowerCase().includes(q)) ||
-      (s.year && String(s.year).includes(q))
-    )
-  }
-
-  list.sort((a, b) => {
-    if (sortBy.value === 'title') return a.title_cn.localeCompare(b.title_cn)
-    if (sortBy.value === 'progress') {
-      const pa = a.total_episodes ? a.current_episodes / a.total_episodes : 0
-      const pb = b.total_episodes ? b.current_episodes / b.total_episodes : 0
-      if (pa !== pb) return pb - pa
-      return b.current_episodes - a.current_episodes
-    }
-    if (sortBy.value === 'year') return b.year - a.year
-    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-  })
-
-  return list
-})
-
-const selectableVisibleSubs = computed(() => filterType.value === 'recycle'
-  ? []
-  : filteredSubs.value.filter(sub => !isPending(sub.id)))
-const allVisibleSelected = computed(() => selectableVisibleSubs.value.length > 0
-  && selectableVisibleSubs.value.every(sub => batchDeleteSelected.value.has(sub.id)))
+const selectableVisibleSubs = computed(() =>
+  filterType.value === 'recycle' ? [] : filteredSubs.value.filter(sub => !isPending(sub.id))
+)
+const allVisibleSelected = computed(() =>
+  selectableVisibleSubs.value.length > 0 && selectableVisibleSubs.value.every(sub => batchDeleteSelected.value.has(sub.id))
+)
 
 function toggleSelectAllBatch() {
   const deselect = allVisibleSelected.value
@@ -197,82 +72,19 @@ function toggleSelectAllBatch() {
   }
 }
 
-let listClosed = false
-
-function coalesceRefresh(load: () => Promise<void>) {
-  let pending: Promise<void> | undefined
-  let requested = false
-  return () => {
-    if (pending) {
-      requested = true
-      return pending
-    }
-    pending = (async () => {
-      try {
-        do {
-          requested = false
-          await load()
-        } while (requested && !listClosed && !document.hidden)
-      } finally {
-        pending = undefined
-      }
-    })()
-    return pending
-  }
-}
-
-const fetchSubscriptions = coalesceRefresh(async () => {
-  error.value = ''
-  try {
-    const config = subsEtag
-      ? {
-          headers: { 'If-None-Match': subsEtag },
-          validateStatus: (status: number) => (status >= 200 && status < 300) || status === 304,
-        }
-      : undefined
-    const res = config ? await request.get('/subscriptions', config) : await request.get('/subscriptions')
-    if (res.status === 304) return
-    subs.value = res.data || []
-    const etag = extractETag(res.headers)
-    subsEtag = etag
-    setViewCache('subscriptions:active', subs.value, etag)
-  } catch (e: any) {
-    if (subs.value.length === 0) {
-      error.value = e.response?.data?.error || t('subscriptions.error.load')
-    }
-  } finally {
-    loading.value = false
-  }
-})
-
-const fetchDeletedSubscriptions = coalesceRefresh(async () => {
-  deletedLoading.value = true
-  try {
-    const { data } = await request.get('/subscriptions?deleted=true')
-    deletedSubs.value = data || []
-  } catch (e: any) {
-    console.error('Failed to load recycle bin:', e)
-  } finally {
-    deletedLoading.value = false
-  }
-})
-
-watch(filterType, (newVal) => {
+watch(filterType, newVal => {
   if (newVal === 'recycle') fetchDeletedSubscriptions()
 })
 
 const {
-  aiDrawerOpen, aiInput, aiParsing, aiResult, aiSubscribing,
-  parseAiTask, applyAiSubscribe, adjustAiRules,
+  aiDrawerOpen, aiInput, aiParsing, aiResult, aiSubscribing, parseAiTask, applyAiSubscribe, adjustAiRules,
 } = useSubscriptionsAi({ router, t, onSubscribed: fetchSubscriptions })
 
 const {
-  mergingCollections, healingCovers, coverHealResult, missingCoverCount,
-  needsCoverHealLocal, toggleEnabled, restoreSubscription, triggerSupplement,
-  triggerSupplementAll, triggerHealCovers, triggerMergeCollections, listCoverFailed,
-} = useSubscriptionsActions<Subscription>({
-  subs, error, t, fetchSubscriptions, fetchDeletedSubscriptions,
-})
+  mergingCollections, healingCovers, coverHealResult, missingCoverCount, needsCoverHealLocal,
+  toggleEnabled, restoreSubscription, triggerSupplement, triggerSupplementAll, triggerHealCovers,
+  triggerMergeCollections, listCoverFailed,
+} = useSubscriptionsActions<Subscription>({ subs, error, t, fetchSubscriptions, fetchDeletedSubscriptions })
 
 let refreshTimer: ReturnType<typeof setInterval>
 const { taskCenter, setupEventStream, closeEventStream } = useSubscriptionEventStream({
@@ -322,187 +134,87 @@ void scheduleDelete; void executePendingDeletes; void pendingDeletes; void needs
 <template>
   <div class="space-y-5 pb-16">
     <SubscriptionsHeader
-      :status-tabs="statusTabs"
-      :filter-type="filterType"
-      :filter-text="filterText"
-      :sort-by="sortBy"
-      :view-mode="viewMode"
-      :ai-drawer-open="aiDrawerOpen"
-      :loading="loading"
-      :healing-covers="healingCovers"
-      :merging-collections="mergingCollections"
-      :missing-cover-count="missingCoverCount"
-      :batch-delete-mode="batchDeleteMode"
-      :batch-delete-selected-size="batchDeleteSelected.size"
-      :selectable-visible-count="selectableVisibleSubs.length"
-      :all-visible-selected="allVisibleSelected"
-      :filtered-count="filteredSubs.length"
-      :total-count="subs.length"
-      @update:filter-type="filterType = $event"
-      @update:filter-text="filterText = $event"
-      @update:sort-by="sortBy = $event"
-      @set-view-mode="setViewMode"
-      @toggle-ai-drawer="aiDrawerOpen = !aiDrawerOpen"
-      @toggle-select-all="toggleSelectAllBatch"
-      @exit-batch-delete="exitBatchDeleteMode"
-      @open-batch-delete-modal="openBatchDeleteModal"
-      @enter-batch-delete="enterBatchDeleteMode"
-      @trigger-supplement-all="triggerSupplementAll"
-      @trigger-heal-covers="triggerHealCovers"
-      @trigger-merge-collections="triggerMergeCollections"
-      @new-subscription="router.push('/subscriptions/new')"
+      :status-tabs="statusTabs" :filter-type="filterType" :filter-text="filterText" :sort-by="sortBy"
+      :view-mode="viewMode" :ai-drawer-open="aiDrawerOpen" :loading="loading"
+      :healing-covers="healingCovers" :merging-collections="mergingCollections" :missing-cover-count="missingCoverCount"
+      :batch-delete-mode="batchDeleteMode" :batch-delete-selected-size="batchDeleteSelected.size"
+      :selectable-visible-count="selectableVisibleSubs.length" :all-visible-selected="allVisibleSelected"
+      :filtered-count="filteredSubs.length" :total-count="subs.length"
+      @update:filter-type="filterType = $event" @update:filter-text="filterText = $event" @update:sort-by="sortBy = $event"
+      @set-view-mode="setViewMode" @toggle-ai-drawer="aiDrawerOpen = !aiDrawerOpen"
+      @toggle-select-all="toggleSelectAllBatch" @exit-batch-delete="exitBatchDeleteMode"
+      @open-batch-delete-modal="openBatchDeleteModal" @enter-batch-delete="enterBatchDeleteMode"
+      @trigger-supplement-all="triggerSupplementAll" @trigger-heal-covers="triggerHealCovers"
+      @trigger-merge-collections="triggerMergeCollections" @new-subscription="router.push('/subscriptions/new')"
     >
       <SubscriptionsAiDrawer
-        :open="aiDrawerOpen"
-        :ai-input="aiInput"
-        :ai-parsing="aiParsing"
-        :ai-result="aiResult"
-        :ai-subscribing="aiSubscribing"
-        @update:ai-input="aiInput = $event"
-        @parse="parseAiTask"
-        @subscribe="applyAiSubscribe"
-        @adjust-rules="adjustAiRules"
-        @search="(title) => router.push(`/search?q=${encodeURIComponent(title)}`)"
+        :open="aiDrawerOpen" :ai-input="aiInput" :ai-parsing="aiParsing" :ai-result="aiResult" :ai-subscribing="aiSubscribing"
+        @update:ai-input="aiInput = $event" @parse="parseAiTask" @subscribe="applyAiSubscribe"
+        @adjust-rules="adjustAiRules" @search="title => router.push(`/search?q=${encodeURIComponent(title)}`)"
       />
     </SubscriptionsHeader>
 
-    <Transition name="fade">
-      <div
-        v-if="healingCovers || coverHealResult"
-        class="v2-panel px-4 py-3 flex items-center justify-between gap-3 border"
-        :class="healingCovers ? 'border-[var(--v2-accent)]/35 bg-[var(--v2-accent)]/10 text-[var(--v2-ink)]' : (coverHealResult && coverHealResult.healed > 0 ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400' : 'border-[var(--v2-border-strong)] bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)]')"
-      >
-        <div class="flex items-center gap-2.5 text-xs font-medium min-w-0">
-          <RefreshCw v-if="healingCovers" :size="15" class="animate-spin text-[var(--v2-accent)] shrink-0" />
-          <Check v-else-if="coverHealResult && coverHealResult.healed > 0" :size="15" class="shrink-0" />
-          <ImagePlus v-else :size="15" class="shrink-0" />
-          <span v-if="healingCovers">{{ $t('subs.healCovers.running') }}</span>
-          <span v-else-if="coverHealResult && coverHealResult.healed > 0 && coverHealResult.failed > 0">
-            {{ $t('subs.healCovers.partial', coverHealResult) }}
-          </span>
-          <span v-else-if="coverHealResult && coverHealResult.healed > 0">
-            {{ $t('subs.healCovers.done', coverHealResult) }}
-          </span>
-          <span v-else-if="coverHealResult">
-            {{ $t('subs.healCovers.noChanges', coverHealResult) }}
-          </span>
-        </div>
-        <button v-if="!healingCovers" type="button" class="p-1 rounded hover:bg-black/10 shrink-0" @click="coverHealResult = null">
-          <X :size="14" />
-        </button>
-      </div>
-    </Transition>
-
-    <div v-if="error" class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 p-4 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5 text-xs font-medium">
-        <AlertTriangle :size="18" class="shrink-0" />
-        <span>{{ error }}</span>
-      </div>
-      <button type="button" class="p-1 rounded hover:bg-red-500/20" @click="error = ''">
-        <X :size="14" />
-      </button>
-    </div>
+    <SubscriptionsStatusBanners
+      :healing-covers="healingCovers" :cover-heal-result="coverHealResult" :error="error"
+      :undo-bar-visible="undoBarVisible" :remaining-seconds="remainingSeconds" :undo-count="undoCount" :undo-delete-files="undoDeleteFiles"
+      @dismiss-cover-heal="coverHealResult = null" @dismiss-error="error = ''" @retry-load="fetchSubscriptions" @undo-delete="undoDelete"
+    />
 
     <div v-if="loading" class="grid gap-4 sm:gap-5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 animate-pulse">
       <div v-for="i in 12" :key="i" class="aspect-[2/3] bg-[var(--v2-surface-2)] rounded-xl animate-pulse"></div>
     </div>
 
-    <div v-else-if="filteredSubs.length === 0" class="v2-panel py-16 px-6 text-center space-y-3">
-      <div class="w-12 h-12 rounded-2xl bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] flex items-center justify-center mx-auto">
-        <Trash2 v-if="filterType === 'recycle'" :size="22" />
-        <LayoutGrid v-else :size="22" />
-      </div>
-      <h3 class="text-base font-bold text-[var(--v2-ink)]">
-        {{ filterType === 'recycle' ? $t('subs.recycle.emptyTitle') : (subs.length > 0 ? $t('subs.empty.noResults') : $t('subs.empty.noSubs')) }}
-      </h3>
-      <p class="text-xs text-[var(--v2-ink-muted)] max-w-md mx-auto">
-        {{ filterType === 'recycle' ? $t('subs.recycle.emptyDesc') : (subs.length > 0 ? $t('subs.empty.noResultsDesc') : $t('subs.empty.noSubsDesc')) }}
-      </p>
-      <div class="pt-2">
-        <button v-if="filterType === 'recycle'" type="button" class="v2-btn v2-btn-sm" @click="filterType = 'all'">
-          <RotateCcw :size="13" /><span>{{ $t('subsP10.backToActive') }}</span>
-        </button>
-        <button v-else-if="subs.length === 0" type="button" class="v2-btn v2-btn-primary v2-btn-sm" @click="router.push('/search')">
-          <Search :size="13" /><span>{{ $t('subs.empty.discover') }}</span>
-        </button>
-        <button v-else type="button" class="v2-btn v2-btn-sm" @click="filterText = ''; filterType = 'all'">
-          <RefreshCw :size="13" /><span>{{ $t('subs.empty.clear') }}</span>
-        </button>
-      </div>
+    <div
+      v-else-if="filterType === 'recycle' && deletedLoading && deletedSubs.length === 0"
+      data-testid="recycle-loading-skeleton"
+      class="grid gap-4 sm:gap-5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 animate-pulse"
+    >
+      <div v-for="i in 6" :key="i" class="aspect-[2/3] bg-[var(--v2-surface-2)] rounded-xl animate-pulse"></div>
     </div>
+
+    <SubscriptionsEmptyState
+      v-else-if="filteredSubs.length === 0"
+      :filter-type="filterType" :total-subs-count="subs.length"
+      @back-to-active="filterType = 'all'" @discover="router.push('/search')" @clear-filters="filterText = ''; filterType = 'all'"
+    />
 
     <SubscriptionsTrashView
       v-else-if="filterType === 'recycle'"
-      :items="filteredSubs"
-      :proxy-image="proxyImage"
+      :items="filteredSubs" :proxy-image="proxyImage"
       @restore="restoreSubscription"
     />
 
     <SubscriptionsListView
       v-else-if="viewMode === 'list'"
-      :items="filteredSubs"
-      :batch-delete-mode="batchDeleteMode"
-      :batch-delete-selected="batchDeleteSelected"
-      :is-pending="isPending"
-      :proxy-image="proxyImage"
-      :list-cover-failed="listCoverFailed"
-      @toggle-select="toggleBatchSelect"
-      @open-detail="openDetail"
-      @supplement="triggerSupplement"
-      @toggle-enabled="(sub) => toggleEnabled(sub as any)"
-      @delete="(sub) => handleDelete(sub as any)"
+      :items="filteredSubs" :batch-delete-mode="batchDeleteMode" :batch-delete-selected="batchDeleteSelected"
+      :is-pending="isPending" :proxy-image="proxyImage" :list-cover-failed="listCoverFailed"
+      @toggle-select="toggleBatchSelect" @open-detail="openDetail" @supplement="triggerSupplement"
+      @toggle-enabled="sub => toggleEnabled(sub as any)" @delete="sub => handleDelete(sub as any)"
     />
 
     <div v-else class="grid gap-4 sm:gap-5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
       <SubscriptionCard
-        v-for="sub in filteredSubs"
-        :key="sub.id"
-        :sub="sub"
-        :data-subscription-id="sub.id"
-        :deleting="deletingId === sub.id"
-        :pending="isPending(sub.id)"
-        :batch-delete-mode="batchDeleteMode && !isPending(sub.id)"
-        :batch-selected="batchDeleteSelected.has(sub.id)"
+        v-for="sub in filteredSubs" :key="sub.id" :sub="sub" :data-subscription-id="sub.id"
+        :deleting="deletingId === sub.id" :pending="isPending(sub.id)"
+        :batch-delete-mode="batchDeleteMode && !isPending(sub.id)" :batch-selected="batchDeleteSelected.has(sub.id)"
         @click="batchDeleteMode ? (!isPending(sub.id) && toggleBatchSelect(sub.id)) : openDetail(sub.id)"
-        @toggle="toggleEnabled(sub)"
-        @delete="isPending(sub.id) ? null : handleDelete(sub)"
-        @supplement="triggerSupplement(sub)"
+        @toggle="toggleEnabled(sub)" @delete="isPending(sub.id) ? null : handleDelete(sub)" @supplement="triggerSupplement(sub)"
       />
     </div>
 
-    <Transition name="fade">
-      <div v-if="undoBarVisible" class="fixed bottom-16 lg:bottom-5 left-0 right-0 z-50 px-4 pointer-events-none">
-        <div class="max-w-lg mx-auto v2-panel border border-[var(--v2-border-strong)] shadow-2xl px-5 py-3.5 flex items-center gap-4 pointer-events-auto">
-          <span class="text-xs sm:text-sm font-semibold flex-1 text-[var(--v2-ink)]">
-            {{ $t('subs.undo.msg', { seconds: remainingSeconds, count: undoCount, files: undoDeleteFiles ? $t('subs.undo.withFiles') : '' }) }}
-          </span>
-          <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" @click="undoDelete">{{ $t('subs.undo.btn') }}</button>
-        </div>
-      </div>
-    </Transition>
-
     <SubscriptionDeleteDialog
-      :open="deleteModalOpen"
-      :title="deletingSub?.title_cn"
-      :delete-files="deleteFilesChecked"
-      @close="deleteModalOpen = false"
-      @update:delete-files="val => { deleteFilesChecked = val }"
-      @confirm="confirmSingleDelete"
+      :open="deleteModalOpen" :title="deletingSub?.title_cn" :delete-files="deleteFilesChecked"
+      @close="deleteModalOpen = false" @update:delete-files="val => { deleteFilesChecked = val }" @confirm="confirmSingleDelete"
     />
 
     <SubscriptionsBatchDeleteModal
-      :open="batchDeleteModalOpen"
-      :count="batchDeleteSelected.size"
-      :delete-files="batchDeleteFilesChecked"
-      @close="batchDeleteModalOpen = false"
-      @update:delete-files="val => { batchDeleteFilesChecked = val }"
-      @confirm="confirmBatchDeleteWithFiles"
+      :open="batchDeleteModalOpen" :count="batchDeleteSelected.size" :delete-files="batchDeleteFilesChecked"
+      @close="batchDeleteModalOpen = false" @update:delete-files="val => { batchDeleteFilesChecked = val }" @confirm="confirmBatchDeleteWithFiles"
     />
 
     <SubscriptionsTaskCenter
       :task-center="taskCenter"
-      @toggle-minimize="taskCenter.minimized = !taskCenter.minimized"
-      @close="taskCenter.active = false"
+      @toggle-minimize="taskCenter.minimized = !taskCenter.minimized" @close="taskCenter.active = false"
     />
   </div>
 </template>

@@ -76,7 +76,7 @@ const emit = defineEmits<{
             </a>
             <span v-if="sub.completed" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">{{ $t('subsP10.statusCompleted') }}</span>
             <span v-else-if="!sub.enabled" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-500/20 text-[var(--v2-ink-muted)]">{{ $t('subsP10.statusPaused') }}</span>
-            <span v-if="sub.stalled_episodes > 0" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400">{{ $t('subsP10.statusStalledCount', { count: sub.stalled_episodes }) }}</span>
+            <span v-if="sub.stalled_episodes > 0" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 whitespace-nowrap shrink-0">{{ $t('subsP10.statusStalledCount', { count: sub.stalled_episodes }) }}</span>
           </div>
           <div class="flex items-center gap-2 text-xs text-[var(--v2-ink-muted)] flex-wrap">
             <span class="font-medium text-[var(--v2-accent)]">{{ sub.subgroup_name || $t('card.generic') }}</span>

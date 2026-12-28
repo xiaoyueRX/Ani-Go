@@ -45,6 +45,7 @@ type Scheduler struct {
 	pollRSSRunning             atomic.Bool
 	pollOrganizerRunning       atomic.Bool
 	pollDownloadsRunning       atomic.Bool
+	downloadCooldownLogged     atomic.Bool
 	pollSupplementRunning      atomic.Bool
 	pollSyncBangumiRunning     atomic.Bool
 	relayManager               atomic.Pointer[relay.Manager]
@@ -381,20 +382,75 @@ func (s *Scheduler) pollRSS(ctx context.Context) {
 		}
 		feeds[globalURL] = subs
 	}
+	feedsTotal := len(urls)
+	feedsFailed := 0
+	totalNew := 0
+	totalSkipped := 0
+	skipSampleSeen := make(map[string]struct{}, 2)
+	skipSamples := make([]string, 0, 2)
+
 	for _, url := range urls {
 		if ctx.Err() != nil {
 			return
 		}
 		items, err := s.source.FetchRSS(ctx, url)
 		if err != nil {
+			feedsFailed++
 			log.Printf("RSS 抓取失败: %v", err)
 			continue
 		}
-		s.processRSSFeed(ctx, items, feeds[url], mode, url == globalURL)
+		stats := s.processRSSFeedWithStats(ctx, items, feeds[url], mode, url == globalURL)
+		totalNew += stats.newCount
+		totalSkipped += stats.personalSkipped
+		for _, sample := range stats.skippedSamples {
+			if len(skipSamples) >= 2 {
+				break
+			}
+			if _, exists := skipSampleSeen[sample]; !exists {
+				skipSampleSeen[sample] = struct{}{}
+				skipSamples = append(skipSamples, sample)
+			}
+		}
+	}
+
+	if feedsTotal == 0 {
+		return
+	}
+	if totalSkipped > 0 {
+		log.Printf("ℹ️  个人RSS模式: 共跳过 %d 个未匹配种子（样例: %s）", totalSkipped, strings.Join(skipSamples, "；"))
+	}
+	if feedsFailed > 0 {
+		if totalNew > 0 {
+			log.Printf("✅ RSS 轮询完成: 扫描 %d 个源（失败 %d），新增 %d 个下载", feedsTotal, feedsFailed, totalNew)
+		} else {
+			log.Printf("✅ RSS 轮询完成: 扫描 %d 个源（失败 %d），无新内容", feedsTotal, feedsFailed)
+		}
+	} else if totalNew > 0 {
+		log.Printf("✅ RSS 轮询完成: 扫描 %d 个源，新增 %d 个下载", feedsTotal, totalNew)
+	} else {
+		log.Printf("✅ RSS 轮询完成: 扫描 %d 个源，无新内容", feedsTotal)
 	}
 }
 
+type rssFeedStats struct {
+	newCount        int
+	personalSkipped int
+	skippedSamples  []string
+}
+
 func (s *Scheduler) processRSSFeed(ctx context.Context, items []core.TorrentItem, subs []database.Subscription, mode string, global bool) {
+	stats := s.processRSSFeedWithStats(ctx, items, subs, mode, global)
+	if stats.personalSkipped > 0 {
+		log.Printf("ℹ️  个人RSS模式: 共跳过 %d 个未匹配种子（样例: %s）", stats.personalSkipped, strings.Join(stats.skippedSamples, "；"))
+	}
+	if stats.newCount > 0 {
+		log.Printf("✅ RSS 轮询完成: 新增 %d 个下载", stats.newCount)
+	} else {
+		log.Println("✅ RSS 轮询完成: 无新内容")
+	}
+}
+
+func (s *Scheduler) processRSSFeedWithStats(ctx context.Context, items []core.TorrentItem, subs []database.Subscription, mode string, global bool) rssFeedStats {
 	// 批量去重查询：一次性拉取批次内已有 URL 到内存集合，消除循环 N 次 DB 查询 (OPTIMIZE_TASK.md 第 2 条)
 	existingURLs := make(map[string]bool, len(items))
 	if len(items) > 0 {
@@ -513,14 +569,10 @@ func (s *Scheduler) processRSSFeed(ctx context.Context, items []core.TorrentItem
 		}
 	}
 
-	if personalSkippedCount > 0 {
-		log.Printf("ℹ️  个人RSS模式: 共跳过 %d 个未匹配种子（样例: %s）", personalSkippedCount, strings.Join(personalSkippedSamples, "；"))
-	}
-
-	if newCount > 0 {
-		log.Printf("✅ RSS 轮询完成: 新增 %d 个下载", newCount)
-	} else {
-		log.Println("✅ RSS 轮询完成: 无新内容")
+	return rssFeedStats{
+		newCount:        newCount,
+		personalSkipped: personalSkippedCount,
+		skippedSamples:  personalSkippedSamples,
 	}
 }
 

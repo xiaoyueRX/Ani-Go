@@ -56,7 +56,7 @@ export function needsCoverHealLocal(url: string | undefined): boolean {
 }
 
 const FALLBACK_COVER_SVG =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='128' viewBox='0 0 88 128'%3E%3Crect width='88' height='128' fill='%2318181b'/%3E%3Crect x='28' y='48' width='32' height='24' rx='4' fill='none' stroke='%2352525b' stroke-width='2'/%3E%3Ccircle cx='38' cy='56' r='2.5' fill='%2352525b'/%3E%3Cpath d='M30 69l10-9 8 7 4-4 6 6' fill='none' stroke='%2352525b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='128' viewBox='0 0 88 128'%3E%3Crect x='28' y='52' width='32' height='24' rx='4' fill='none' stroke='%2371717a' stroke-width='2' stroke-opacity='0.7'/%3E%3Ccircle cx='38' cy='60' r='2.5' fill='%2371717a' fill-opacity='0.7'/%3E%3Cpath d='M30 73l10-9 8 7 4-4 6 6' fill='none' stroke='%2371717a' stroke-width='2' stroke-opacity='0.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
 
 export function listCoverFailed(event: Event) {
   const img = event.currentTarget as HTMLImageElement
