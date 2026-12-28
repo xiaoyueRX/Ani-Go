@@ -240,6 +240,8 @@ func parseMikanDetailHTML(html string, filter core.Filter, domain string) []core
 	}
 
 	var items []core.TorrentItem
+	matchedSubgroups := 0
+	missingTables := 0
 
 	// 遍历每个字幕组区块 (.leftbar-item)
 	doc.Find(".leftbar-item").Each(func(_ int, leftbar *goquery.Selection) {
@@ -276,36 +278,42 @@ func parseMikanDetailHTML(html string, filter core.Filter, domain string) []core
 			if anchorID == "" {
 				return
 			}
-			log.Printf("🔎 尝试解析字幕组: %s, data-anchor: %s", groupName, anchorID)
 			selector := anchorID
 			if !strings.HasPrefix(selector, "#") {
 				selector = "a[name=\"" + anchorID + "\"]"
 			}
 			// 找到对应的表格区域
+			groupMatched := false
 			doc.Find(selector).Each(func(_ int, namedAnchor *goquery.Selection) {
 				table := namedAnchor.NextAllFiltered(".episode-table").First().Find("table").First()
 				if table.Length() == 0 {
 					table = namedAnchor.NextAllFiltered("table").First()
 					if table.Length() == 0 {
-						log.Printf("⚠️ 找不到 table (anchorID=%s)", anchorID)
+						missingTables++
 						return
 					}
 				}
-				log.Printf("✅ 找到 table (anchorID=%s)", anchorID)
+				groupMatched = true
 				extractTorrentTable(table, groupName, domain, filter, &items)
 			})
+			if groupMatched {
+				matchedSubgroups++
+			}
 			return
 		}
 
-		log.Printf("🔎 尝试解析字幕组: %s, anchor: %s", groupName, anchorID)
 		table := anchor.NextAllFiltered("table").First()
 		if table.Length() == 0 {
-			log.Printf("⚠️ 找不到 table (anchorID=%s)", anchorID)
+			missingTables++
 			return
 		}
-		log.Printf("✅ 找到 table (anchorID=%s)", anchorID)
+		matchedSubgroups++
 		extractTorrentTable(table, groupName, domain, filter, &items)
 	})
+
+	if matchedSubgroups > 0 || missingTables > 0 || len(items) > 0 {
+		log.Printf("🔎 [Mikan] 详情页解析汇总: 命中字幕组=%d, 提取种子=%d, 缺失表格=%d", matchedSubgroups, len(items), missingTables)
+	}
 
 	return items
 }

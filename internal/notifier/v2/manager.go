@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gorm.io/gorm"
@@ -62,7 +63,8 @@ type NotifyManager struct {
 	reloader  func() []Notifier
 
 	// 事件路由规则：事件类型 -> 目标渠道列表（空=全渠道）
-	routeRules map[string][]string
+	routeRules      map[string][]string
+	noChannelLogged atomic.Bool
 }
 
 type eventSubRef struct {
@@ -628,6 +630,7 @@ func (m *NotifyManager) process(msg *NotifyMessage) {
 
 	// 确定目标 Notifiers
 	m.mu.RLock()
+	totalNotifiers := len(m.notifiers)
 	var targets []Notifier
 	for _, n := range m.notifiers {
 		if msg.Target == "" || msg.Target == n.Name() {
@@ -637,7 +640,13 @@ func (m *NotifyManager) process(msg *NotifyMessage) {
 	m.mu.RUnlock()
 
 	if len(targets) == 0 {
-		log.Printf("⚠️ 无可用通知渠道: %s", msg.Target)
+		if msg.Target == "" && totalNotifiers == 0 {
+			if m.noChannelLogged.CompareAndSwap(false, true) {
+				log.Printf("ℹ️ 未配置任何通知渠道，已跳过通知分发")
+			}
+			return
+		}
+		log.Printf("⚠️ 无可用通知渠道 (target=%s)", msg.Target)
 		return
 	}
 

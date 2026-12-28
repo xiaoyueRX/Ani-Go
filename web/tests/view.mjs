@@ -74,6 +74,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     '../utils/loginRedirect': require('../src/utils/loginRedirect.ts'),
     './utils/loginRedirect': require('../src/utils/loginRedirect.ts'),
     '../utils/remoteRelayFormat': require('../src/utils/remoteRelayFormat.ts'),
+    '../utils/downloadFormat': require('../src/utils/downloadFormat.ts'),
     '../composables/useVersion': { currentVersion: vue.ref(''), useVersion: () => ({}) },
     './useVersion': { currentVersion: vue.ref(''), useVersion: () => ({}) },
     '../composables/useAuth': authStub,
@@ -112,6 +113,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     if (name === '../composables/useSubscriptionsDeleteQueue') return loadSandboxedTs('composables/useSubscriptionsDeleteQueue')
     if (name === '../composables/useSubscriptionEventStream') return loadSandboxedTs('composables/useSubscriptionEventStream')
     if (name === '../composables/useDownloadsPolling') return loadSandboxedTs('composables/useDownloadsPolling')
+    if (name === '../composables/useDownloadsActions') return loadSandboxedTs('composables/useDownloadsActions')
     if (name === '../composables/useSubscriptionDetailActions') return loadSandboxedTs('composables/useSubscriptionDetailActions')
     if (name === '../composables/useQBHealthPanel') return loadSandboxedTs('composables/useQBHealthPanel')
     if (name === '../composables/useMediaSyncCleanup') return loadSandboxedTs('composables/useMediaSyncCleanup')

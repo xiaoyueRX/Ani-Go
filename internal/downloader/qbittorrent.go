@@ -26,39 +26,51 @@ import (
 // ============================================================
 
 const (
-	defaultQBListAttemptTimeout  = 20 * time.Second
-	defaultQBListRetryBackoff    = 1 * time.Second
-	defaultQBLoginAttemptTimeout = 7 * time.Second
-	defaultQBLoginFailThreshold  = 3
-	defaultQBLoginBaseCooldown   = 30 * time.Second
-	defaultQBLoginMaxCooldown    = 5 * time.Minute
+	defaultQBListAttemptTimeout   = 20 * time.Second
+	defaultQBListRetryBackoff     = 1 * time.Second
+	defaultQBListTimeoutThreshold = 2
+	defaultQBListCooldown         = 20 * time.Second
+	defaultQBLoginAttemptTimeout  = 7 * time.Second
+	defaultQBLoginFailThreshold   = 3
+	defaultQBLoginBaseCooldown    = 30 * time.Second
+	defaultQBLoginMaxCooldown     = 5 * time.Minute
 )
 
 // ErrQBLoginCooldown 表示 qBittorrent 登录阶段因连续超时处于冷却熔断窗口
 var ErrQBLoginCooldown = errors.New("qBittorrent 登录冷却熔断")
 
+// ErrQBListCooldown 表示 qBittorrent 列表阶段因连续超时处于冷却熔断窗口
+var ErrQBListCooldown = errors.New("qBittorrent 列表拉取冷却熔断")
+
 type QBittorrent struct {
-	httpClient          *http.Client
-	host                string
-	username            string
-	password            string
-	category            string
-	loginMu             sync.Mutex
-	loggedIn            bool
-	lastLogin           time.Time
-	sessionGen          uint64 // 登录时间可能相同，用代次区分不同会话
-	retryCount          int
-	listAttemptTimeout  time.Duration
-	listRetryBackoff    time.Duration
-	loginAttemptTimeout time.Duration
-	loginFailThreshold  int
-	loginBaseCooldown   time.Duration
-	loginMaxCooldown    time.Duration
-	loginNowFunc        func() time.Time
-	loginConsecFails    int
-	loginCooldownUntil  time.Time
-	loginCooldownSkip   uint64
-	loginCooldownLevel  int
+	httpClient           *http.Client
+	host                 string
+	username             string
+	password             string
+	category             string
+	loginMu              sync.Mutex
+	loggedIn             bool
+	lastLogin            time.Time
+	sessionGen           uint64 // 登录时间可能相同，用代次区分不同会话
+	retryCount           int
+	listAttemptTimeout   time.Duration
+	listRetryBackoff     time.Duration
+	listMu               sync.Mutex
+	listTimeoutThreshold int
+	listCooldownDuration time.Duration
+	listNowFunc          func() time.Time
+	listConsecTimeouts   int
+	listCooldownUntil    time.Time
+	listCooldownSkip     uint64
+	loginAttemptTimeout  time.Duration
+	loginFailThreshold   int
+	loginBaseCooldown    time.Duration
+	loginMaxCooldown     time.Duration
+	loginNowFunc         func() time.Time
+	loginConsecFails     int
+	loginCooldownUntil   time.Time
+	loginCooldownSkip    uint64
+	loginCooldownLevel   int
 }
 
 // NewQBittorrent 创建 qBittorrent 下载器实例
@@ -449,8 +461,98 @@ func (q *QBittorrent) listRetryBackoffDuration() time.Duration {
 	return defaultQBListRetryBackoff
 }
 
-// List 获取所有下载任务列表（单次尝试独立超时上限 + 遇到瞬时网络抖动时退避重试与错误聚合降噪）
+func (q *QBittorrent) listNow() time.Time {
+	if q.listNowFunc != nil {
+		return q.listNowFunc()
+	}
+	return time.Now()
+}
+
+func (q *QBittorrent) listTimeoutThresholdCount() int {
+	if q.listTimeoutThreshold > 0 {
+		return q.listTimeoutThreshold
+	}
+	return defaultQBListTimeoutThreshold
+}
+
+func (q *QBittorrent) listCooldownWindow() time.Duration {
+	if q.listCooldownDuration > 0 {
+		return q.listCooldownDuration
+	}
+	return defaultQBListCooldown
+}
+
+func isQBListTimeoutError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline exceeded")
+}
+
+func (q *QBittorrent) checkListCooldown() error {
+	q.listMu.Lock()
+	defer q.listMu.Unlock()
+
+	if q.listCooldownUntil.IsZero() {
+		return nil
+	}
+	now := q.listNow()
+	if now.Before(q.listCooldownUntil) {
+		q.listCooldownSkip++
+		rem := q.listCooldownUntil.Sub(now)
+		return &qbStageError{
+			stage: "list",
+			err:   fmt.Errorf("qBittorrent 列表拉取处于冷却熔断窗口 (stage=list, 剩余 %s, 已跳过 %d 次): %w", rem.Round(time.Second), q.listCooldownSkip, ErrQBListCooldown),
+		}
+	}
+	if q.listCooldownSkip > 0 {
+		log.Printf("ℹ️ [qBittorrent] stage=list 冷却熔断窗口结束，期间共跳过 %d 次列表请求", q.listCooldownSkip)
+	}
+	q.listCooldownUntil = time.Time{}
+	q.listCooldownSkip = 0
+	return nil
+}
+
+func (q *QBittorrent) recordListTimeout(err error) bool {
+	if !isQBListTimeoutError(err) {
+		return false
+	}
+	q.listMu.Lock()
+	defer q.listMu.Unlock()
+
+	q.listConsecTimeouts++
+	threshold := q.listTimeoutThresholdCount()
+	if q.listConsecTimeouts < threshold {
+		return false
+	}
+	cd := q.listCooldownWindow()
+	q.listCooldownUntil = q.listNow().Add(cd)
+	q.listCooldownSkip = 0
+	log.Printf("⚠️ [qBittorrent] 连续 %d 次列表拉取超时 (stage=list)，已进入冷却熔断 %s: %v", q.listConsecTimeouts, cd, err)
+	return true
+}
+
+func (q *QBittorrent) recordListSuccess() {
+	q.listMu.Lock()
+	defer q.listMu.Unlock()
+
+	if q.listCooldownSkip > 0 {
+		log.Printf("ℹ️ [qBittorrent] stage=list 恢复正常，此前冷却期间共跳过 %d 次列表请求", q.listCooldownSkip)
+	}
+	q.listConsecTimeouts = 0
+	q.listCooldownUntil = time.Time{}
+	q.listCooldownSkip = 0
+}
+
+// List 获取所有下载任务列表（单次尝试独立超时上限 + 遇到瞬时网络抖动时退避重试与连续超时冷却熔断）
 func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
+	if err := q.checkListCooldown(); err != nil {
+		return nil, fmt.Errorf("查询下载列表失败 (stage=list): %w", err)
+	}
 	const maxAttempts = 2
 	parentCtx := ctx
 	if parentCtx == nil {
@@ -470,7 +572,11 @@ func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 			if errors.Is(err, ErrQBLoginCooldown) {
 				return nil, fmt.Errorf("查询下载列表失败 (stage=%s): %w", lastStage, lastErr)
 			}
-			if attempt < maxAttempts && parentCtx.Err() == nil && isTransientQBListError(err) {
+			enteredCooldown := false
+			if lastStage == "list" && parentCtx.Err() == nil && isQBListTimeoutError(err) {
+				enteredCooldown = q.recordListTimeout(err)
+			}
+			if !enteredCooldown && attempt < maxAttempts && parentCtx.Err() == nil && isTransientQBListError(err) {
 				log.Printf("⚠️ [qBittorrent] 拉取列表发生瞬时异常 (stage=%s, attempt=%d/%d)，%s 后重试: %v", lastStage, attempt, maxAttempts, retryBackoff, err)
 				timer := time.NewTimer(retryBackoff)
 				select {
@@ -500,6 +606,7 @@ func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 
 		// 204 = 空列表，返回空数组
 		if statusCode == http.StatusNoContent {
+			q.recordListSuccess()
 			return []core.DownloadTask{}, nil
 		}
 		if statusCode != http.StatusOK {
@@ -508,6 +615,7 @@ func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 		if parseErr != nil {
 			return nil, fmt.Errorf("解析下载列表失败: %w", parseErr)
 		}
+		q.recordListSuccess()
 		return tasks, nil
 	}
 	return nil, fmt.Errorf("查询下载列表失败: %w", lastErr)
