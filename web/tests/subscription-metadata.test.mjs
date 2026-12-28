@@ -9,7 +9,7 @@ import en from '../src/locales/en.ts'
 import zh from '../src/locales/zh.ts'
 
 // 直接渲染详情页里的元数据栏，使用生产模板和中英文词条。
-const source = readFileSync(new URL('../src/views/SubscriptionDetail.vue', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../src/components/subscription/SubscriptionDetailHero.vue', import.meta.url), 'utf8')
 const { descriptor } = parse(source)
 function findMetadataField(node) {
   if (node.children?.some(child => child.tag === 'p' && child.loc.source.includes('detail.stats.metadata'))) return node

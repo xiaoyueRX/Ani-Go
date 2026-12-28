@@ -15,8 +15,9 @@ function findTemplate(node, matches) {
   if (matches(node)) return node.loc.source
   return node.children?.map(child => findTemplate(child, matches)).find(Boolean)
 }
+const tableSource = readFileSync(new URL('../src/components/subscription/SubscriptionEpisodeTable.vue', import.meta.url), 'utf8')
 const tree = parse(source).descriptor.template.ast
-const template = findTemplate(tree, node => node.props?.some(prop => prop.name === 'for' && prop.exp?.content.includes('groupedEpisodes')))
+const template = findTemplate(parse(tableSource).descriptor.template.ast, node => node.props?.some(prop => prop.name === 'for' && prop.exp?.content.includes('groupedEpisodes')))
 const resultTemplate = findTemplate(tree, node => node.tag === 'details' && node.props.some(prop => prop.exp?.content === 'recheckResults.length'))
 function review(overrides = {}) {
   return { id: 41, status: 'needs_review', review_kind: '', can_retry_organize: true, review_reason: 'The destination was unavailable', season: 1, number: 0,
@@ -31,7 +32,8 @@ function setup(rows, request = {}, locale = 'en', params = { id: 2 }, globals = 
   return component
 }
 async function renderGroups(component) {
-  const app = createSSRApp({ template, setup: () => ({ ...component }) })
+  const { component: table } = view('components/subscription/SubscriptionEpisodeTable', {}, { translate: component.t })
+  const app = createSSRApp({ template, setup: () => ({ ...table, ...component }) })
   for (const icon of ['RefreshCw', 'AlertTriangle']) app.component(icon, icons[icon])
   return renderToString(app)
 }

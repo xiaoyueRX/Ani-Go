@@ -45,7 +45,7 @@ test('Phase 13: Subscriptions 拆分回收站、任务中心与批量删除弹�
 })
 
 test('Phase 13: SubscriptionDetail 375px 主操作与悬浮批量操作栏适配且不破坏契约', () => {
-  const detail = read('src/views/SubscriptionDetail.vue')
+  const detail = read('src/views/SubscriptionDetail.vue') + '\n' + read('src/components/subscription/SubscriptionDetailHero.vue') + '\n' + read('src/components/subscription/SubscriptionBulkToolbar.vue')
   assert.ok(detail.includes('gap-2 sm:gap-2.5'), '顶部主操作按钮组应使用 gap-2 sm:gap-2.5')
   assert.ok(detail.includes('min-w-[44%] sm:flex-none justify-center'), '顶部主操作按钮应支持 375px 等宽折行')
   assert.ok(detail.includes('grid grid-cols-2 sm:flex sm:flex-wrap'), '悬浮批量操作栏在 <sm 下应为 2 列网格')

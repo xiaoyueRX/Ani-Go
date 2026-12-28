@@ -4,20 +4,16 @@ import { useRoute, useRouter } from 'vue-router'
 import { listView } from '../utils/subscriptionListHistory'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
-import {
-  ChevronLeft, RefreshCw, AlertTriangle,
-  Edit3, Pause, Play,
-  History, Download, Check,
-  MoreVertical, FileText, X,
-  Trash2,
-  Shield, FileCheck2
-} from 'lucide-vue-next'
+import { ChevronLeft, RefreshCw, AlertTriangle, FileText, FileCheck2 } from 'lucide-vue-next'
 import SubscriptionEditModal from '../components/subscription/SubscriptionEditModal.vue'
 import SubscriptionDeleteModal from '../components/subscription/SubscriptionDeleteModal.vue'
 import StalledCleanupModal from '../components/subscription/StalledCleanupModal.vue'
 import SubscriptionDetailCover from '../components/subscription/SubscriptionDetailCover.vue'
+import SubscriptionDetailHero from '../components/subscription/SubscriptionDetailHero.vue'
 import SubscriptionDetailStalledBanner from '../components/subscription/SubscriptionDetailStalledBanner.vue'
+import SubscriptionBulkToolbar from '../components/subscription/SubscriptionBulkToolbar.vue'
 import SubscriptionDetailFilters from '../components/subscription/SubscriptionDetailFilters.vue'
+import SubscriptionEpisodeTable from '../components/subscription/SubscriptionEpisodeTable.vue'
 import { summarizeRules } from '../utils/subscriptionRules'
 import {
   useSubscriptionDetailActions,
@@ -105,66 +101,18 @@ async function fetchDetail() {
 }
 
 const {
-  boundTaskKey,
-  taskScope,
-  taskCheckFailed,
-  checkingTasks,
-  checkedTasksAt,
-  hasMissingTask,
-  episodeTaskState,
-  checkDownloadTasks,
-  fileReport,
-  verifyingFiles,
-  hasOrganizedFiles,
-  verifyFiles,
-  restoreFile,
-  recheckResults,
-  recheckCounts,
-  reviewErrors,
-  assignment,
-  validAssignment,
-  reviewConfirmation,
-  editAssignment,
-  retryWithAssignment,
-  retryOrganize,
-  setEpisodeMark,
-  supplementing,
-  triggerSupplement,
-  showDeleteModal,
-  deleteFiles,
-  deletingSub,
-  openDeleteModal,
-  confirmDeleteSub,
-  cleanupStalledModalOpen,
-  cleanupStalledLoading,
-  cleanupStalledSubmitting,
-  cleanupStalledMode,
-  cleanupStalledItems,
-  cleanupStalledError,
-  openCleanupStalledModal,
-  previewCleanupStalled,
-  confirmCleanupStalled,
-  handleSaveEdit,
-  bulkRecheck,
-  bulkUpdateStatus,
-  bulkDeleteEpisodes,
-  addToBlacklist,
-  cleanup,
+  boundTaskKey, taskScope, taskCheckFailed, checkingTasks, checkedTasksAt, hasMissingTask,
+  episodeTaskState, checkDownloadTasks, fileReport, verifyingFiles, hasOrganizedFiles,
+  verifyFiles, restoreFile, recheckResults, recheckCounts, reviewErrors, assignment,
+  validAssignment, reviewConfirmation, editAssignment, retryWithAssignment, retryOrganize,
+  setEpisodeMark, supplementing, triggerSupplement, showDeleteModal, deleteFiles, deletingSub,
+  openDeleteModal, confirmDeleteSub, cleanupStalledModalOpen, cleanupStalledLoading,
+  cleanupStalledSubmitting, cleanupStalledMode, cleanupStalledItems, cleanupStalledError,
+  openCleanupStalledModal, previewCleanupStalled, confirmCleanupStalled, handleSaveEdit,
+  bulkRecheck, bulkUpdateStatus, bulkDeleteEpisodes, addToBlacklist, cleanup,
 } = useSubscriptionDetailActions({
-  id,
-  routeParamId,
-  sub,
-  episodes,
-  updatingEps,
-  selectedEpisodes,
-  showBulkActions,
-  bulkActionLoading,
-  actionError,
-  t,
-  router,
-  fetchDetail,
-  clearSelection,
-  episodeLabel,
+  id, routeParamId, sub, episodes, updatingEps, selectedEpisodes, showBulkActions,
+  bulkActionLoading, actionError, t, router, fetchDetail, clearSelection, episodeLabel,
   closeEditDialog,
   markDetailSaved: () => {
     ++detailRead
@@ -173,39 +121,19 @@ const {
   confirmFn: message => confirm(message),
 })
 
-const statusCfg = computed<Record<string, { label: string; icon: any; cls: string }>>(() => ({
-  pending: { label: t('detail.logs.status.pending'), icon: History, cls: 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-[var(--v2-border)]' },
-  submitting: { label: t('detail.logs.status.submitting'), icon: Download, cls: 'bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] border-[var(--v2-accent)]/25' },
-  retrying: { label: t('detail.logs.status.retrying'), icon: RefreshCw, cls: 'bg-amber-500/12 text-amber-400 border-amber-500/25' },
-  downloaded: { label: t('detail.logs.status.downloaded'), icon: Check, cls: 'bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] border-[var(--v2-accent)]/25' },
-  renaming: { label: t('detail.logs.status.organizing'), icon: FileText, cls: 'bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] border-[var(--v2-accent)]/25' },
-  needs_review: { label: t('detail.logs.status.needsReview'), icon: AlertTriangle, cls: 'bg-amber-500/12 text-amber-400 border-amber-500/25' },
-  downloading: { label: t('detail.logs.status.active'), icon: Download, cls: 'bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] border-[var(--v2-accent)]/25' },
-  completed: { label: t('detail.logs.status.finished'), icon: Check, cls: 'bg-emerald-500/12 text-emerald-400 border-emerald-500/25' },
-  organized: { label: t('detail.logs.status.organized'), icon: Check, cls: 'bg-emerald-500/12 text-emerald-400 border-emerald-500/25' },
-  failed: { label: t('detail.logs.status.failed'), icon: AlertTriangle, cls: 'bg-red-500/12 text-red-400 border-red-500/25' },
-}))
-
-function formatSize(bytes: number): string {
-  if (!bytes) return '-'
-  if (bytes > 1e9) return (bytes / 1e9).toFixed(2) + ' GB'
-  if (bytes > 1e6) return (bytes / 1e6).toFixed(1) + ' MB'
-  return (bytes / 1e3).toFixed(0) + ' KB'
-}
+const activeRuleBadges = computed(() => (sub.value ? summarizeRules(sub.value) : []))
+const progress = computed(() => {
+  if (!sub.value || sub.value.total_episodes <= 0) return null
+  return Math.min(100, (sub.value.current_episodes / sub.value.total_episodes) * 100)
+})
 
 type EpFilterStatus = 'all' | 'needs_review' | 'downloading' | 'organized' | 'failed'
 const epStatusFilter = ref<EpFilterStatus>('all')
 const epSearchQuery = ref('')
 
-const activeRuleBadges = computed(() => (sub.value ? summarizeRules(sub.value) : []))
-
 const epFilterCounts = computed(() => {
   const counts: Record<EpFilterStatus, number> = {
-    all: episodes.value.length,
-    needs_review: 0,
-    downloading: 0,
-    organized: 0,
-    failed: 0,
+    all: episodes.value.length, needs_review: 0, downloading: 0, organized: 0, failed: 0,
   }
   for (const ep of episodes.value) {
     if (ep.status === 'needs_review') counts.needs_review++
@@ -218,15 +146,10 @@ const epFilterCounts = computed(() => {
 
 const filteredEpisodes = computed(() => {
   let list = episodes.value
-  if (epStatusFilter.value === 'needs_review') {
-    list = list.filter(ep => ep.status === 'needs_review')
-  } else if (epStatusFilter.value === 'failed') {
-    list = list.filter(ep => ep.status === 'failed')
-  } else if (epStatusFilter.value === 'organized') {
-    list = list.filter(ep => ep.status === 'organized' || ep.status === 'completed')
-  } else if (epStatusFilter.value === 'downloading') {
-    list = list.filter(ep => !['needs_review', 'failed', 'organized', 'completed'].includes(ep.status))
-  }
+  if (epStatusFilter.value === 'needs_review') list = list.filter(ep => ep.status === 'needs_review')
+  else if (epStatusFilter.value === 'failed') list = list.filter(ep => ep.status === 'failed')
+  else if (epStatusFilter.value === 'organized') list = list.filter(ep => ep.status === 'organized' || ep.status === 'completed')
+  else if (epStatusFilter.value === 'downloading') list = list.filter(ep => !['needs_review', 'failed', 'organized', 'completed'].includes(ep.status))
   const q = epSearchQuery.value.trim().toLowerCase()
   if (q) {
     list = list.filter(ep =>
@@ -253,39 +176,23 @@ const groupedEpisodes = computed(() => {
   })
 })
 
-const expandedGroups = ref<Record<string, boolean>>({})
-function isGroupExpanded(groupName: string, idx: number): boolean {
-  if (groupName in expandedGroups.value) return expandedGroups.value[groupName]
-  return idx === 0
-}
-function toggleGroup(groupName: string, idx: number) {
-  expandedGroups.value[groupName] = !isGroupExpanded(groupName, idx)
-}
-
-const progress = computed(() => {
-  if (!sub.value || sub.value.total_episodes <= 0) return null
-  return Math.min(100, (sub.value.current_episodes / sub.value.total_episodes) * 100)
-})
-
 function toggleEpisodeSelect(epId: number) {
   if (bulkActionLoading.value) return
-  if (selectedEpisodes.value.has(epId)) {
-    selectedEpisodes.value.delete(epId)
-  } else {
-    selectedEpisodes.value.add(epId)
-  }
+  if (selectedEpisodes.value.has(epId)) selectedEpisodes.value.delete(epId)
+  else selectedEpisodes.value.add(epId)
   showBulkActions.value = selectedEpisodes.value.size > 0
 }
 
 function toggleSelectAll(groupEps: Episode[]) {
   if (bulkActionLoading.value) return
   const allSelected = groupEps.every(ep => selectedEpisodes.value.has(ep.id))
-  if (allSelected) {
-    groupEps.forEach(ep => selectedEpisodes.value.delete(ep.id))
-  } else {
-    groupEps.forEach(ep => selectedEpisodes.value.add(ep.id))
-  }
+  if (allSelected) groupEps.forEach(ep => selectedEpisodes.value.delete(ep.id))
+  else groupEps.forEach(ep => selectedEpisodes.value.add(ep.id))
   showBulkActions.value = selectedEpisodes.value.size > 0
+}
+
+function clearAssignment() {
+  assignment.value = null
 }
 
 function refreshVisibleDetail() {
@@ -304,9 +211,7 @@ function handleDetailModalKeydown(e: KeyboardEvent) {
     showDeleteModal.value = false
     return
   }
-  if (showEdit.value) {
-    closeEditDialog()
-  }
+  if (showEdit.value) closeEditDialog()
 }
 
 let refreshTimer: number
@@ -396,139 +301,25 @@ onUnmounted(() => {
 
     <template v-if="sub">
       <!-- 放映厅作品档案主卡 Hero -->
-      <section class="relative v2-panel overflow-hidden">
-        <div class="absolute inset-x-0 top-0 h-52 z-0 overflow-hidden pointer-events-none">
-          <img v-if="sub.cover_url" :src="proxyImage(sub.cover_url)" class="w-full h-full object-cover blur-3xl opacity-15 scale-125" />
-          <div class="absolute inset-0 bg-gradient-to-b from-transparent to-[var(--v2-surface)]"></div>
-        </div>
-
-        <div class="p-5 sm:p-7 relative z-10 flex flex-col lg:flex-row gap-6 lg:gap-8">
-          <!-- 左侧 2:3 海报（含加载失败占位降级） -->
+      <SubscriptionDetailHero
+        :sub="sub"
+        :cover-backdrop-src="sub.cover_url ? proxyImage(sub.cover_url) : ''"
+        :supplementing="supplementing"
+        :progress="progress"
+        :active-rule-badges="activeRuleBadges"
+        @edit="openEditDialog"
+        @supplement="triggerSupplement"
+        @toggle-enabled="handleSaveEdit({ enabled: !sub.enabled })"
+        @delete="openDeleteModal"
+      >
+        <template #cover>
           <SubscriptionDetailCover
             :id="sub.id"
             :src="sub.cover_url ? proxyImage(sub.cover_url) : ''"
             :alt="sub.title_cn"
           />
-
-          <!-- 右侧元信息与控制 -->
-          <div class="flex-1 min-w-0 space-y-5">
-            <div class="space-y-2">
-              <div class="flex flex-wrap items-center gap-2">
-                <span v-if="sub.anime_type && sub.anime_type !== t('detail.type.unknown')" class="v2-pill text-xs border-[var(--v2-accent)]/30 text-[var(--v2-accent)]">
-                  {{ sub.anime_type }}
-                </span>
-                <span v-if="sub.completed" class="badge badge-success badge-xs">
-                  {{ t('detail.status.finished') }}
-                </span>
-                <span v-if="!sub.enabled" class="badge badge-warning badge-xs">
-                  {{ t('detail.status.paused') }}
-                </span>
-              </div>
-
-              <div class="space-y-1">
-                <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--v2-ink)] leading-snug">{{ sub.title_cn }}</h1>
-                <p v-if="sub.title_jp" class="text-sm text-[var(--v2-ink-muted)]">{{ sub.title_jp }}</p>
-                <p v-if="sub.title_en" class="text-xs text-[var(--v2-ink-subtle)]">{{ sub.title_en }}</p>
-              </div>
-            </div>
-
-            <!-- 元数据摘要网格（metadata_provider 块保持仅两个 <p> 子节点契约） -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4 v2-panel-muted">
-              <div>
-                <p class="text-xs text-[var(--v2-ink-muted)]">{{ t('detail.stats.releaseYear') }}</p>
-                <p class="text-base font-semibold font-mono tabular-nums mt-0.5">{{ sub.year || 'N/A' }}</p>
-              </div>
-              <div>
-                <p class="text-xs text-[var(--v2-ink-muted)]">{{ t('detail.stats.season') }}</p>
-                <p class="text-base font-semibold font-mono tabular-nums mt-0.5">{{ sub.season || '1' }}</p>
-              </div>
-              <div class="col-span-2 sm:col-span-1">
-                <p class="text-xs text-[var(--v2-ink-muted)]">{{ t('detail.stats.metadata') }}</p>
-                <p class="text-base font-semibold mt-0.5 truncate">{{ sub.metadata_provider?.trim() || t('detail.stats.metadataNotRecorded') }}</p>
-              </div>
-            </div>
-
-            <!-- 进度条 -->
-            <div class="space-y-2">
-              <div class="flex items-end justify-between">
-                <div>
-                  <p class="text-xs text-[var(--v2-ink-muted)]">{{ t('detail.progress.title') }}</p>
-                  <p class="text-xl font-bold font-mono tabular-nums mt-0.5">
-                    {{ sub.current_episodes }}
-                    <span class="text-[var(--v2-ink-subtle)] mx-0.5">/</span>
-                    {{ sub.total_episodes || '?' }}
-                  </p>
-                </div>
-                <div v-if="progress !== null" class="text-right">
-                  <p class="text-lg font-bold font-mono tabular-nums text-[var(--v2-accent)]">{{ Math.round(progress) }}%</p>
-                </div>
-              </div>
-              <div v-if="progress !== null" class="h-2 w-full bg-[var(--v2-surface-3)] rounded-full overflow-hidden">
-                <div class="h-full rounded-full bg-[var(--v2-accent)] transition-all duration-500" :style="{ width: `${progress}%` }"></div>
-              </div>
-            </div>
-
-            <!-- 操作按钮 -->
-            <div class="flex flex-wrap gap-2 sm:gap-2.5 pt-1">
-              <button type="button" class="v2-btn v2-btn-primary flex-1 min-w-[44%] sm:flex-none justify-center px-3 sm:px-5 text-xs sm:text-sm whitespace-nowrap" @click="openEditDialog">
-                <Edit3 :size="15" />
-                <span>{{ t('detail.actions.modify') }}</span>
-              </button>
-              <button
-                type="button"
-                class="v2-btn flex-1 min-w-[44%] sm:flex-none justify-center px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap"
-                :disabled="supplementing"
-                @click="triggerSupplement"
-              >
-                <RefreshCw :size="15" :class="{ 'animate-spin': supplementing }" />
-                <span>{{ supplementing ? t('detail.actions.supplementing') : t('detail.actions.supplement') }}</span>
-              </button>
-              <button
-                type="button"
-                class="v2-btn flex-1 min-w-[44%] sm:flex-none justify-center px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap"
-                :class="sub.enabled ? 'border-amber-500/35 text-amber-400 hover:bg-amber-500/10' : 'border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/10'"
-                @click="handleSaveEdit({ enabled: !sub.enabled })"
-              >
-                <component :is="sub.enabled ? Pause : Play" :size="15" />
-                <span>{{ sub.enabled ? t('detail.actions.suspend') : t('detail.actions.resume') }}</span>
-              </button>
-              <button
-                type="button"
-                class="v2-btn flex-1 min-w-[44%] sm:flex-none justify-center px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap border-red-500/35 text-red-400 hover:bg-red-500/10"
-                @click="openDeleteModal"
-              >
-                <Trash2 :size="15" />
-                <span>{{ t('detail.actions.delete') }}</span>
-              </button>
-            </div>
-
-            <!-- 作品简介与订阅字幕组 -->
-            <div v-if="sub.description" class="pt-3 border-t border-[var(--v2-border)] space-y-1.5">
-              <h3 class="text-xs font-semibold uppercase tracking-wider text-[var(--v2-ink-subtle)]">{{ t('detail.synopsis') }}</h3>
-              <p class="text-xs sm:text-sm text-[var(--v2-ink-muted)] leading-relaxed">{{ sub.description }}</p>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2 pt-1">
-              <span class="text-xs font-semibold text-[var(--v2-ink-subtle)]">{{ t('detail.stats.subgroup') }}:</span>
-              <span v-if="sub.subgroup_name" class="v2-pill text-xs text-[var(--v2-ink)]">{{ sub.subgroup_name }}</span>
-              <span v-else class="v2-pill text-xs">{{ t('card.generic') }}</span>
-            </div>
-
-            <!-- 生效规则摘要栏 -->
-            <div v-if="activeRuleBadges.length > 0" class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--v2-border)]">
-              <span class="text-[11px] font-semibold text-[var(--v2-ink-subtle)] mr-1">{{ t('detail.rulesSummary') }}:</span>
-              <span
-                v-for="badge in activeRuleBadges"
-                :key="badge.kind"
-                class="v2-pill text-[11px] font-mono max-w-xs truncate"
-                :title="`${t('detail.ruleKinds.' + badge.kind)}: ${badge.value}`"
-              >
-                {{ t('detail.ruleKinds.' + badge.kind) }}: {{ badge.value }}
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
+        </template>
+      </SubscriptionDetailHero>
 
       <!-- 停滞告警条 -->
       <SubscriptionDetailStalledBanner
@@ -540,52 +331,18 @@ onUnmounted(() => {
       <!-- 剧集与核验区域 -->
       <div class="space-y-4">
         <!-- 悬浮批量操作栏 -->
-        <Transition name="slide">
-          <fieldset
-            v-if="showBulkActions"
-            :disabled="bulkActionLoading || updatingEps.size > 0"
-            class="fixed bottom-16 lg:bottom-6 left-3 right-3 sm:left-auto sm:right-6 z-50 v2-glass border border-[var(--v2-accent)]/40 rounded-2xl shadow-2xl p-3 sm:p-4 flex flex-col sm:flex-row gap-2 sm:gap-3 max-h-[55dvh] overflow-y-auto max-w-2xl"
-          >
-            <span class="text-xs font-bold text-[var(--v2-accent)] self-center px-2 whitespace-nowrap shrink-0">
-              {{ t('detail.bulk.selected', { count: selectedEpisodes.size }) }}
-            </span>
-            <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center sm:justify-center gap-1.5">
-              <button type="button" class="v2-btn v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center" :disabled="verifyingFiles" @click="verifyFiles('selected')">
-                <FileCheck2 :size="14" /> {{ t('detail.files.selected') }}
-              </button>
-              <button type="button" class="v2-btn v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center text-amber-400 border-amber-500/35" @click="bulkRecheck">
-                <RefreshCw :size="14" /> {{ t('detail.bulk.recheck') }}
-              </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center" @click="bulkUpdateStatus('pending')">
-                <History :size="14" /> {{ t('detail.logs.status.pending') }}
-              </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center" @click="bulkUpdateStatus('downloading')">
-                <Download :size="14" /> {{ t('detail.logs.status.active') }}
-              </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center" @click="bulkUpdateStatus('completed')">
-                <Check :size="14" /> {{ t('detail.logs.status.finished') }}
-              </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center text-amber-400" @click="bulkUpdateStatus('failed')">
-                <AlertTriangle :size="14" /> {{ t('detail.logs.status.failed') }}
-              </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center" @click="bulkUpdateStatus('')">
-                <X :size="14" /> {{ t('detail.clearMarks') }}
-              </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center text-red-400" @click="bulkDeleteEpisodes(false)">
-                <Trash2 :size="14" /> {{ t('detail.bulk.deleteRecords') }}
-              </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center text-red-400" @click="bulkDeleteEpisodes(true)">
-                <Trash2 :size="14" /> {{ t('detail.bulk.deleteFiles') }}
-              </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center text-amber-400" @click="addToBlacklist">
-                <Shield :size="14" /> {{ t('detail.bulk.blacklist') }}
-              </button>
-              <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2.5 py-1.5 text-[11px] sm:text-xs justify-center" @click="clearSelection">
-                <X :size="14" /> {{ t('detail.bulk.cancel') }}
-              </button>
-            </div>
-          </fieldset>
-        </Transition>
+        <SubscriptionBulkToolbar
+          :show="showBulkActions"
+          :disabled="bulkActionLoading || updatingEps.size > 0"
+          :selected-count="selectedEpisodes.size"
+          :verifying-files="verifyingFiles"
+          @verify-selected="verifyFiles('selected')"
+          @bulk-recheck="bulkRecheck"
+          @bulk-update-status="bulkUpdateStatus"
+          @bulk-delete="bulkDeleteEpisodes"
+          @add-to-blacklist="addToBlacklist"
+          @clear-selection="clearSelection"
+        />
 
         <!-- 标题行与文件/任务核验操作 -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1">
@@ -676,178 +433,29 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <!-- 按字幕组分组的原生可折叠剧集面板（仅使用 RefreshCw / AlertTriangle，兼容单测） -->
-        <div v-else class="space-y-4">
-          <div
-            v-for="([groupName, groupEps], gIdx) in groupedEpisodes"
-            :key="groupName"
-            class="v2-panel overflow-hidden"
-          >
-            <!-- 组头（点击可折叠/展开，复选框阻止冒泡） -->
-            <div
-              class="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 cursor-pointer select-none hover:bg-[var(--v2-surface-2)]/60 transition-colors"
-              :class="{ 'border-b border-[var(--v2-border)]': isGroupExpanded(groupName, gIdx) }"
-              @click="toggleGroup(groupName, gIdx)"
-            >
-              <div class="flex items-center gap-3 flex-wrap min-w-0">
-                <label class="cursor-pointer flex items-center gap-2.5" @click.stop>
-                  <input
-                    type="checkbox"
-                    class="checkbox"
-                    :disabled="bulkActionLoading"
-                    :checked="groupEps.every(ep => selectedEpisodes.has(ep.id))"
-                    @change="toggleSelectAll(groupEps)"
-                  />
-                  <span class="text-sm sm:text-base font-bold text-[var(--v2-ink)] truncate">{{ groupName }}</span>
-                </label>
-                <span class="v2-pill font-mono text-[10px]">{{ groupEps.length }} {{ t('detail.logs.episodes') }}</span>
-                <span v-if="groupEps.some(ep => ep.status === 'needs_review')" class="badge badge-warning badge-xs">
-                  {{ t('detail.logs.status.needsReview') }}
-                </span>
-              </div>
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class="shrink-0 text-[var(--v2-ink-muted)] transition-transform duration-200"
-                :class="{ 'rotate-180': isGroupExpanded(groupName, gIdx) }"
-              >
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </div>
-
-            <!-- 剧集表格 -->
-            <div v-show="isGroupExpanded(groupName, gIdx)" class="overflow-x-auto">
-              <table class="w-full text-left border-collapse">
-                <thead>
-                  <tr class="border-b border-[var(--v2-border)] bg-[var(--v2-surface-2)]/70 text-[11px] font-semibold uppercase tracking-wider text-[var(--v2-ink-subtle)]">
-                    <th class="py-3 pl-4 sm:pl-5 w-10">
-                      <input
-                        type="checkbox"
-                        class="checkbox"
-                        :disabled="bulkActionLoading"
-                        :checked="groupEps.every(ep => selectedEpisodes.has(ep.id))"
-                        @change="toggleSelectAll(groupEps)"
-                      />
-                    </th>
-                    <th class="py-3 px-3">{{ t('detail.logs.table.id') }}</th>
-                    <th class="py-3 px-3">{{ t('detail.logs.table.name') }}</th>
-                    <th class="py-3 px-3">{{ t('detail.logs.table.status') }}</th>
-                    <th class="py-3 px-3">{{ t('detail.logs.table.integrity') }}</th>
-                    <th class="py-3 px-3">{{ t('detail.logs.table.capacity') }}</th>
-                    <th class="py-3 pl-3 pr-4 sm:pr-5">{{ t('detail.logs.table.timestamp') }}</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-[var(--v2-border)] text-xs">
-                  <tr
-                    v-for="ep in groupEps"
-                    :key="ep.id"
-                    class="hover:bg-[var(--v2-surface-2)]/45 transition-colors"
-                    :class="{ 'bg-[var(--v2-accent)]/6': selectedEpisodes.has(ep.id) }"
-                  >
-                    <td class="py-3 pl-4 sm:pl-5">
-                      <label class="cursor-pointer">
-                        <input
-                          type="checkbox"
-                          class="checkbox"
-                          :disabled="bulkActionLoading"
-                          :checked="selectedEpisodes.has(ep.id)"
-                          @change="toggleEpisodeSelect(ep.id)"
-                        />
-                      </label>
-                    </td>
-                    <td class="py-3 px-3 whitespace-nowrap">
-                      <span class="font-mono font-semibold text-xs px-2 py-0.5 rounded bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-[var(--v2-ink)]">
-                        {{ episodeLabel(ep) }}
-                      </span>
-                    </td>
-                    <td class="py-3 px-3 max-w-xs sm:max-w-md">
-                      <div class="font-medium text-[var(--v2-ink)] truncate" :title="ep.original_name || ep.title">
-                        {{ ep.original_name || ep.title || t('detail.logs.untitled') }}
-                      </div>
-                    </td>
-                    <td class="py-3 px-3 whitespace-nowrap">
-                      <span class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium" :class="statusCfg[ep.status]?.cls">
-                        <component :is="statusCfg[ep.status]?.icon || MoreVertical" :size="13" />
-                        {{ statusCfg[ep.status]?.label || ep.status }}
-                      </span>
-                      <label class="mt-1.5 flex items-center gap-1.5 text-[11px] text-[var(--v2-ink-muted)]">
-                        <span>{{ t('detail.manualMark') }}</span>
-                        <select
-                          class="select select-bordered select-xs w-auto min-w-20"
-                          :value="ep.manual_status || ''"
-                          :disabled="updatingEps.has(ep.id) || bulkActionLoading"
-                          @change="setEpisodeMark(ep, $event)"
-                        >
-                          <option value="">{{ t('detail.noMark') }}</option>
-                          <option v-for="mark in ['pending', 'downloading', 'completed', 'failed']" :key="mark" :value="mark">
-                            {{ statusCfg[mark]?.label }}
-                          </option>
-                        </select>
-                      </label>
-                    </td>
-                    <td class="py-3 px-3">
-                      <div v-if="ep.status === 'needs_review'" class="min-w-48 max-w-sm space-y-1.5">
-                        <p class="text-xs whitespace-normal break-words text-[var(--v2-ink)]">{{ ep.review_reason || t('detail.review.noReason') }}</p>
-                        <p v-if="ep.source_file" class="text-[11px] break-all text-[var(--v2-ink-muted)]"><span class="font-semibold">{{ t('detail.review.source') }}</span> {{ ep.source_file }}</p>
-                        <p v-if="reviewErrors[ep.id]" role="alert" class="text-xs text-red-400 break-words">{{ reviewErrors[ep.id] }}</p>
-                        <button v-if="ep.can_retry_organize" type="button" class="btn btn-outline btn-warning btn-xs" :disabled="updatingEps.has(ep.id) || bulkActionLoading" @click="retryOrganize(ep)">{{ t(ep.review_kind ? 'detail.review.recheck' : 'detail.review.retry') }}</button>
-                        <form
-                          v-if="reviewConfirmation(ep) === 'assign' && assignment && assignment.id === ep.id && assignment.sourceFile === ep.source_file"
-                          @submit.prevent="retryWithAssignment(ep)"
-                        >
-                          <fieldset class="space-y-2" :disabled="updatingEps.has(ep.id) || bulkActionLoading">
-                            <div class="flex gap-2">
-                              <label class="text-xs">{{ t('detail.review.season') }}
-                                <input v-model.number="assignment.season" type="number" min="0" max="99" step="1" required class="input input-bordered input-xs block w-20">
-                              </label>
-                              <label class="text-xs">{{ t('detail.review.episode') }}
-                                <input v-model.number="assignment.number" type="number" min="0" max="2000" step="any" required class="input input-bordered input-xs block w-20">
-                              </label>
-                            </div>
-                            <div class="flex flex-wrap gap-2">
-                              <button type="submit" class="btn btn-outline btn-warning btn-xs" :disabled="!validAssignment">{{ t('detail.review.assignAndRetry') }}</button>
-                              <button type="button" class="btn btn-ghost btn-xs" @click="assignment = null">{{ t('detail.bulk.cancel') }}</button>
-                            </div>
-                          </fieldset>
-                        </form>
-                        <div v-else class="flex flex-wrap gap-2">
-                          <button v-if="reviewConfirmation(ep) === 'assign'" type="button" class="btn btn-outline btn-warning btn-xs" :disabled="updatingEps.has(ep.id) || bulkActionLoading" @click="editAssignment(ep)">{{ t('detail.review.assign') }}</button>
-                          <button v-else-if="reviewConfirmation(ep) === 'movie'" type="button" class="btn btn-outline btn-warning btn-xs h-auto min-h-6 whitespace-normal" :disabled="updatingEps.has(ep.id) || bulkActionLoading" @click="retryOrganize(ep, { confirm_movie: true })">{{ t('detail.review.confirmMovie') }}</button>
-                          <p v-else-if="ep.review_kind === 'episode_identity' || ep.review_kind === 'movie_selection'" class="text-xs text-[var(--v2-ink-muted)]">{{ t('detail.review.missingSource') }}</p>
-                        </div>
-                      </div>
-                      <div v-else-if="episodeTaskState(ep) === 'missing'" class="min-w-32 text-xs text-amber-400">
-                        <span>{{ t('detail.tasks.missing') }}</span>
-                        <code class="block select-all break-all text-[var(--v2-ink-muted)]">{{ ep.torrent_hash }}</code>
-                      </div>
-                      <span v-else-if="boundTaskKey(ep) && episodeTaskState(ep) !== 'present'" class="text-xs text-[var(--v2-ink-muted)]">
-                        {{ t(checkingTasks ? 'detail.tasks.checking' : 'detail.tasks.unknown') }}
-                      </span>
-                      <span v-else-if="ep.is_stalled" class="inline-flex items-center gap-1 text-amber-400 text-xs font-medium">
-                        <AlertTriangle :size="12" /> {{ t('detail.logs.integrity.stalled') }}
-                      </span>
-                      <span v-else-if="episodeTaskState(ep) === 'present'" class="text-xs text-[var(--v2-ink-muted)]">{{ t('detail.tasks.present') }}</span>
-                      <span v-else class="text-[11px] font-mono text-[var(--v2-ink-subtle)]">{{ t('detail.logs.integrity.verified') }}</span>
-                    </td>
-                    <td class="py-3 px-3 whitespace-nowrap font-mono text-[var(--v2-ink-muted)] tabular-nums">
-                      {{ formatSize(ep.file_size) }}
-                    </td>
-                    <td class="py-3 pl-3 pr-4 sm:pr-5 whitespace-nowrap font-mono text-[11px] text-[var(--v2-ink-subtle)]">
-                      {{ new Date(ep.created_at).toLocaleString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+        <!-- 按字幕组分组的原生可折叠剧集面板 -->
+        <SubscriptionEpisodeTable
+          v-else
+          :grouped-episodes="groupedEpisodes"
+          :selected-episodes="selectedEpisodes"
+          :bulk-action-loading="bulkActionLoading"
+          :updating-eps="updatingEps"
+          :review-errors="reviewErrors"
+          :assignment="assignment"
+          :valid-assignment="validAssignment"
+          :checking-tasks="checkingTasks"
+          :episode-label="episodeLabel"
+          :review-confirmation="reviewConfirmation"
+          :episode-task-state="episodeTaskState"
+          :bound-task-key="boundTaskKey"
+          :toggle-select-all="toggleSelectAll"
+          :toggle-episode-select="toggleEpisodeSelect"
+          :set-episode-mark="setEpisodeMark"
+          :retry-organize="retryOrganize"
+          :retry-with-assignment="retryWithAssignment"
+          :edit-assignment="editAssignment"
+          :clear-assignment="clearAssignment"
+        />
       </div>
 
       <!-- 编辑订阅弹窗 -->
@@ -885,31 +493,3 @@ onUnmounted(() => {
     </template>
   </div>
 </template>
-
-<style scoped>
-.modal-box {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-.modal-box::-webkit-scrollbar {
-  display: none;
-}
-.fade-enter-active, .fade-leave-active {
-  transition: opacity 0.25s ease, transform 0.25s ease;
-}
-.fade-enter-from, .fade-leave-to {
-  opacity: 0;
-  transform: translateY(10px);
-}
-.slide-enter-active, .slide-leave-active {
-  transition: all 0.22s ease;
-}
-.slide-enter-from {
-  opacity: 0;
-  transform: translateY(14px) scale(0.97);
-}
-.slide-leave-to {
-  opacity: 0;
-  transform: translateY(10px) scale(0.97);
-}
-</style>

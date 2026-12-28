@@ -63,16 +63,18 @@ test('Phase 9: SubscriptionDetail.vue 仅抽离底部 3 个弹窗且严守 7 处
   }
   assert.ok(detailSrc.includes('handleDetailModalKeydown'), 'SubscriptionDetail.vue 应绑定 Escape 关闭')
 
-  // 7 处既有测试契约
+  const episodeTableSrc = read('src/components/subscription/SubscriptionEpisodeTable.vue')
+  // 7 处既有测试契约（表格结构由 SubscriptionEpisodeTable.vue 承接）
   for (const marker of [
     'data-testid="subscription-detail-skeleton"',
     'animate-pulse',
-    '<table',
-    '<tbody',
     'role="alert"',
     'confirm(',
   ]) {
     assert.ok(detailSrc.includes(marker), `SubscriptionDetail.vue 必须保留契约标记 ${marker}`)
+  }
+  for (const marker of ['<table', '<tbody']) {
+    assert.ok((detailSrc + '\n' + episodeTableSrc).includes(marker), `SubscriptionDetail + SubscriptionEpisodeTable 必须保留契约标记 ${marker}`)
   }
 })
 
