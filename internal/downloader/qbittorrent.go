@@ -500,6 +500,10 @@ func (q *QBittorrent) addWithRetry(ctx context.Context, item core.TorrentItem, s
 	req.Header.Set("Referer", q.host)
 	req.Header.Set("Origin", q.host)
 
+	q.loginMu.Lock()
+	session := q.sessionGen
+	q.loginMu.Unlock()
+
 	resp, err := q.httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("添加种子请求失败: %w", err)
@@ -527,13 +531,17 @@ func (q *QBittorrent) addWithRetry(ctx context.Context, item core.TorrentItem, s
 		log.Printf("⚠️ 添加种子返回异常状态码 %d，尝试重新登录重试", resp.StatusCode)
 	}
 
-	// 标记会话失效并重新登录
-	q.loginMu.Lock()
-	q.loggedIn = false
-	q.lastLoginInvalidated = true
-	q.loginMu.Unlock()
-	if loginErr := q.login(ctx); loginErr != nil {
-		return fmt.Errorf("重新登录失败: %w", loginErr)
+	// 仅在 401/403 且当前代次仍与发起请求时一致时失效旧会话，避免并发竞态或瞬态 5xx 误清 Cookie
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized {
+		q.loginMu.Lock()
+		if q.sessionGen == session {
+			q.loggedIn = false
+			q.lastLoginInvalidated = true
+		}
+		q.loginMu.Unlock()
+		if loginErr := q.login(ctx); loginErr != nil {
+			return fmt.Errorf("重新登录失败: %w", loginErr)
+		}
 	}
 
 	// 重试添加

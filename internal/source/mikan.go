@@ -4,6 +4,7 @@ package source
 
 import (
 	"context"
+	"errors"
 	"encoding/xml"
 	"fmt"
 	"io"
@@ -593,20 +594,57 @@ func getSeason(month time.Month) int {
 	}
 }
 
+func isTransientBodyReadError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "deadline exceeded") ||
+		strings.Contains(msg, "timeout") ||
+		strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "broken pipe")
+}
+
+func (m *MikanSource) fetchDetailBody(ctx context.Context, path string) ([]byte, error) {
+	const maxAttempts = 2
+	var lastErr error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		resp, err := m.tryMirrors(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
+		resp.Body.Close()
+		if readErr == nil {
+			return body, nil
+		}
+		lastErr = readErr
+		if attempt < maxAttempts && ctx.Err() == nil && isTransientBodyReadError(readErr) {
+			timer := time.NewTimer(150 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, ctx.Err()
+			case <-timer.C:
+			}
+			continue
+		}
+		break
+	}
+	return nil, lastErr
+}
+
 // FetchHistory 爬取 Mikan 番剧详情页获取全量历史种子
 func (m *MikanSource) FetchHistory(ctx context.Context, bangumiID string, filter core.Filter) ([]core.TorrentItem, error) {
 	if strings.TrimSpace(bangumiID) == "" {
 		return nil, nil
 	}
-	resp, err := m.tryMirrors(ctx, "/Home/Bangumi/"+bangumiID)
+	body, err := m.fetchDetailBody(ctx, "/Home/Bangumi/"+bangumiID)
 	if err != nil {
 		return nil, fmt.Errorf("获取详情页失败: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
-	if err != nil {
-		return nil, fmt.Errorf("读取详情页响应失败: %w", err)
 	}
 
 	m.mu.RLock()
@@ -844,15 +882,9 @@ func (m *MikanSource) FetchSubgroups(ctx context.Context, bangumiID string) ([]S
 	}
 
 	path := "/Home/Bangumi/" + bangumiID
-	resp, err := m.tryMirrors(ctx, path)
+	body, err := m.fetchDetailBody(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("获取 Mikan 详情页失败: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
-	if err != nil {
-		return nil, fmt.Errorf("读取 Mikan 详情页失败: %w", err)
 	}
 
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(string(body)))
