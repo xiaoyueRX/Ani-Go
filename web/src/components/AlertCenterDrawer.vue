@@ -1,22 +1,11 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import request from '../utils/request'
 import { Bell, CheckCheck, RefreshCw, Settings, X } from 'lucide-vue-next'
 import AlertListItem from './notification/AlertListItem.vue'
+import { useAlertCenter, type NotificationAlertItem } from '../composables/useAlertCenter'
 
-export interface NotificationAlertItem {
-  id: number
-  event_type: string
-  severity: 'info' | 'warning' | 'error' | string
-  title: string
-  message: string
-  metadata?: Record<string, any>
-  is_read: boolean
-  read_at?: string | null
-  created_at: string
-}
+export type { NotificationAlertItem }
 
 const props = defineProps<{ open: boolean }>()
 
@@ -28,138 +17,27 @@ const emit = defineEmits<{
 const router = useRouter()
 const { t } = useI18n()
 
-const loading = ref(false)
-const alerts = ref<NotificationAlertItem[]>([])
-const unreadCount = ref(0)
-const unreadOnly = ref(false)
-const markingAll = ref(false)
-let pollTimer: ReturnType<typeof setInterval> | null = null
-
-function hasAuthToken(): boolean {
-  return typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('token'))
-}
-
-function broadcastUnreadCount(count: number) {
-  unreadCount.value = count
-  emit('unread-change', count)
-  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
-    window.dispatchEvent?.(new CustomEvent('anigo-alerts-unread-updated', { detail: count }))
-  }
-}
-
-async function fetchUnreadCount() {
-  if (!hasAuthToken()) {
-    broadcastUnreadCount(0)
-    return
-  }
-  try {
-    const { data } = await request.get('/notifications/alerts/unread-count')
-    broadcastUnreadCount(typeof data?.unread_count === 'number' ? data.unread_count : 0)
-  } catch { /* 静默忽略未登录或临时网络抖动 */ }
-}
-
-async function fetchAlerts() {
-  if (!hasAuthToken()) return
-  loading.value = true
-  try {
-    const query = unreadOnly.value ? 'limit=200&unread_only=true' : 'limit=200'
-    const { data } = await request.get(`/notifications/alerts?${query}`)
-    alerts.value = Array.isArray(data?.alerts) ? data.alerts : []
-    if (typeof data?.unread_count === 'number') {
-      broadcastUnreadCount(data.unread_count)
-    }
-  } catch { /* 忽略瞬时请求失败 */ } finally {
-    loading.value = false
-  }
-}
-
-async function markRead(alert: NotificationAlertItem) {
-  if (alert.is_read) return
-  try {
-    const { data } = await request.post(`/notifications/alerts/${alert.id}/read`)
-    alerts.value = alerts.value.map(item =>
-      item.id === alert.id ? { ...item, is_read: true, read_at: new Date().toISOString() } : item
-    )
-    if (unreadOnly.value) {
-      alerts.value = alerts.value.filter(item => !item.is_read)
-    }
-    broadcastUnreadCount(typeof data?.unread_count === 'number' ? data.unread_count : Math.max(0, unreadCount.value - 1))
-  } catch {
-    if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
-      window.showToast(t('notifyCenter.saveFailed'), 'error')
-    }
-  }
-}
-
-async function markAllRead() {
-  if (markingAll.value || unreadCount.value === 0) return
-  markingAll.value = true
-  try {
-    await request.post('/notifications/alerts/read-all')
-    if (unreadOnly.value) {
-      alerts.value = []
-    } else {
-      const now = new Date().toISOString()
-      alerts.value = alerts.value.map(item => ({ ...item, is_read: true, read_at: item.read_at || now }))
-    }
-    broadcastUnreadCount(0)
-    if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
-      window.showToast(t('notifyCenter.drawer.markedAllRead'), 'success')
-    }
-  } catch {
-    if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
-      window.showToast(t('notifyCenter.saveFailed'), 'error')
-    }
-  } finally {
-    markingAll.value = false
-  }
-}
-
-function toggleUnreadFilter(onlyUnread: boolean) {
-  if (unreadOnly.value === onlyUnread) return
-  unreadOnly.value = onlyUnread
-  void fetchAlerts()
-}
+const {
+  loading,
+  alerts,
+  unreadCount,
+  unreadOnly,
+  markingAll,
+  fetchAlerts,
+  markRead,
+  markAllRead,
+  toggleUnreadFilter,
+} = useAlertCenter({
+  isOpen: () => props.open,
+  onClose: () => emit('close'),
+  onUnreadChange: count => emit('unread-change', count),
+  t,
+})
 
 function goNotificationSettings() {
   emit('close')
   router.push('/settings?tab=notifications')
 }
-
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.open) emit('close')
-}
-
-function syncAlertsState() {
-  if (props.open) void fetchAlerts()
-  else void fetchUnreadCount()
-}
-
-watch(() => props.open, (isOpen) => {
-  if (isOpen) void fetchAlerts()
-})
-
-onMounted(() => {
-  void fetchUnreadCount()
-  if (typeof window !== 'undefined') {
-    window.addEventListener?.('keydown', onKeydown)
-    window.addEventListener?.('focus', syncAlertsState)
-    window.addEventListener?.('anigo-refresh-alerts', syncAlertsState)
-  }
-  pollTimer = setInterval(() => { void fetchUnreadCount() }, 60000)
-})
-
-onUnmounted(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener?.('keydown', onKeydown)
-    window.removeEventListener?.('focus', syncAlertsState)
-    window.removeEventListener?.('anigo-refresh-alerts', syncAlertsState)
-  }
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
-  }
-})
 </script>
 
 <template>
@@ -174,7 +52,6 @@ onUnmounted(() => {
           :aria-label="t('notifyCenter.drawer.title')"
           class="relative z-10 w-full max-w-md h-full bg-[var(--v2-surface)] border-l border-[var(--v2-border-strong)] shadow-2xl flex flex-col"
         >
-          <!-- 抽屉头部 -->
           <div class="px-5 py-4 border-b border-[var(--v2-border)] flex items-center justify-between gap-3 shrink-0">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="w-9 h-9 rounded-xl bg-[var(--v2-accent)]/15 text-[var(--v2-accent)] flex items-center justify-center shrink-0">
@@ -211,12 +88,11 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- 筛选与批量已读工具栏 -->
-          <div class="px-5 py-2.5 border-b border-[var(--v2-border)] flex flex-wrap items-center justify-between gap-2 shrink-0 bg-[var(--v2-surface-2)]/40">
-            <div class="flex items-center gap-1">
+          <div class="px-4 sm:px-5 py-2.5 border-b border-[var(--v2-border)] flex flex-wrap items-center justify-between gap-2 shrink-0 bg-[var(--v2-surface-2)]/40">
+            <div class="flex items-center gap-1 min-w-0">
               <button
                 type="button"
-                class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                class="px-2 py-1 text-[11px] min-w-0 whitespace-nowrap rounded-lg font-semibold transition-colors cursor-pointer"
                 :class="!unreadOnly ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'"
                 @click="toggleUnreadFilter(false)"
               >
@@ -224,7 +100,7 @@ onUnmounted(() => {
               </button>
               <button
                 type="button"
-                class="px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                class="px-2 py-1 text-[11px] min-w-0 whitespace-nowrap rounded-lg font-semibold transition-colors cursor-pointer"
                 :class="unreadOnly ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'"
                 @click="toggleUnreadFilter(true)"
               >
@@ -232,10 +108,10 @@ onUnmounted(() => {
               </button>
             </div>
 
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
-                class="v2-btn v2-btn-ghost v2-btn-sm text-xs"
+                class="v2-btn v2-btn-ghost px-2 py-1 text-[11px] min-w-0 whitespace-nowrap"
                 :disabled="markingAll || unreadCount === 0"
                 @click="markAllRead"
               >
@@ -244,7 +120,7 @@ onUnmounted(() => {
               </button>
               <button
                 type="button"
-                class="v2-btn v2-btn-ghost v2-btn-sm text-xs"
+                class="v2-btn v2-btn-ghost px-2 py-1 text-[11px] min-w-0 whitespace-nowrap"
                 @click="goNotificationSettings"
               >
                 <Settings :size="13" />
@@ -253,7 +129,6 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- 告警列表 -->
           <div class="flex-1 overflow-y-auto p-4 space-y-2.5">
             <div v-if="loading && alerts.length === 0" class="space-y-2.5" aria-busy="true">
               <div

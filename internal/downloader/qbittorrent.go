@@ -222,6 +222,34 @@ func isQBLoginTimeoutError(err error) bool {
 	return strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline exceeded")
 }
 
+func isQBConnectionRefusedError(err error) bool {
+	if err == nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "connection refused")
+}
+
+func classifyQBTransientFailureLabel(err error, stage string) string {
+	isLogin := stage == "login"
+	switch {
+	case isQBConnectionRefusedError(err):
+		if isLogin {
+			return "登录连接被拒绝"
+		}
+		return "列表拉取连接被拒绝"
+	case isQBLoginTimeoutError(err):
+		if isLogin {
+			return "登录超时"
+		}
+		return "列表拉取超时"
+	default:
+		if isLogin {
+			return "登录连接异常"
+		}
+		return "列表拉取连接异常"
+	}
+}
+
 func isQBTransientFailureError(err error) bool {
 	if isQBLoginTimeoutError(err) {
 		return true
@@ -284,7 +312,7 @@ func (q *QBittorrent) recordLoginFailureLocked(now time.Time, err error) {
 		q.loginCooldownLevel++
 	}
 	q.loginCooldownSkip = 0
-	log.Printf("⚠️ [qBittorrent] 连续 %d 次登录超时 (stage=login)，已进入冷却熔断 %s: %v", q.loginConsecFails, cd, err)
+	log.Printf("⚠️ [qBittorrent] 连续 %d 次%s (stage=login)，已进入冷却熔断 %s: %v", q.loginConsecFails, classifyQBTransientFailureLabel(err, "login"), cd, err)
 }
 
 func (q *QBittorrent) recordLoginSuccessLocked() {
@@ -588,7 +616,7 @@ func (q *QBittorrent) recordListTimeout(err error) bool {
 	}
 	q.listCooldownUntil = q.listNow().Add(cd)
 	q.listCooldownSkip = 0
-	log.Printf("⚠️ [qBittorrent] 连续 %d 次列表拉取超时 (stage=list)，已进入冷却熔断 %s: %v", q.listConsecTimeouts, cd, err)
+	log.Printf("⚠️ [qBittorrent] 连续 %d 次%s (stage=list)，已进入冷却熔断 %s: %v", q.listConsecTimeouts, classifyQBTransientFailureLabel(err, "list"), cd, err)
 	return true
 }
 
@@ -644,6 +672,16 @@ func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 				case <-timer.C:
 				}
 				continue
+			}
+			if enteredCooldown {
+				cooldownErr := ErrQBListCooldown
+				if lastStage == "login" {
+					cooldownErr = ErrQBLoginCooldown
+				}
+				if attempt > 1 {
+					return nil, fmt.Errorf("查询下载列表失败 (stage=%s，已重试 %d 次): %w: %w", lastStage, attempt-1, cooldownErr, lastErr)
+				}
+				return nil, fmt.Errorf("查询下载列表失败 (stage=%s): %w: %w", lastStage, cooldownErr, lastErr)
 			}
 			if attempt > 1 {
 				return nil, fmt.Errorf("查询下载列表失败 (stage=%s，已重试 %d 次): %w", lastStage, attempt-1, lastErr)

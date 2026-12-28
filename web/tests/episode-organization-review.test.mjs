@@ -16,9 +16,10 @@ function findTemplate(node, matches) {
   return node.children?.map(child => findTemplate(child, matches)).find(Boolean)
 }
 const tableSource = readFileSync(new URL('../src/components/subscription/SubscriptionEpisodeTable.vue', import.meta.url), 'utf8')
-const tree = parse(source).descriptor.template.ast
+const reportSource = readFileSync(new URL('../src/components/subscription/SubscriptionFileReportCard.vue', import.meta.url), 'utf8')
+const reportTree = parse(reportSource).descriptor.template.ast
 const template = findTemplate(parse(tableSource).descriptor.template.ast, node => node.props?.some(prop => prop.name === 'for' && prop.exp?.content.includes('groupedEpisodes')))
-const resultTemplate = findTemplate(tree, node => node.tag === 'details' && node.props.some(prop => prop.exp?.content === 'recheckResults.length'))
+const resultTemplate = findTemplate(reportTree, node => node.tag === 'details' && node.props.some(prop => prop.exp?.content === 'recheckResults.length'))
 function review(overrides = {}) {
   return { id: 41, status: 'needs_review', review_kind: '', can_retry_organize: true, review_reason: 'The destination was unavailable', season: 1, number: 0,
     group_name: 'Harbor', manual_status: 'pending', ...overrides }
@@ -276,7 +277,7 @@ test('刷新后已删除的文件仍有可追溯的请求失败原因，并显�
 })
 
 
-const checkTemplate = findTemplate(tree, node => node.tag === 'details' && node.props.some(prop => prop.exp?.content === 'fileReport'))
+const checkTemplate = findTemplate(reportTree, node => node.tag === 'details' && node.props.some(prop => prop.exp?.content === 'fileReport'))
 
 test('主动核对所选条目只读展示每个文件的结果，零字节和未设卷标均有说明', async () => {
   const rows = [review({ id: 31, status: 'organized', final_path: '/private/nas/Show/E01.mkv' }), review({ id: 32, status: 'organized', final_path: 'D:\\private\\E02.mkv' }), review({ id: 33, status: 'needs_review', original_name: 'E03.mkv' })]

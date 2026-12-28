@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/xiaoyueRX/Ani-Go/internal/httpx"
 	"github.com/xiaoyueRX/Ani-Go/internal/plugin"
 )
 
@@ -92,7 +91,7 @@ func (s *Server) fetchOpenAIModels(ctx context.Context, endpoint, apiKey string)
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
 
-	client := httpx.New(15 * time.Second)
+	client := newAPIHTTPClient(15 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("请求失败: %w", err)
@@ -137,7 +136,7 @@ func (s *Server) fetchGoogleModels(ctx context.Context, endpoint, apiKey string)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	client := httpx.New(15 * time.Second)
+	client := newAPIHTTPClient(15 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("请求失败: %w", err)
@@ -192,7 +191,7 @@ func (s *Server) fetchOllamaModels(ctx context.Context, endpoint string) ([]stri
 		return nil, fmt.Errorf("创建请求失败: %w", err)
 	}
 
-	client := httpx.New(15 * time.Second)
+	client := newAPIHTTPClient(15 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("请求失败: %w", err)

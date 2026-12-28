@@ -24,6 +24,8 @@ import (
 var (
 	// ErrBGMUnauthorized 表示 Bangumi API 返回 401/403，令牌已失效或无权访问
 	ErrBGMUnauthorized = errors.New("BGM UserToken 无效 (401)")
+	// ErrBGMAuthCooldown 表示 BGM UserToken 401/403 后正处于鉴权冷却窗口
+	ErrBGMAuthCooldown = errors.New("BGM UserToken 鉴权冷却中")
 	// ErrBGMTokenUnconfigured 表示尚未配置 Bangumi Access Token
 	ErrBGMTokenUnconfigured = errors.New("未配置 BGM UserToken")
 	// ErrBGMMirrorCooldown 表示 BGM 所有镜像处于短暂熔断冷却窗口内
@@ -895,7 +897,7 @@ func (p *BGMTVProvider) tryMirrorsRequestInternal(ctx context.Context, method, p
 				p.authCooldownSkipped++
 			}
 			p.mu.Unlock()
-			return nil, fmt.Errorf("%w（冷却中，剩余 %s）", ErrBGMUnauthorized, remain)
+			return nil, fmt.Errorf("%w（%w，剩余 %s，请前往设置页更新 BGM UserToken）", ErrBGMUnauthorized, ErrBGMAuthCooldown, remain)
 		}
 		p.mu.RUnlock()
 		p.mu.Lock()
@@ -1001,7 +1003,7 @@ func (p *BGMTVProvider) tryMirrorsRequestInternal(ctx context.Context, method, p
 			if !allowAnonymousFallback && userToken != "" {
 				p.recordAuthFailure(userToken, statusCode)
 			}
-			return nil, fmt.Errorf("%w", ErrBGMUnauthorized)
+			return nil, fmt.Errorf("%w，请前往设置页更新 BGM UserToken", ErrBGMUnauthorized)
 		}
 		resp.Body.Close()
 		lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
@@ -1116,7 +1118,7 @@ func (p *BGMTVProvider) recordAuthFailure(token string, statusCode int) {
 	}
 	p.mu.Unlock()
 	if shouldLog {
-		log.Printf("⚠️ BGM UserToken 鉴权失败 (HTTP %d)，已进入冷却 %s，避免重复请求", statusCode, cooldown)
+		log.Printf("⚠️ BGM UserToken 鉴权失败 (HTTP %d)，已进入冷却 %s，请前往设置页更新 UserToken（冷却期间将合并跳过重复请求）", statusCode, cooldown)
 	}
 }
 

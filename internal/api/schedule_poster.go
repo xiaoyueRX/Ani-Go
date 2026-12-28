@@ -13,7 +13,6 @@ import (
 
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"github.com/xiaoyueRX/Ani-Go/internal/metadata"
-	"github.com/xiaoyueRX/Ani-Go/internal/httpx"
 	"github.com/xiaoyueRX/Ani-Go/internal/source"
 )
 
@@ -319,7 +318,7 @@ func fetchAniListHDCover(ctx context.Context, title string) string {
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "Ani-Go/0.8.0")
 
-	resp, err := httpx.New(4 * time.Second).Do(req)
+	resp, err := newAPIHTTPClient(4 * time.Second).Do(req)
 	if err != nil || resp == nil {
 		return ""
 	}
@@ -358,7 +357,7 @@ func fetchJikanHDCover(ctx context.Context, title string) string {
 	}
 	req.Header.Set("User-Agent", "Ani-Go/0.8.0")
 
-	resp, err := httpx.New(4 * time.Second).Do(req)
+	resp, err := newAPIHTTPClient(4 * time.Second).Do(req)
 	if err != nil || resp == nil {
 		return ""
 	}

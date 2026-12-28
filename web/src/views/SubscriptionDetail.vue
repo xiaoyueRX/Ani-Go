@@ -15,11 +15,8 @@ import SubscriptionDetailFilters from '../components/subscription/SubscriptionDe
 import SubscriptionEpisodeTable from '../components/subscription/SubscriptionEpisodeTable.vue'
 import SubscriptionDetailSkeleton from '../components/subscription/SubscriptionDetailSkeleton.vue'
 import SubscriptionDetailLogsHeader from '../components/subscription/SubscriptionDetailLogsHeader.vue'
-import {
-  useSubscriptionDetailActions,
-  type Subscription,
-  type Episode,
-} from '../composables/useSubscriptionDetailActions'
+import SubscriptionFileReportCard from '../components/subscription/SubscriptionFileReportCard.vue'
+import { useSubscriptionDetailActions, type Subscription, type Episode } from '../composables/useSubscriptionDetailActions'
 import { useSubscriptionDetailState } from '../composables/useSubscriptionDetailState'
 
 const route = useRoute()
@@ -44,22 +41,15 @@ const selectedEpisodes = ref<Set<number>>(new Set())
 const showBulkActions = ref(false)
 const bulkActionLoading = ref(false)
 
-function openEditDialog() {
-  showEdit.value = true
-  editDialog.value?.showModal()
-}
-function closeEditDialog() {
-  showEdit.value = false
-  editDialog.value?.close()
-}
+function openEditDialog() { showEdit.value = true; editDialog.value?.showModal() }
+function closeEditDialog() { showEdit.value = false; editDialog.value?.close() }
 
 const {
   proxyImage, episodeLabel, clearSelection, fetchDetail, markDetailSaved, invalidateDetailRead,
   activeRuleBadges, progress, epStatusFilter, epSearchQuery, epFilterCounts,
   filteredEpisodes, groupedEpisodes, toggleEpisodeSelect, toggleSelectAll, refreshVisibleDetail,
 } = useSubscriptionDetailState({
-  id, t, sub, episodes, loading, error, showEdit, updatingEps,
-  selectedEpisodes, showBulkActions, bulkActionLoading,
+  id, t, sub, episodes, loading, error, showEdit, updatingEps, selectedEpisodes, showBulkActions, bulkActionLoading,
 })
 
 const {
@@ -73,26 +63,17 @@ const {
   openCleanupStalledModal, previewCleanupStalled, confirmCleanupStalled, handleSaveEdit,
   bulkRecheck, bulkUpdateStatus, bulkDeleteEpisodes, addToBlacklist, cleanup,
 } = useSubscriptionDetailActions({
-  id, routeParamId, sub, episodes, updatingEps, selectedEpisodes, showBulkActions,
-  bulkActionLoading, actionError, t, router, fetchDetail, clearSelection, episodeLabel,
-  closeEditDialog, markDetailSaved,
+  id, routeParamId, sub, episodes, updatingEps, selectedEpisodes, showBulkActions, bulkActionLoading,
+  actionError, t, router, fetchDetail, clearSelection, episodeLabel, closeEditDialog, markDetailSaved,
   confirmFn: message => confirm(message),
 })
 
-function clearAssignment() {
-  assignment.value = null
-}
+function clearAssignment() { assignment.value = null }
 
 function handleDetailModalKeydown(e: KeyboardEvent) {
   if (e.key !== 'Escape') return
-  if (cleanupStalledModalOpen.value && !cleanupStalledSubmitting.value) {
-    cleanupStalledModalOpen.value = false
-    return
-  }
-  if (showDeleteModal.value && !deletingSub.value) {
-    showDeleteModal.value = false
-    return
-  }
+  if (cleanupStalledModalOpen.value && !cleanupStalledSubmitting.value) { cleanupStalledModalOpen.value = false; return }
+  if (showDeleteModal.value && !deletingSub.value) { showDeleteModal.value = false; return }
   if (showEdit.value) closeEditDialog()
 }
 
@@ -101,9 +82,7 @@ onMounted(() => {
   void fetchDetail()
   refreshTimer = window.setInterval(refreshVisibleDetail, 30_000)
   window.addEventListener('focus', refreshVisibleDetail)
-  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('keydown', handleDetailModalKeydown)
-  }
+  window.addEventListener?.('keydown', handleDetailModalKeydown)
   document.addEventListener('visibilitychange', refreshVisibleDetail)
 })
 onUnmounted(() => {
@@ -111,9 +90,7 @@ onUnmounted(() => {
   invalidateDetailRead()
   window.clearInterval(refreshTimer)
   window.removeEventListener('focus', refreshVisibleDetail)
-  if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-    window.removeEventListener('keydown', handleDetailModalKeydown)
-  }
+  window.removeEventListener?.('keydown', handleDetailModalKeydown)
   document.removeEventListener('visibilitychange', refreshVisibleDetail)
 })
 </script>
@@ -125,7 +102,6 @@ onUnmounted(() => {
         <ChevronLeft :size="15" />
         <span>{{ t('detail.back') }}</span>
       </button>
-
       <div class="flex items-center gap-2">
         <button type="button" class="v2-btn v2-btn-sm px-2.5" :aria-label="t('common.refresh')" @click="fetchDetail" :disabled="loading">
           <RefreshCw :size="15" :class="{ 'animate-spin': loading }" />
@@ -187,49 +163,22 @@ onUnmounted(() => {
           @check-tasks="checkDownloadTasks" @verify-organized="verifyFiles('organized')"
         />
 
-        <details v-if="fileReport" open class="v2-panel p-4 text-xs sm:text-sm space-y-2">
-          <summary class="cursor-pointer font-semibold text-[var(--v2-ink)]" aria-live="polite">
-            {{ t('detail.files.result', { count: fileReport.rows.length, time: new Date(fileReport.checkedAt).toLocaleTimeString(locale) }) }}
-          </summary>
-          <p v-if="fileReport.volumeGuarded === false" class="mt-2 text-xs text-[var(--v2-ink-muted)]">{{ t('detail.files.currentPath') }}</p>
-          <p v-if="fileReport.rows.some(row => row.status === 'missing')" class="mt-2 text-xs text-[var(--v2-ink-muted)]">{{ t('detail.files.restoreHelp') }}</p>
-          <ul class="mt-2 max-h-60 space-y-1.5 overflow-y-auto break-all">
-            <li v-for="row in fileReport.rows" :key="row.id">
-              <span class="font-medium">{{ row.name }}</span> · {{ t(`detail.files.${row.status}`) }}
-              <template v-if="row.status === 'size_mismatch'"> · {{ t('detail.files.sizes', { expected: row.expected_size?.toLocaleString(locale), actual: row.actual_size?.toLocaleString(locale) }) }}</template>
-              <template v-if="row.reason"> · {{ t(`detail.files.reason.${row.reason}`) }}</template>
-              <button
-                v-if="row.status === 'missing'"
-                type="button"
-                class="btn btn-outline btn-xs ms-2"
-                :disabled="verifyingFiles || bulkActionLoading || updatingEps.has(row.id)"
-                @click="restoreFile(row)"
-              >
-                {{ t(row.restoring ? 'detail.files.restoring' : 'detail.files.restore') }}
-              </button>
-              <span v-if="row.restoreError" role="alert" class="block text-error">{{ row.restoreError }}</span>
-            </li>
-          </ul>
-        </details>
+        <SubscriptionFileReportCard
+          v-if="fileReport" class="break-all"
+          :file-report="fileReport" :verifying-files="verifyingFiles"
+          :bulk-action-loading="bulkActionLoading" :updating-eps="updatingEps"
+          :restore-file="restoreFile" :locale="locale"
+        />
 
-        <details v-if="recheckResults.length" open class="v2-panel p-4 text-xs sm:text-sm space-y-2">
-          <summary class="cursor-pointer font-semibold text-[var(--v2-ink)]">
-            <span aria-live="polite">{{ t('detail.bulk.recheckResults', recheckCounts) }}</span>
-          </summary>
-          <ul class="mt-2 max-h-60 space-y-1 overflow-y-auto break-all">
-            <li v-for="result in recheckResults" :key="result.id">
-              <span class="font-medium">{{ result.name }}</span> · {{ t(`detail.bulk.${result.status}`) }}<template v-if="result.reason"> · {{ result.reason }}</template>
-            </li>
-          </ul>
-        </details>
+        <SubscriptionFileReportCard
+          v-if="recheckResults.length" class="break-all"
+          :recheck-results="recheckResults" :recheck-counts="recheckCounts" :locale="locale"
+        />
 
         <SubscriptionDetailFilters
-          v-if="episodes.length > 0"
-          :status-filter="epStatusFilter"
-          :search-query="epSearchQuery"
-          :counts="epFilterCounts"
-          @update:status-filter="epStatusFilter = $event"
-          @update:search-query="epSearchQuery = $event"
+          v-if="episodes.length > 0" :status-filter="epStatusFilter"
+          :search-query="epSearchQuery" :counts="epFilterCounts"
+          @update:status-filter="epStatusFilter = $event" @update:search-query="epSearchQuery = $event"
         />
 
         <div v-if="episodes.length === 0" class="v2-panel py-16 flex flex-col items-center justify-center gap-3 text-center">
@@ -241,63 +190,32 @@ onUnmounted(() => {
 
         <div v-else-if="filteredEpisodes.length === 0" class="v2-panel py-12 flex flex-col items-center justify-center gap-3 text-center">
           <p class="text-xs text-[var(--v2-ink-muted)]">{{ t('detail.filter.noMatch') }}</p>
-          <button type="button" class="v2-btn v2-btn-sm" @click="epStatusFilter = 'all'; epSearchQuery = ''">
-            {{ t('detail.filter.reset') }}
-          </button>
+          <button type="button" class="v2-btn v2-btn-sm" @click="epStatusFilter = 'all'; epSearchQuery = ''">{{ t('detail.filter.reset') }}</button>
         </div>
 
         <SubscriptionEpisodeTable
-          v-else
-          :grouped-episodes="groupedEpisodes"
-          :selected-episodes="selectedEpisodes"
-          :bulk-action-loading="bulkActionLoading"
-          :updating-eps="updatingEps"
-          :review-errors="reviewErrors"
-          :assignment="assignment"
-          :valid-assignment="validAssignment"
-          :checking-tasks="checkingTasks"
-          :episode-label="episodeLabel"
-          :review-confirmation="reviewConfirmation"
-          :episode-task-state="episodeTaskState"
-          :bound-task-key="boundTaskKey"
-          :toggle-select-all="toggleSelectAll"
-          :toggle-episode-select="toggleEpisodeSelect"
-          :set-episode-mark="setEpisodeMark"
-          :retry-organize="retryOrganize"
-          :retry-with-assignment="retryWithAssignment"
-          :edit-assignment="editAssignment"
-          :clear-assignment="clearAssignment"
+          v-else :grouped-episodes="groupedEpisodes" :selected-episodes="selectedEpisodes"
+          :bulk-action-loading="bulkActionLoading" :updating-eps="updatingEps"
+          :review-errors="reviewErrors" :assignment="assignment" :valid-assignment="validAssignment"
+          :checking-tasks="checkingTasks" :episode-label="episodeLabel"
+          :review-confirmation="reviewConfirmation" :episode-task-state="episodeTaskState"
+          :bound-task-key="boundTaskKey" :toggle-select-all="toggleSelectAll"
+          :toggle-episode-select="toggleEpisodeSelect" :set-episode-mark="setEpisodeMark"
+          :retry-organize="retryOrganize" :retry-with-assignment="retryWithAssignment"
+          :edit-assignment="editAssignment" :clear-assignment="clearAssignment"
         />
       </div>
 
-      <SubscriptionEditModal
-        :show="showEdit"
-        :sub="sub"
-        @save="handleSaveEdit"
-        @close="closeEditDialog"
-      />
-
+      <SubscriptionEditModal :show="showEdit" :sub="sub" @save="handleSaveEdit" @close="closeEditDialog" />
       <SubscriptionDeleteModal
-        :open="showDeleteModal"
-        :title="sub.title_cn"
-        :delete-files="deleteFiles"
-        :deleting="deletingSub"
-        @update:delete-files="deleteFiles = $event"
-        @close="showDeleteModal = false"
-        @confirm="confirmDeleteSub"
+        :open="showDeleteModal" :title="sub.title_cn" :delete-files="deleteFiles" :deleting="deletingSub"
+        @update:delete-files="deleteFiles = $event" @close="showDeleteModal = false" @confirm="confirmDeleteSub"
       />
-
       <StalledCleanupModal
-        :open="cleanupStalledModalOpen"
-        :mode="cleanupStalledMode"
-        :loading="cleanupStalledLoading"
-        :submitting="cleanupStalledSubmitting"
-        :items="cleanupStalledItems"
-        :error="cleanupStalledError"
-        @update:mode="cleanupStalledMode = $event"
-        @preview="previewCleanupStalled"
-        @close="cleanupStalledModalOpen = false"
-        @confirm="confirmCleanupStalled"
+        :open="cleanupStalledModalOpen" :mode="cleanupStalledMode" :loading="cleanupStalledLoading"
+        :submitting="cleanupStalledSubmitting" :items="cleanupStalledItems" :error="cleanupStalledError"
+        @update:mode="cleanupStalledMode = $event" @preview="previewCleanupStalled"
+        @close="cleanupStalledModalOpen = false" @confirm="confirmCleanupStalled"
       />
     </template>
   </div>

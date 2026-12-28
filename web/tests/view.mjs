@@ -127,6 +127,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     if (name === '../composables/useMediaSyncCleanup') return loadSandboxedTs('composables/useMediaSyncCleanup')
     if (name === '../composables/useAutoWash') return loadSandboxedTs('composables/useAutoWash')
     if (name === '../composables/useNotificationCenter') return loadSandboxedTs('composables/useNotificationCenter')
+    if (name === '../composables/useAlertCenter') return loadSandboxedTs('composables/useAlertCenter')
     if (name === '../composables/useCloud115Strm') return loadSandboxedTs('composables/useCloud115Strm')
     if (name === '../composables/useSearchEngine') return loadSandboxedTs('composables/useSearchEngine')
     if (name === '../composables/useSearchSubscribe') return loadSandboxedTs('composables/useSearchSubscribe')

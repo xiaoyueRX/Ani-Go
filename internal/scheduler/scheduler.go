@@ -48,6 +48,8 @@ type Scheduler struct {
 	downloadCooldownLogged     atomic.Bool
 	pollSupplementRunning      atomic.Bool
 	pollSyncBangumiRunning     atomic.Bool
+	bgmAuthCooldownLogged      atomic.Bool
+	bgmAuthCooldownSuppressed  atomic.Uint64
 	relayManager               atomic.Pointer[relay.Manager]
 	pollSeedCleanupRunning     atomic.Bool
 	pollWashCleanupRunning     atomic.Bool

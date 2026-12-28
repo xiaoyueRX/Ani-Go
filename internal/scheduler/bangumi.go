@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"github.com/xiaoyueRX/Ani-Go/internal/mediasync"
+	"github.com/xiaoyueRX/Ani-Go/internal/metadata"
 	"github.com/xiaoyueRX/Ani-Go/internal/notify"
 	"gorm.io/gorm"
 )
@@ -34,13 +36,29 @@ func (s *Scheduler) pollSyncBangumi(ctx context.Context) {
 	}
 	defer s.pollSyncBangumiRunning.Store(false)
 
-	log.Printf("🔄 开始同步 Bangumi 收藏 (用户: %s)...", username)
+	inAuthCooldown := false
+	if statusProvider, ok := s.metadataProvider.(interface{ AuthCooldownStatus() (bool, time.Duration, uint64) }); ok {
+		inAuthCooldown, _, _ = statusProvider.AuthCooldownStatus()
+	}
+	if !inAuthCooldown {
+		log.Printf("🔄 开始同步 Bangumi 收藏 (用户: %s)...", username)
+	}
 
 	animes, err := s.metadataProvider.GetCollections(ctx, username)
 	if err != nil {
-		log.Printf("❌ 获取 Bangumi 收藏失败: %v", err)
+		if isBGMAuthCooldownError(err) {
+			if s.bgmAuthCooldownLogged.CompareAndSwap(false, true) {
+				log.Printf("ℹ️ Bangumi 收藏同步已暂停（BGM UserToken 401 冷却中，后续同源同步将自动合并抑制；请前往设置页更新 BGM UserToken）: %v", err)
+			} else {
+				s.bgmAuthCooldownSuppressed.Add(1)
+			}
+			return
+		}
+		s.bgmAuthCooldownLogged.Store(false)
+		s.bgmAuthCooldownSuppressed.Store(0)
 		errMsg := err.Error()
-		if strings.Contains(errMsg, "401") || strings.Contains(strings.ToLower(errMsg), "unauthorized") || strings.Contains(errMsg, "Token 无效") {
+		if errors.Is(err, metadata.ErrBGMUnauthorized) || strings.Contains(errMsg, "401") || strings.Contains(strings.ToLower(errMsg), "unauthorized") || strings.Contains(errMsg, "Token 无效") {
+			log.Printf("❌ 获取 Bangumi 收藏失败（请前往设置页更新 BGM UserToken）: %v", err)
 			mediasync.MarkBGMTokenExpired(database.DB, http.StatusUnauthorized, err, "bangumi_sync")
 			if s.bus != nil {
 				s.bus.Publish(core.Event{
@@ -48,7 +66,7 @@ func (s *Scheduler) pollSyncBangumi(ctx context.Context) {
 					Time: time.Now(),
 					Payload: map[string]any{
 						"title":       "Bangumi Token 失效 (401)",
-						"message":     fmt.Sprintf("同步用户 %s 的 Bangumi 收藏失败：%v，请重新授权或更新 UserToken。", username, err),
+						"message":     fmt.Sprintf("同步用户 %s 的 Bangumi 收藏失败：%v，请前往设置页重新授权或更新 BGM UserToken。", username, err),
 						"severity":    notify.SeverityError,
 						"username":    username,
 						"http_status": http.StatusUnauthorized,
@@ -56,8 +74,14 @@ func (s *Scheduler) pollSyncBangumi(ctx context.Context) {
 					},
 				})
 			}
+		} else {
+			log.Printf("❌ 获取 Bangumi 收藏失败: %v", err)
 		}
 		return
+	}
+	if wasCooldown := s.bgmAuthCooldownLogged.Swap(false); wasCooldown {
+		suppressed := s.bgmAuthCooldownSuppressed.Swap(0)
+		log.Printf("ℹ️ Bangumi 收藏同步已恢复正常（此前冷却窗口共合并抑制 %d 次重复 401 同步）", suppressed)
 	}
 
 	addedCount := 0
@@ -185,4 +209,15 @@ func (s *Scheduler) autoSubscribe(ctx context.Context, anime core.Anime) (uint, 
 	}
 
 	return subID, err
+}
+
+
+func isBGMAuthCooldownError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, metadata.ErrBGMAuthCooldown) {
+		return true
+	}
+	return strings.Contains(err.Error(), "冷却中")
 }

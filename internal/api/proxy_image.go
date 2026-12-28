@@ -50,6 +50,7 @@ func imageETag(imgPath string, size int64) string {
 }
 
 var lookupRSSIPs = net.LookupIP
+var newAPIHTTPClient = httpx.New
 
 // serveCachedImage 尝试从本地磁盘缓存返回代理图片，命中时支持 If-None-Match 304。
 func serveCachedImage(w http.ResponseWriter, r *http.Request, cacheDir, imageURL string) bool {
@@ -263,7 +264,7 @@ func (s *Server) handleProxyImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client := httpx.New(15 * time.Second)
+	client := newAPIHTTPClient(15 * time.Second)
 	client.CheckRedirect = checkImageRedirect
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, imageURL, nil)
 	if err != nil {
