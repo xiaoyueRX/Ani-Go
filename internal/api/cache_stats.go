@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
+	"github.com/xiaoyueRX/Ani-Go/internal/downloader"
 	"github.com/xiaoyueRX/Ani-Go/internal/metadata"
 	"github.com/xiaoyueRX/Ani-Go/internal/parser"
 	"github.com/xiaoyueRX/Ani-Go/internal/source"
@@ -71,6 +72,10 @@ type SourceHealthStats struct {
 	BGMAuthCooldownActive          bool   `json:"bgm_auth_cooldown_active,omitempty"`
 	BGMAuthCooldownRemainingSec    int64  `json:"bgm_auth_cooldown_remaining_sec,omitempty"`
 	BGMAuthCooldownSkipped         uint64 `json:"bgm_auth_cooldown_skipped,omitempty"`
+	QBListCooldownActive           bool   `json:"qb_list_cooldown_active,omitempty"`
+	QBListCooldownRemainingSec     int64  `json:"qb_list_cooldown_remaining_sec,omitempty"`
+	QBListCooldownSkipped          uint64 `json:"qb_list_cooldown_skipped,omitempty"`
+	QBSessionRebuildCount          uint64 `json:"qb_session_rebuild_count,omitempty"`
 }
 
 // SystemCacheStatsResponse 汇总各缓存层命中率、磁盘占用、资源站健康与运行时长
@@ -247,6 +252,18 @@ func (s *Server) buildCacheStatsResponse() SystemCacheStatsResponse {
 			sourceHealth.BGMAuthCooldownRemainingSec = remSec
 			sourceHealth.BGMAuthCooldownSkipped = skipped
 		}
+	}
+
+	dl := s.downloader
+	if dyn, ok := dl.(*downloader.DynamicDownloader); ok && dyn != nil {
+		dl = dyn.GetCurrent()
+	}
+	if qb, ok := dl.(*downloader.QBittorrent); ok && qb != nil {
+		qbSnap := qb.CooldownHealthSnapshot()
+		sourceHealth.QBListCooldownActive = qbSnap.ListCooldownActive
+		sourceHealth.QBListCooldownRemainingSec = qbSnap.ListCooldownRemainingSec
+		sourceHealth.QBListCooldownSkipped = qbSnap.ListCooldownSkipped
+		sourceHealth.QBSessionRebuildCount = qbSnap.SessionRebuildCount
 	}
 
 	// 6. 服务运行时长（秒）

@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { Database, Play, RefreshCw, Save, Tv, Wifi } from 'lucide-vue-next'
+import { Play, RefreshCw, Save, Tv, Wifi } from 'lucide-vue-next'
 import type { ConnectionTestResult, MediaSyncReport, SyncFormState } from '../composables/useMediaSyncCleanup'
+import MediaSyncAdapterFields from './MediaSyncAdapterFields.vue'
+import MediaSyncResultBanners from './MediaSyncResultBanners.vue'
 
 defineProps<{
   syncForm: SyncFormState
@@ -66,83 +68,10 @@ defineEmits<{
         </select>
       </div>
 
-      <template v-if="syncForm.adapter !== 'disabled'">
-        <div class="space-y-1">
-          <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.serverUrl') }}</label>
-          <input
-            v-model="syncForm.url"
-            type="text"
-            :placeholder="mediaUrlPlaceholder"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-
-        <div class="space-y-1">
-          <div class="flex items-center justify-between">
-            <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.apiToken') }}</label>
-            <span v-if="syncForm.token_configured" class="text-[10px] text-emerald-400 font-semibold">
-              {{ $t('settings.syncCleanup.secretConfigured') }}
-            </span>
-          </div>
-          <input
-            v-model="syncForm.token"
-            type="password"
-            autocomplete="off"
-            :placeholder="syncForm.token_configured ? '••••••••' : $t('settings.syncCleanup.apiTokenPlaceholder')"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-
-        <div class="space-y-1">
-          <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.username') }}</label>
-          <input
-            v-model="syncForm.username"
-            type="text"
-            :placeholder="$t('settings.syncCleanup.usernamePlaceholder')"
-            class="v2-input text-xs"
-          />
-        </div>
-
-        <div v-if="syncForm.adapter === 'fnmedia'" class="space-y-1">
-          <div class="flex items-center justify-between">
-            <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.password') }}</label>
-            <span v-if="syncForm.password_configured" class="text-[10px] text-emerald-400 font-semibold">
-              {{ $t('settings.syncCleanup.secretConfigured') }}
-            </span>
-          </div>
-          <input
-            v-model="syncForm.password"
-            type="password"
-            autocomplete="off"
-            placeholder="••••••••"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-
-        <div v-else class="space-y-1">
-          <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.userId') }}</label>
-          <input
-            v-model="syncForm.user_id"
-            type="text"
-            :placeholder="$t('settings.syncCleanup.userIdPlaceholder')"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-
-        <div v-if="syncForm.adapter === 'fnmedia'" class="space-y-1 sm:col-span-2">
-          <label class="text-xs font-semibold text-[var(--v2-ink-muted)] flex items-center gap-1.5">
-            <Database :size="12" />
-            <span>{{ $t('settings.syncCleanup.sqlitePath') }}</span>
-          </label>
-          <input
-            v-model="syncForm.sqlite_path"
-            type="text"
-            placeholder="./data/fnmedia.db"
-            class="v2-input font-mono text-xs"
-          />
-          <p class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.syncCleanup.sqlitePathHint') }}</p>
-        </div>
-      </template>
+      <MediaSyncAdapterFields
+        :sync-form="syncForm"
+        :media-url-placeholder="mediaUrlPlaceholder"
+      />
 
       <div class="space-y-1">
         <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.syncInterval') }}</label>
@@ -181,27 +110,9 @@ defineEmits<{
       </button>
     </div>
 
-    <div
-      v-if="connectionTestResult"
-      class="v2-panel-muted p-3 text-xs flex flex-wrap items-center justify-between gap-2"
-      :class="connectionTestResult.ok ? 'border-emerald-500/35' : 'border-red-500/35'"
-    >
-      <span class="min-w-0 break-words" :class="connectionTestResult.ok ? 'text-emerald-400' : 'text-red-400'">
-        {{ connectionTestResult.message }}
-        <template v-if="connectionTestResult.server_name">
-          ({{ connectionTestResult.server_name }}<template v-if="connectionTestResult.version"> {{ connectionTestResult.version }}</template>)
-        </template>
-        <template v-if="connectionTestResult.error"> — {{ connectionTestResult.error }}</template>
-      </span>
-      <span class="font-mono text-[11px] text-[var(--v2-ink-subtle)] shrink-0">{{ connectionTestResult.latency_ms }}ms</span>
-    </div>
-
-    <div v-if="lastSyncReport" class="v2-panel-muted p-3 text-xs space-y-1.5">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <span class="font-semibold text-[var(--v2-ink)]">{{ $t('settings.syncCleanup.lastSyncTitle') }}</span>
-        <span class="font-mono text-[11px] text-[var(--v2-ink-subtle)]">{{ lastSyncReport.finished_at }}</span>
-      </div>
-      <p class="text-[var(--v2-ink-muted)] break-words">{{ lastSyncReport.message }}</p>
-    </div>
+    <MediaSyncResultBanners
+      :connection-test-result="connectionTestResult"
+      :last-sync-report="lastSyncReport"
+    />
   </div>
 </template>

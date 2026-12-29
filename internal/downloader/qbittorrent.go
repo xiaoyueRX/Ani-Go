@@ -62,6 +62,7 @@ type QBittorrent struct {
 	sessionRebuildWindow      time.Duration
 	sessionRebuildWindowStart time.Time
 	sessionRebuildSuppressed  int
+	sessionRebuildCount       uint64
 	retryCount           int
 	listAttemptTimeout   time.Duration
 	listRetryBackoff     time.Duration
@@ -463,6 +464,7 @@ func (q *QBittorrent) invalidateLogin(session uint64, stage string, statusCode i
 
 func (q *QBittorrent) logLoginSuccessLocked(reason, invalidateReason string, now time.Time) {
 	if reason == "Session 失效重建" {
+		q.sessionRebuildCount++
 		window := q.sessionRebuildWindowDuration()
 		if q.sessionRebuildWindowStart.IsZero() || now.Sub(q.sessionRebuildWindowStart) >= window {
 			suppressed := q.sessionRebuildSuppressed
@@ -1179,4 +1181,44 @@ func parseQBittorrentList(r io.Reader) ([]core.DownloadTask, error) {
 		})
 	}
 	return tasks, nil
+}
+
+// QBCooldownHealthSnapshot qBittorrent 冷却熔断与会话重建的只读观测快照
+type QBCooldownHealthSnapshot struct {
+	ListCooldownActive       bool
+	ListCooldownRemainingSec int64
+	ListCooldownSkipped      uint64
+	SessionRebuildCount      uint64
+}
+
+// CooldownHealthSnapshot 返回 qBittorrent 列表冷却状态与累计会话重建次数（只读、零副作用）
+func (q *QBittorrent) CooldownHealthSnapshot() QBCooldownHealthSnapshot {
+	if q == nil {
+		return QBCooldownHealthSnapshot{}
+	}
+	var snap QBCooldownHealthSnapshot
+
+	q.listMu.Lock()
+	if !q.listCooldownUntil.IsZero() {
+		now := q.listNow()
+		if now.Before(q.listCooldownUntil) {
+			rem := q.listCooldownUntil.Sub(now)
+			remSec := int64(rem.Seconds())
+			if rem > 0 && remSec < 1 {
+				remSec = 1
+			} else if rem > time.Duration(remSec)*time.Second {
+				remSec++
+			}
+			snap.ListCooldownActive = true
+			snap.ListCooldownRemainingSec = remSec
+		}
+	}
+	snap.ListCooldownSkipped = q.listCooldownSkip
+	q.listMu.Unlock()
+
+	q.loginMu.Lock()
+	snap.SessionRebuildCount = q.sessionRebuildCount
+	q.loginMu.Unlock()
+
+	return snap
 }

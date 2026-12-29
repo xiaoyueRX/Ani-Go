@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { nextTick, reactive } from 'vue'
+import * as vue from 'vue'
+const { nextTick, reactive } = vue
 import { view } from './view.mjs'
 
 const { Image } = createRequire(import.meta.url)('lucide-vue-next')
@@ -13,8 +14,41 @@ function imageEvent(src, isConnected = true) {
   return { target, currentTarget: target }
 }
 
+function renderPoster(posterNode) {
+  const raw = posterNode?.props || {}
+  const props = {
+    titleCn: raw.titleCn ?? raw['title-cn'],
+    season: raw.season,
+    currentEpisodes: raw.currentEpisodes ?? raw['current-episodes'],
+    totalEpisodes: raw.totalEpisodes ?? raw['total-episodes'],
+    coverSrc: raw.coverSrc ?? raw['cover-src'],
+    isImageLoaded: raw.isImageLoaded ?? raw['is-image-loaded'],
+    progress: raw.progress,
+    progressBarColor: raw.progressBarColor ?? raw['progress-bar-color'],
+    batchDeleteMode: raw.batchDeleteMode ?? raw['batch-delete-mode'],
+    batchSelected: raw.batchSelected ?? raw['batch-selected'],
+  }
+  const { component: render } = view('components/subscription/SubscriptionCardPoster', {}, { props, inlineTemplate: true })
+  const root = render({ $t: key => key }, [])
+  const attach = node => {
+    if (!node) return
+    if (node.type === 'img' && node.props) {
+      node.props.onLoad = raw.onCoverLoad
+      node.props.onError = raw.onCoverError
+    }
+    if (Array.isArray(node.children)) node.children.forEach(attach)
+  }
+  attach(root)
+  return root
+}
+
 function find(node, matches) {
+  if (!node) return
   if (matches(node)) return node
+  if (node.props && 'cover-src' in node.props && 'is-image-loaded' in node.props) {
+    const found = find(renderPoster(node), matches)
+    if (found) return found
+  }
   if (Array.isArray(node.children)) {
     for (const child of node.children) {
       const found = find(child, matches)

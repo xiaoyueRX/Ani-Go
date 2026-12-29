@@ -129,7 +129,7 @@ const themeLabel = computed(() => (currentTheme.value === 'anigo-dark' ? t('nav.
           <span v-if="unreadAlertCount > 0" class="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[var(--v2-dock-bg)]"></span>
         </button>
         <div class="relative shrink-0" data-user-menu>
-          <button type="button" class="avatar w-8 h-8 rounded-full overflow-hidden flex items-center justify-center text-xs font-bold border border-[var(--v2-border-strong)]" :style="!resolvedAvatarSrc ? { background: 'linear-gradient(135deg, var(--v2-accent) 0%, #fb923c 100%)', color: '#fff' } : undefined" @click.stop="isUserMenuOpen = !isUserMenuOpen">
+          <button type="button" class="avatar w-8 h-8 rounded-full overflow-hidden flex items-center justify-center text-xs font-bold border border-[var(--v2-border-strong)]" aria-haspopup="menu" :aria-label="username || 'admin'" :aria-expanded="isUserMenuOpen" :style="!resolvedAvatarSrc ? { background: 'linear-gradient(135deg, var(--v2-accent) 0%, #fb923c 100%)', color: '#fff' } : undefined" @click.stop="isUserMenuOpen = !isUserMenuOpen">
             <img v-if="resolvedAvatarSrc" :src="resolvedAvatarSrc" :alt="username || 'admin'" class="w-full h-full object-cover" @error="avatarBroken = true" />
             <span v-else>{{ userInitial }}</span>
           </button>

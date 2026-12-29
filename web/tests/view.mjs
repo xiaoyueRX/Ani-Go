@@ -58,7 +58,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     },
   }
   const modules = {
-    vue: { ...vue, onMounted: fn => mounted.push(fn), onUnmounted: fn => unmounted.push(fn), onBeforeUnmount: fn => unmounted.push(fn) },
+    vue: { ...vue, onMounted: fn => mounted.push(fn), onUnmounted: fn => unmounted.push(fn), onBeforeUnmount: fn => unmounted.push(fn), renderSlot: (slots, name, props, fallback, noSlotted) => { try { return vue.renderSlot(slots, name, props, fallback, noSlotted) } catch { return slots?.[name]?.(props) ?? fallback?.() ?? null } } },
     'vue-router': { onBeforeRouteLeave() {}, useRouter: () => router, useRoute: () => ({ params: {}, query: {}, ...route }) },
     'vue-i18n': { useI18n: () => ({ t: translate, te: translationExists, locale: localeStub }) },
     '../i18n': i18nStub,

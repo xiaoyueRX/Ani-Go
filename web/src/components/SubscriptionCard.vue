@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import {
-  Image, Check, Pause, Play, AlertTriangle,
-  Trash2, User, History
-} from 'lucide-vue-next'
+import { Check, Pause, Play, AlertTriangle, Trash2, User, History } from 'lucide-vue-next'
 import { useSubscriptionCover, type SubscriptionCoverTarget } from '../composables/useSubscriptionCover'
+import SubscriptionCardPoster from './subscription/SubscriptionCardPoster.vue'
 
 interface Subscription extends SubscriptionCoverTarget {
   year: number
@@ -61,163 +59,73 @@ const progressBarColor = computed(() => {
     :inert="pending"
     @click="!pending && emit('click')"
   >
-    <!-- 2:3 full-bleed poster -->
-    <div class="relative aspect-[2/3] overflow-hidden bg-[var(--v2-surface-2)]">
-      <div v-if="coverSrc && !isImageLoaded" class="absolute inset-0 [content-visibility:auto]" aria-hidden="true">
-        <div class="skeleton h-full w-full rounded-none"></div>
-      </div>
-
-      <img
-        v-if="coverSrc"
-        :src="coverSrc"
-        :alt="sub.title_cn"
-        class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-        :class="{ 'opacity-0': !isImageLoaded, 'opacity-100': isImageLoaded }"
-        @load="coverLoaded"
-        @error="coverFailed"
-        loading="lazy"
-        decoding="async"
-      />
-      <div
-        v-else
-        class="w-full h-full flex flex-col items-center justify-center gap-2 text-[var(--v2-ink-subtle)] px-3 text-center"
-        style="background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--v2-accent) 18%, transparent), transparent 65%), var(--v2-surface-2);"
-      >
-        <Image :size="28" class="opacity-65" />
-        <span class="text-[11px] font-medium line-clamp-2 opacity-75">{{ sub.title_cn }}</span>
-      </div>
-
-      <!-- Top-left status badges -->
-      <div class="absolute top-2.5 left-2.5 flex flex-col gap-1 z-10">
+    <SubscriptionCardPoster
+      :title-cn="sub.title_cn" :season="sub.season"
+      :current-episodes="sub.current_episodes" :total-episodes="sub.total_episodes"
+      :cover-src="coverSrc" :is-image-loaded="isImageLoaded"
+      :progress="progress" :progress-bar-color="progressBarColor"
+      :batch-delete-mode="batchDeleteMode" :batch-selected="batchSelected"
+      @cover-load="coverLoaded" @cover-error="coverFailed"
+    >
+      <template #badges>
         <div v-if="sub.completed" class="bg-emerald-500/90 backdrop-blur-md text-white text-[10px] font-bold py-0.5 px-2 rounded-full shadow-sm flex items-center gap-1">
-          <Check :size="10" />
-          <span>{{ $t('card.completed') }}</span>
+          <Check :size="10" /><span>{{ $t('card.completed') }}</span>
         </div>
         <div v-if="!sub.enabled" class="bg-black/75 backdrop-blur-md text-white text-[10px] font-semibold py-0.5 px-2 rounded-full border border-white/15 shadow-sm flex items-center gap-1">
-          <Pause :size="10" />
-          <span>{{ $t('card.paused') }}</span>
+          <Pause :size="10" /><span>{{ $t('card.paused') }}</span>
         </div>
         <div v-if="sub.stalled_episodes > 0" class="bg-amber-500/95 backdrop-blur-md text-zinc-950 text-[10px] font-bold py-0.5 px-2 rounded-full shadow-sm inline-flex items-center gap-1 whitespace-nowrap shrink-0">
-          <AlertTriangle :size="10" />
-          <span>{{ $t('card.stalled', { count: sub.stalled_episodes }) }}</span>
+          <AlertTriangle :size="10" /><span>{{ $t('card.stalled', { count: sub.stalled_episodes }) }}</span>
         </div>
-      </div>
+      </template>
+    </SubscriptionCardPoster>
 
-      <!-- Batch delete selection overlay -->
-      <div
-        v-if="batchDeleteMode"
-        class="absolute inset-0 z-20 pointer-events-none transition-colors"
-        :class="batchSelected ? 'ring-2 ring-inset ring-red-500 bg-red-500/20' : ''"
-      >
-        <div v-if="batchSelected" class="absolute top-2.5 right-2.5 bg-red-500 text-white rounded-full p-1 shadow">
-          <Check :size="12" />
-        </div>
-      </div>
-
-      <!-- Bottom gradient overlay & progress bar -->
-      <div class="absolute bottom-0 inset-x-0 px-3 pb-2.5 pt-12 bg-gradient-to-t from-black/90 via-black/45 to-transparent">
-        <div class="flex items-baseline justify-between gap-2 mb-1.5">
-          <span class="text-[11px] font-mono font-bold text-white tabular-nums leading-none">
-            S{{ sub.season || 1 }} · {{ sub.current_episodes }}<span class="text-white/55 font-normal">/{{ sub.total_episodes || '?' }}</span>
-          </span>
-          <span v-if="progress !== null" class="text-[10px] text-white/85 font-mono tabular-nums leading-none">
-            {{ Math.round(progress) }}%
-          </span>
-        </div>
-        <div v-if="progress !== null" class="h-1 w-full bg-white/20 rounded-full overflow-hidden">
-          <div
-            class="h-full rounded-full transition-all duration-500"
-            :class="progressBarColor"
-            :style="{ width: `${progress}%` }"
-          ></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Card footer -->
     <div class="p-2.5 flex flex-col gap-1.5 flex-1">
       <h3 class="font-semibold text-[13px] leading-snug line-clamp-2 text-[var(--v2-ink)]" :title="sub.title_cn">
         <button
-          v-if="batchDeleteMode"
-          type="button"
+          v-if="batchDeleteMode" type="button"
           class="cursor-pointer text-left hover:text-[var(--v2-accent)] transition-colors bg-transparent border-0 p-0"
-          :aria-pressed="!!batchSelected"
-          :disabled="pending"
-          @click.stop="emit('click')"
-        >
-          {{ sub.title_cn }}
-        </button>
+          :aria-pressed="!!batchSelected" :disabled="pending" @click.stop="emit('click')"
+        >{{ sub.title_cn }}</button>
         <a
-          v-else
-          :href="pending ? undefined : `/subscriptions/${sub.id}`"
-          class="hover:text-[var(--v2-accent)] transition-colors"
-          @click.stop="openTitle"
+          v-else :href="pending ? undefined : `/subscriptions/${sub.id}`"
+          class="hover:text-[var(--v2-accent)] transition-colors" @click.stop="openTitle"
         >{{ sub.title_cn }}</a>
       </h3>
 
-      <!-- Top-right action buttons (always visible on mobile/touch, hover/focus on desktop) -->
       <div
         class="absolute top-2.5 right-2.5 flex flex-col gap-1.5 max-sm:opacity-100 max-sm:translate-x-0 sm:opacity-0 sm:translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0 transition-all duration-200 z-10"
         @click.stop
       >
         <button
-          v-if="sub.enabled && !sub.completed"
+          v-if="sub.enabled && !sub.completed" type="button"
           class="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-[var(--v2-accent)] hover:border-[var(--v2-accent)] shadow transition-colors cursor-pointer"
-          type="button"
-          :title="$t('card.supplement')"
-          :aria-label="$t('card.supplement')"
-          :disabled="pending"
-          @click="emit('supplement')"
-        >
-          <History :size="13" />
-        </button>
+          :title="$t('card.supplement')" :aria-label="$t('card.supplement')" :disabled="pending" @click="emit('supplement')"
+        ><History :size="13" /></button>
         <button
+          type="button"
           class="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-[var(--v2-accent)] hover:border-[var(--v2-accent)] shadow transition-colors cursor-pointer"
-          type="button"
-          :aria-label="$t(sub.enabled ? 'detail.actions.suspend' : 'detail.actions.resume')"
-          :disabled="pending"
-          @click="emit('toggle')"
-        >
-          <component :is="sub.enabled ? Pause : Play" :size="13" />
-        </button>
+          :aria-label="$t(sub.enabled ? 'detail.actions.suspend' : 'detail.actions.resume')" :disabled="pending" @click="emit('toggle')"
+        ><component :is="sub.enabled ? Pause : Play" :size="13" /></button>
         <button
+          type="button"
           class="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-red-500 hover:border-red-500 shadow transition-colors cursor-pointer"
-          type="button"
-          :aria-label="$t('common.delete')"
-          @click="emit('delete')"
-          :disabled="deleting || pending"
-        >
-          <span v-if="deleting" class="loading loading-spinner loading-xs"></span>
-          <Trash2 v-else :size="13" />
-        </button>
+          :aria-label="$t('common.delete')" :disabled="deleting || pending" @click="emit('delete')"
+        ><span v-if="deleting" class="loading loading-spinner loading-xs"></span><Trash2 v-else :size="13" /></button>
       </div>
 
       <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 mt-auto">
         <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--v2-accent)] bg-[var(--v2-accent)]/12 px-1.5 py-0.5 rounded-md min-w-0 max-w-full">
-          <User :size="10" class="shrink-0" />
-          <span class="truncate">{{ sub.subgroup_name || $t('card.generic') }}</span>
+          <User :size="10" class="shrink-0" /><span class="truncate">{{ sub.subgroup_name || $t('card.generic') }}</span>
         </span>
-        <span v-if="sub.anime_type" class="text-[10px] font-mono text-[var(--v2-ink-muted)] bg-[var(--v2-surface-2)] px-1.5 py-0.5 rounded border border-[var(--v2-border)] shrink-0">
-          {{ sub.anime_type }}
-        </span>
-        <span v-if="sub.year" class="text-[11px] text-[var(--v2-ink-subtle)] font-mono tabular-nums ml-auto shrink-0">
-          {{ sub.year }}
-        </span>
+        <span v-if="sub.anime_type" class="text-[10px] font-mono text-[var(--v2-ink-muted)] bg-[var(--v2-surface-2)] px-1.5 py-0.5 rounded border border-[var(--v2-border)] shrink-0">{{ sub.anime_type }}</span>
+        <span v-if="sub.year" class="text-[11px] text-[var(--v2-ink-subtle)] font-mono tabular-nums ml-auto shrink-0">{{ sub.year }}</span>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-:is(a, button):focus-visible {
-  outline: 2px solid var(--v2-accent);
-  outline-offset: -2px;
-}
-
-.line-clamp-2 {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
+:is(a, button):focus-visible { outline: 2px solid var(--v2-accent); outline-offset: -2px; }
+.line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 </style>

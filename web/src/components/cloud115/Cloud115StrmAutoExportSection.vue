@@ -44,7 +44,7 @@ function onIntervalInput(event: Event) {
         min="5"
         step="1"
         :disabled="busy"
-        class="input input-bordered input-sm w-full"
+        class="v2-input v2-input-sm w-full"
         @input="onIntervalInput"
       />
     </label>

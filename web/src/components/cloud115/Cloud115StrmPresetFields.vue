@@ -34,7 +34,7 @@ function onPresetChange(event: Event) {
     <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmPreset') }}</span>
     <select
       :value="config.preset"
-      class="select select-bordered select-sm w-full"
+      class="v2-input v2-input-sm w-full"
       :disabled="busy"
       @change="onPresetChange"
     >
@@ -55,7 +55,7 @@ function onPresetChange(event: Event) {
       :spellcheck="false"
       autocomplete="off"
       :disabled="busy"
-      class="input input-bordered input-sm w-full"
+      class="v2-input v2-input-sm w-full"
       @input="onTextField('base_prefix', $event)"
     />
   </label>
@@ -68,7 +68,7 @@ function onPresetChange(event: Event) {
       :spellcheck="false"
       autocomplete="off"
       :disabled="busy"
-      class="input input-bordered input-sm w-full"
+      class="v2-input v2-input-sm w-full"
       @input="onTextField('url_template', $event)"
     />
     <span class="mt-1 block text-[11px] text-[var(--v2-ink-muted)]">{{ t('settings.cloud115.strmTemplateHint') }}</span>
@@ -84,7 +84,7 @@ function onPresetChange(event: Event) {
         :spellcheck="false"
         autocomplete="off"
         :disabled="busy"
-        class="input input-bordered input-sm w-full"
+        class="v2-input v2-input-sm w-full"
         @input="onTextField('strip_prefix', $event)"
       />
     </label>
@@ -97,7 +97,7 @@ function onPresetChange(event: Event) {
         :spellcheck="false"
         autocomplete="off"
         :disabled="busy"
-        class="input input-bordered input-sm w-full"
+        class="v2-input v2-input-sm w-full"
         @input="onTextField('output_dir', $event)"
       />
     </label>

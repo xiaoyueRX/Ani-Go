@@ -159,22 +159,22 @@ onUnmounted(session.abort)
           <p v-else class="break-words text-sm">{{ row.items[0]?.title }}</p>
           <div class="grid grid-cols-[minmax(0,1fr)_5rem] gap-2">
             <label class="space-y-1 text-sm"><span>{{ t('search.review.title') }}</span>
-              <input v-model="row.title" required class="input input-bordered w-full" />
+              <input v-model="row.title" required class="v2-input w-full" />
             </label>
             <label class="space-y-1 text-sm"><span>{{ t('search.review.season') }}</span>
-              <input v-model.number="row.season" :required="!row.items[0]?.bangumi_id" :placeholder="row.items[0]?.bangumi_id ? t('search.review.autoSeason') : undefined" type="number" min="1" step="1" class="input input-bordered w-full" />
+              <input v-model.number="row.season" :required="!row.items[0]?.bangumi_id" :placeholder="row.items[0]?.bangumi_id ? t('search.review.autoSeason') : undefined" type="number" min="1" step="1" class="v2-input w-full" />
             </label>
           </div>
-          <div class="grid grid-cols-2 gap-2">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <label class="space-y-1 text-sm"><span>{{ t('search.review.group') }}</span>
-              <input v-model="row.subgroup" class="input input-bordered w-full" :placeholder="t('search.review.any')" />
+              <input v-model="row.subgroup" class="v2-input w-full" :placeholder="t('search.review.any')" />
             </label>
             <label class="space-y-1 text-sm"><span>{{ t('search.review.resolution') }}</span>
-              <input v-model="row.resolution" class="input input-bordered w-full" :placeholder="t('search.review.any')" />
+              <input v-model="row.resolution" class="v2-input w-full" :placeholder="t('search.review.any')" />
             </label>
           </div>
           <label class="block space-y-1 text-sm"><span>{{ t('search.review.rss') }}</span>
-            <input v-model="row.rss" type="url" pattern="https?://.+" class="input input-bordered w-full" placeholder="https://…" />
+            <input v-model="row.rss" type="url" pattern="https?://.+" class="v2-input w-full" placeholder="https://…" />
           </label>
           <p v-if="row.error" role="alert" class="text-sm text-error">{{ row.error }}</p>
           <button v-if="rows.length > 1" type="button" class="btn btn-ghost btn-xs" @click="rows = rows.filter(r => r.id !== row.id)">{{ t('search.review.skip') }}</button>
