@@ -60,7 +60,7 @@ test('CommandPalette and Downloads modals support Escape closing', () => {
 })
 
 test('Downloads transfer rows wrap cleanly at 375px and enforce >=36px action buttons', () => {
-  const dl = readSrc('views/Downloads.vue') + '\n' + readSrc('components/downloads/DownloadTaskList.vue')
+  const dl = readSrc('views/Downloads.vue') + '\n' + readSrc('components/downloads/DownloadTaskList.vue') + '\n' + readSrc('components/downloads/DownloadTaskRow.vue')
   const actionMatches = dl.match(/min-w-\[36px\]\s+min-h-\[36px\]/g) || []
   assert.equal(actionMatches.length, 3, 'Expected resume, pause, and delete buttons to enforce >=36px hit target')
   assert.doesNotMatch(dl, /v2-btn-sm w-7 h-7/, 'No 28px transfer action buttons should remain')

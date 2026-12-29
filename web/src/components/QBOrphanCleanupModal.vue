@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { WifiOff, X } from 'lucide-vue-next'
+import { Loader2, WifiOff, X } from 'lucide-vue-next'
 import type { OrphanCleanupResult, OrphanTorrent } from './QBHealthPanel.vue'
 import QBOrphanPreviewLists from './qb/QBOrphanPreviewLists.vue'
 
@@ -57,12 +57,13 @@ onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey)
     ref="dialogEl"
     role="dialog"
     aria-modal="true"
-    class="modal"
+    class="m-auto w-full max-w-2xl bg-transparent p-4 backdrop:bg-black/60 backdrop:backdrop-blur-xs"
     aria-labelledby="qb-orphan-cleanup-title"
+    @click.self="!cleanupExecuting && emit('close')"
     @cancel="emit('cancel', $event)"
     @close="emit('dialogClose')"
   >
-    <div class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto space-y-4">
+    <div class="v2-panel w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4 border border-[var(--v2-border-strong)] shadow-2xl">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
           <h3 id="qb-orphan-cleanup-title" class="text-base font-bold text-[var(--v2-ink)] truncate">
@@ -76,7 +77,7 @@ onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey)
       </div>
 
       <div v-if="previewLoading" class="py-8 text-center space-y-2">
-        <span class="loading loading-spinner loading-md text-[var(--v2-accent)]"></span>
+        <Loader2 :size="20" class="animate-spin text-[var(--v2-accent)] mx-auto" />
         <p class="text-xs text-[var(--v2-ink-muted)]">{{ $t('downloads.orphans.modal.previewing') }}</p>
       </div>
 
@@ -115,7 +116,7 @@ onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey)
             <input
               :checked="deleteFiles"
               type="checkbox"
-              class="checkbox checkbox-error checkbox-xs"
+              class="w-3.5 h-3.5 rounded border border-red-500/40 accent-red-500 cursor-pointer"
               :disabled="cleanupExecuting || previewLoading"
               @change="emit('update:deleteFiles', ($event.target as HTMLInputElement).checked); emit('deleteFilesToggle')"
             />
@@ -129,7 +130,7 @@ onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey)
             <input
               :checked="confirmDeleteFiles"
               type="checkbox"
-              class="checkbox checkbox-error checkbox-xs mt-0.5"
+              class="w-3.5 h-3.5 rounded border border-red-500/40 accent-red-500 cursor-pointer mt-0.5"
               :disabled="cleanupExecuting || previewLoading"
               @change="emit('update:confirmDeleteFiles', ($event.target as HTMLInputElement).checked)"
             />
@@ -148,11 +149,10 @@ onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey)
           :disabled="!canConfirmCleanup"
           @click="emit('confirm')"
         >
-          <span v-if="cleanupExecuting" class="loading loading-spinner loading-xs"></span>
+          <Loader2 v-if="cleanupExecuting" :size="13" class="animate-spin" />
           <span v-else>{{ $t('downloads.orphans.modal.confirmBtn', { count: executableHashes.length }) }}</span>
         </button>
       </div>
     </div>
-    <div class="modal-backdrop" @click="!cleanupExecuting && emit('close')"></div>
   </dialog>
 </template>

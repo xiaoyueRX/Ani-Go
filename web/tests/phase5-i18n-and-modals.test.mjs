@@ -46,7 +46,7 @@ test('OnboardingModal adds Escape handler and uses i18n wizardP5 keys', () => {
 })
 
 test('ThemeAppearancePanel replaces native confirm() with in-app modal and Escape close', () => {
-  const src = read('src/components/v2/ThemeAppearancePanel.vue')
+  const src = read('src/components/v2/ThemeAppearancePanel.vue') + '\n' + read('src/components/v2/ThemeRemoveConfirmModal.vue')
   assert.doesNotMatch(src, /\bconfirm\s*\(/)
   assert.match(src, /pendingRemovePack/)
   assert.match(src, /themePanel\.removeConfirmTitle/)

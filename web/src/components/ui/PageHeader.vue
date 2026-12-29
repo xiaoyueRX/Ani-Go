@@ -14,7 +14,7 @@ defineProps<{
         <h1 class="app-page-title truncate">{{ title }}</h1>
         <span
           v-if="badge !== undefined && badge !== ''"
-          class="badge badge-neutral badge-sm font-mono font-semibold tabular-nums"
+          class="v2-pill text-[11px] font-mono font-semibold tabular-nums"
         >
           {{ badge }}
         </span>

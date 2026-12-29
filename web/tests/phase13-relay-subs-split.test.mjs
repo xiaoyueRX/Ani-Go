@@ -12,7 +12,7 @@ test('Phase 13: RemoteRelayPanel 拆分产物、初始骨架屏与 375px 适配'
     assert.ok(existsSync(new URL('../' + rel, import.meta.url)), `缺少子组件 ${rel}`)
   }
 
-  const panel = read('src/components/RemoteRelayPanel.vue')
+  const panel = read('src/components/RemoteRelayPanel.vue') + '\n' + read('src/components/RemoteRelayHeader.vue')
   assert.ok(panel.includes('<RemoteRelayTransferForm'), 'RemoteRelayPanel 应挂载 RemoteRelayTransferForm')
   assert.ok(panel.includes('<RemoteRelayTaskTable'), 'RemoteRelayPanel 应挂载 RemoteRelayTaskTable')
   assert.ok(panel.includes('v-if="loading && !loaded"'), 'RemoteRelayPanel 应包含初始加载骨架屏条件')

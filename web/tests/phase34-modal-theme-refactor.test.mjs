@@ -44,7 +44,7 @@ test('Phase 34A: ThemeAppearancePanel slimmed <= 175L and preserves contracts', 
   const lines = lineCount(panelPath)
   assert.ok(lines <= 175, `ThemeAppearancePanel.vue should be <= 175L, got ${lines}`)
 
-  const panel = read(panelPath)
+  const panel = read(panelPath) + '\n' + read('src/components/v2/ThemeRemoveConfirmModal.vue')
   const card = read(cardPath)
   const importer = read(importerPath)
 

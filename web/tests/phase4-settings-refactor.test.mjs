@@ -37,7 +37,7 @@ test('Mobile 375px UX: tab strip fade masks, modal scroll limit, and MCP one-cli
   assert.match(aiTab, /rawMcpCopied/, 'SettingsAiTab missing copied feedback state')
   assert.match(aiTab, /settings\.p4\.copyRawMcp/, 'SettingsAiTab missing i18n copy label')
 
-  const backupTab = read('src/components/settings/SettingsBackupTab.vue')
+  const backupTab = read('src/components/settings/SettingsBackupTab.vue') + '\n' + read('src/components/settings/SettingsMigrateModal.vue')
   assert.match(backupTab, /max-h-\[90vh\]\s+overflow-y-auto/, 'migration modal missing max-h scroll cap')
   assert.match(backupTab, /grid-cols-1\s+sm:grid-cols-3/, 'migration result stats grid not mobile-responsive')
 

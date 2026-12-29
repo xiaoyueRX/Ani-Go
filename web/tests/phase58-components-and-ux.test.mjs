@@ -48,7 +48,7 @@ test('Phase 58A: DaisyUI 旧类迁移至 Tailwind v4 + --v2-* token', () => {
   assert.ok(plugins.includes('var(--v2-warning)'))
   assert.ok(plugins.includes('var(--v2-error)'))
 
-  const backup = read('src/components/settings/SettingsBackupTab.vue')
+  const backup = read('src/components/settings/SettingsBackupTab.vue') + '\n' + read('src/components/settings/SettingsMigrateModal.vue')
   assert.ok(!backup.includes('modal-open'), 'SettingsBackupTab should not use modal-open')
   assert.ok(!backup.includes('modal-box'), 'SettingsBackupTab should not use modal-box')
   assert.ok(!backup.includes('modal-action'), 'SettingsBackupTab should not use modal-action')

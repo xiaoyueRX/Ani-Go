@@ -69,13 +69,21 @@ defineProps<{ ctx: any }>()
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <input
-                type="checkbox"
-                class="toggle"
-                :checked="plugin.enabled"
+              <button
+                type="button"
+                role="switch"
+                :aria-checked="!!plugin.enabled"
+                :aria-label="plugin.name"
                 :disabled="ctx.pluginLoading || ctx.pendingPlugins.has(plugin.id)"
-                @click.prevent="ctx.togglePlugin(plugin)"
-              />
+                class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-[var(--v2-border)] transition-colors cursor-pointer disabled:opacity-50"
+                :class="plugin.enabled ? 'bg-[var(--v2-accent)] border-[var(--v2-accent)]' : 'bg-[var(--v2-surface-3)]'"
+                @click="ctx.togglePlugin(plugin)"
+              >
+                <span
+                  class="inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform"
+                  :class="plugin.enabled ? 'translate-x-4' : 'translate-x-0.5'"
+                ></span>
+              </button>
               <button
                 v-if="!plugin.is_builtin"
                 type="button"

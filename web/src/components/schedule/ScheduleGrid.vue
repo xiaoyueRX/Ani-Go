@@ -60,8 +60,12 @@ const emit = defineEmits<{
           <div
             v-for="item in day.items"
             :key="item.title"
+            role="button"
+            tabindex="0"
             class="group relative v2-panel overflow-hidden hover:border-[var(--v2-accent)]/50 transition-all duration-200 cursor-pointer flex flex-col"
             @click.stop="emit('item-click', item)"
+            @keydown.enter.prevent="emit('item-click', item)"
+            @keydown.space.prevent="emit('item-click', item)"
           >
             <div class="relative aspect-[2/3] w-full overflow-hidden bg-[var(--v2-surface-2)]">
               <div
@@ -120,8 +124,12 @@ const emit = defineEmits<{
           <div
             v-for="item in items"
             :key="item.title"
+            role="button"
+            tabindex="0"
             class="group relative v2-panel overflow-hidden hover:border-emerald-500/50 transition-all duration-200 cursor-pointer flex flex-col"
             @click.stop="emit('item-click', item)"
+            @keydown.enter.prevent="emit('item-click', item)"
+            @keydown.space.prevent="emit('item-click', item)"
           >
             <div class="relative aspect-[2/3] w-full overflow-hidden bg-[var(--v2-surface-2)]">
               <div class="absolute inset-0 flex items-center justify-center text-[var(--v2-ink-subtle)]/40 pointer-events-none">

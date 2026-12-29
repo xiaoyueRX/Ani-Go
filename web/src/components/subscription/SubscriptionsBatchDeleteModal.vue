@@ -14,15 +14,23 @@ const emit = defineEmits<{
 
 <template>
   <!-- 批量删除确认 Modal -->
-  <dialog v-if="open" role="dialog" aria-modal="true" class="modal modal-open" @click.self="emit('close')" @cancel.prevent="emit('close')">
-    <div class="modal-box max-h-[90vh] overflow-y-auto">
+  <div
+    v-if="open"
+    class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+    @click.self="emit('close')"
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      class="v2-panel w-full max-w-md max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-[var(--v2-border-strong)]"
+    >
       <h3 class="text-base font-bold mb-2 min-w-0 truncate">{{ $t('subs.modal.batchDeleteTitle', { count }) }}</h3>
       <p class="text-xs text-[var(--v2-ink-muted)] mb-4">{{ $t('subs.modal.deleteDesc') }}</p>
       <label class="flex items-center gap-2.5 p-3 v2-panel-muted cursor-pointer mb-5">
         <input
           type="checkbox"
           :checked="deleteFiles"
-          class="checkbox checkbox-primary checkbox-sm"
+          class="w-4 h-4 rounded border border-[var(--v2-border)] accent-[var(--v2-accent)] cursor-pointer"
           @change="emit('update:deleteFiles', ($event.target as HTMLInputElement).checked)"
         />
         <span class="text-xs font-semibold">{{ $t('subs.modal.deleteFiles') }}</span>
@@ -32,6 +40,5 @@ const emit = defineEmits<{
         <button type="button" class="v2-btn v2-btn-sm bg-red-500 border-red-500 text-white" @click="emit('confirm')">{{ $t('subs.modal.confirmDelete') }}</button>
       </div>
     </div>
-    <div class="modal-backdrop" @click="emit('close')"></div>
-  </dialog>
+  </div>
 </template>

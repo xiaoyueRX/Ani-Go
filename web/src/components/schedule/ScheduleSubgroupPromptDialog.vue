@@ -16,8 +16,19 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <dialog :class="['modal z-[1100]', { 'modal-open': !!mode }]" data-testid="schedule-subgroup-prompt-modal" @cancel.prevent="emit('close')">
-    <div v-if="mode" class="modal-box w-[calc(100vw-2rem)] sm:w-full max-w-sm max-h-[90vh] overflow-y-auto space-y-4">
+  <dialog
+    v-if="mode"
+    open
+    class="fixed inset-0 z-[1100] m-0 h-full w-full max-h-none max-w-none flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs border-0"
+    data-testid="schedule-subgroup-prompt-modal"
+    @click.self="emit('close')"
+    @cancel.prevent="emit('close')"
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      class="v2-panel w-[calc(100vw-2rem)] sm:w-full max-w-sm max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl border border-[var(--v2-border-strong)]"
+    >
       <div class="flex items-start gap-3">
         <div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
           <AlertTriangle :size="18" />
@@ -56,6 +67,5 @@ const emit = defineEmits<{
         </button>
       </div>
     </div>
-    <div class="modal-backdrop" @click="emit('close')"></div>
   </dialog>
 </template>

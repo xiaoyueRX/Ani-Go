@@ -50,7 +50,7 @@ defineProps<{ ctx: any }>()
               <div class="min-w-0 space-y-1">
                 <div class="flex items-center gap-2 flex-wrap">
                   <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.bangumi.connectTitle') }}</h3>
-                  <span v-if="ctx.getVal('BGMTV_USERNAME')" class="badge badge-success badge-xs">
+                  <span v-if="ctx.getVal('BGMTV_USERNAME')" class="v2-pill text-[10px] border-emerald-500/35 bg-emerald-500/12 text-emerald-400">
                     {{ $t('settings.bangumi.bound') }}: {{ ctx.getVal('BGMTV_USERNAME') }}
                   </span>
                   <span v-else class="v2-pill text-[10px]">{{ $t('settings.bangumi.unconnected') }}</span>

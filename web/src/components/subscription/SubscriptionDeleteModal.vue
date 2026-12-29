@@ -19,8 +19,18 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <dialog :class="['modal', { 'modal-open': open }]" @cancel.prevent="!deleting && emit('close')">
-    <div class="modal-box max-w-md max-h-[90vh] overflow-y-auto space-y-4">
+  <dialog
+    v-if="open"
+    open
+    class="fixed inset-0 z-[100] m-0 h-full w-full max-h-none max-w-none flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs border-0"
+    @click.self="!deleting && emit('close')"
+    @cancel.prevent="!deleting && emit('close')"
+  >
+    <div
+      role="dialog"
+      aria-modal="true"
+      class="v2-panel w-full max-w-md max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4 shadow-2xl border border-[var(--v2-border-strong)]"
+    >
       <div class="flex items-center justify-between border-b border-[var(--v2-border)] pb-3">
         <h3 class="text-base font-bold text-[var(--v2-ink)]">{{ t('detail.deleteModal.title') }}</h3>
         <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2" :aria-label="t('common.close')" :disabled="deleting" @click="emit('close')">
@@ -34,7 +44,7 @@ const { t } = useI18n()
         <input
           :checked="deleteFiles"
           type="checkbox"
-          class="checkbox checkbox-sm checkbox-error"
+          class="w-4 h-4 rounded border border-red-500/40 accent-red-500 cursor-pointer"
           :disabled="deleting"
           @change="emit('update:deleteFiles', ($event.target as HTMLInputElement).checked)"
         />
@@ -50,6 +60,5 @@ const { t } = useI18n()
         </button>
       </div>
     </div>
-    <div class="modal-backdrop" @click="!deleting && emit('close')"></div>
   </dialog>
 </template>

@@ -89,7 +89,7 @@ test('Phase 28: Subscriptions.vue 与 RemoteRelayPanel.vue 瘦身达标且 3 个
     '<RemoteRelayTransferForm',
     '<RemoteRelayTaskTable',
   ]) {
-    assert.ok(relaySrc.includes(marker), `RemoteRelayPanel.vue 必须保留 ${marker}`)
+    assert.ok((relaySrc + '\n' + read('src/components/RemoteRelayHeader.vue')).includes(marker), `RemoteRelayPanel.vue 必须保留 ${marker}`)
   }
 
   const subsTpl = parse(subsSrc).descriptor.template?.content ?? ''

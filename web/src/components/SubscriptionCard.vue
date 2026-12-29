@@ -54,10 +54,14 @@ const progressBarColor = computed(() => {
 
 <template>
   <div
+    role="button"
+    :tabindex="pending ? -1 : 0"
     class="group relative flex flex-col v2-panel overflow-hidden hover:border-[var(--v2-accent)]/50 transition-all duration-200 cursor-pointer h-full shadow-sm hover:shadow-xl"
     :class="{ 'opacity-75 grayscale-[0.3]': !sub.enabled, 'opacity-40 pointer-events-none': pending }"
     :inert="pending"
     @click="!pending && emit('click')"
+    @keydown.enter.prevent="!pending && emit('click')"
+    @keydown.space.prevent="!pending && emit('click')"
   >
     <SubscriptionCardPoster
       :title-cn="sub.title_cn" :season="sub.season"

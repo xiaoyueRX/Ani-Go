@@ -46,23 +46,29 @@ function toggleGroup(groupName: string, idx: number) {
   <div class="space-y-4">
     <div v-for="([groupName, groupEps], gIdx) in groupedEpisodes" :key="groupName" class="v2-panel overflow-hidden">
       <div
-        class="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 cursor-pointer select-none hover:bg-[var(--v2-surface-2)]/60 transition-colors"
+        class="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 select-none hover:bg-[var(--v2-surface-2)]/60 transition-colors"
         :class="{ 'border-b border-[var(--v2-border)]': isGroupExpanded(groupName, gIdx) }"
-        @click="toggleGroup(groupName, gIdx)"
       >
-        <div class="flex items-center gap-3 flex-wrap min-w-0">
-          <label class="cursor-pointer flex items-center gap-2.5" @click.stop>
-            <input type="checkbox" class="checkbox" :disabled="bulkActionLoading" :checked="groupEps.every(ep => selectedEpisodes.has(ep.id))" @change="toggleSelectAll(groupEps)" />
-            <span class="text-sm sm:text-base font-bold text-[var(--v2-ink)] truncate">{{ groupName }}</span>
-          </label>
-          <span class="v2-pill font-mono text-[10px]">{{ groupEps.length }} {{ t('detail.logs.episodes') }}</span>
-          <span v-if="groupEps.some(ep => ep.status === 'needs_review')" class="badge badge-warning badge-xs">
-            {{ t('detail.logs.status.needsReview') }}
-          </span>
-        </div>
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 text-[var(--v2-ink-muted)] transition-transform duration-200" :class="{ 'rotate-180': isGroupExpanded(groupName, gIdx) }">
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
+        <label class="cursor-pointer flex items-center gap-2.5 shrink-0">
+          <input type="checkbox" class="w-4 h-4 rounded border border-[var(--v2-border)] accent-[var(--v2-accent)] cursor-pointer" :disabled="bulkActionLoading" :checked="groupEps.every(ep => selectedEpisodes.has(ep.id))" @change="toggleSelectAll(groupEps)" />
+          <span class="text-sm sm:text-base font-bold text-[var(--v2-ink)] truncate">{{ groupName }}</span>
+        </label>
+        <button
+          type="button"
+          class="flex-1 flex items-center justify-between gap-3 min-w-0 text-left cursor-pointer"
+          :aria-expanded="isGroupExpanded(groupName, gIdx)"
+          @click="toggleGroup(groupName, gIdx)"
+        >
+          <div class="flex items-center gap-2 flex-wrap min-w-0">
+            <span class="v2-pill font-mono text-[10px]">{{ groupEps.length }} {{ t('detail.logs.episodes') }}</span>
+            <span v-if="groupEps.some(ep => ep.status === 'needs_review')" class="v2-pill text-[10px] border-[var(--v2-warning)]/35 bg-[var(--v2-warning)]/12 text-[var(--v2-warning)]">
+              {{ t('detail.logs.status.needsReview') }}
+            </span>
+          </div>
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 text-[var(--v2-ink-muted)] transition-transform duration-200" :class="{ 'rotate-180': isGroupExpanded(groupName, gIdx) }">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
       </div>
 
       <div v-show="isGroupExpanded(groupName, gIdx)" class="relative">

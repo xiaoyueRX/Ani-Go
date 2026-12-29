@@ -63,11 +63,12 @@ const popularTags = computed(() => [
           <div
             v-for="hist in searchHistory"
             :key="hist"
-            class="flex items-center gap-1.5 bg-[var(--v2-surface-2)] hover:border-[var(--v2-accent)]/40 hover:text-[var(--v2-accent)] px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer border border-[var(--v2-border)]"
-            @click="emit('quick-search', hist)"
+            class="flex items-center gap-1.5 bg-[var(--v2-surface-2)] hover:border-[var(--v2-accent)]/40 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors border border-[var(--v2-border)]"
           >
-            <span>{{ hist }}</span>
-            <button type="button" class="opacity-50 hover:opacity-100 hover:text-red-400 p-0.5" :aria-label="$t('common.remove')" @click.stop="emit('remove-history', hist)">
+            <button type="button" class="cursor-pointer hover:text-[var(--v2-accent)] transition-colors" @click="emit('quick-search', hist)">
+              {{ hist }}
+            </button>
+            <button type="button" class="opacity-50 hover:opacity-100 hover:text-red-400 p-0.5 cursor-pointer" :aria-label="$t('common.remove')" @click="emit('remove-history', hist)">
               <X :size="12" />
             </button>
           </div>

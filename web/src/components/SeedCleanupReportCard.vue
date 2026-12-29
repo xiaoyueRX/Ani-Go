@@ -32,7 +32,7 @@ function actionLabel(action: string): string {
         <span class="v2-pill text-[10px]">
           {{ $t('settings.syncCleanup.eligibleBadge', { count: report.eligible_count }) }}
         </span>
-        <span v-if="report.rejected_path_count > 0" class="badge badge-warning badge-xs">
+        <span v-if="report.rejected_path_count > 0" class="v2-pill text-[10px] border-[var(--v2-warning)]/35 bg-[var(--v2-warning)]/12 text-[var(--v2-warning)]">
           {{ $t('settings.syncCleanup.rejectedBadge', { count: report.rejected_path_count }) }}
         </span>
         <span class="font-mono text-[11px] text-emerald-400">

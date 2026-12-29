@@ -40,10 +40,14 @@ function isExpanded(group: DownloadAnimeGroup): boolean {
       class="v2-panel overflow-hidden"
     >
       <div
-        class="p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[var(--v2-surface-2)]/40 border-b border-[var(--v2-border)] cursor-pointer select-none"
-        @click="emit('toggle-group', group.key)"
+        class="p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[var(--v2-surface-2)]/40 border-b border-[var(--v2-border)] select-none"
       >
-        <div class="flex items-center gap-3 min-w-0 flex-1">
+        <button
+          type="button"
+          class="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+          :aria-expanded="isExpanded(group)"
+          @click="emit('toggle-group', group.key)"
+        >
           <div class="w-10 h-14 rounded-lg overflow-hidden bg-[var(--v2-surface-3)] border border-[var(--v2-border)] shrink-0 flex items-center justify-center">
             <img
               v-if="group.coverUrl"
@@ -82,9 +86,9 @@ function isExpanded(group: DownloadAnimeGroup): boolean {
               </span>
             </div>
           </div>
-        </div>
+        </button>
 
-        <div class="flex items-center gap-2 shrink-0 justify-between sm:justify-end" @click.stop>
+        <div class="flex items-center gap-2 shrink-0 justify-between sm:justify-end">
           <button
             v-if="group.subscriptionId"
             type="button"

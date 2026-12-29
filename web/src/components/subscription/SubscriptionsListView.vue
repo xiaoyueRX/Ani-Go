@@ -39,10 +39,14 @@ const emit = defineEmits<{
     <div
       v-for="sub in items"
       :key="sub.id"
+      role="button"
+      :tabindex="isPending(sub.id) ? -1 : 0"
       :data-subscription-id="sub.id"
       class="p-3.5 sm:px-5 flex items-center justify-between gap-4 hover:bg-[var(--v2-surface-2)]/65 transition-colors cursor-pointer"
       :class="{ 'opacity-65': !sub.enabled, 'opacity-40 pointer-events-none': isPending(sub.id) }"
       @click="batchDeleteMode ? (!isPending(sub.id) && emit('toggle-select', sub.id)) : emit('open-detail', sub.id)"
+      @keydown.enter.prevent="batchDeleteMode ? (!isPending(sub.id) && emit('toggle-select', sub.id)) : emit('open-detail', sub.id)"
+      @keydown.space.prevent="batchDeleteMode ? (!isPending(sub.id) && emit('toggle-select', sub.id)) : emit('open-detail', sub.id)"
     >
       <div class="flex items-center gap-3.5 min-w-0 flex-1">
         <input

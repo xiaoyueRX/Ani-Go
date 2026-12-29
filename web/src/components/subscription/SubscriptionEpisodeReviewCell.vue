@@ -63,7 +63,7 @@ const { t } = useI18n({ useScope: 'global' })
           <button type="submit" class="v2-btn v2-btn-sm border-amber-500/40 text-amber-400 hover:bg-amber-500/10" :disabled="!validAssignment">
             {{ t('detail.review.assignAndRetry') }}
           </button>
-          <button type="button" class="btn btn-ghost btn-xs" @click="clearAssignment">
+          <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="clearAssignment">
             {{ t('detail.bulk.cancel') }}
           </button>
         </div>

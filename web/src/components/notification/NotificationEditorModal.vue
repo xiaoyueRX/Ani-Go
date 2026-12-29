@@ -102,7 +102,7 @@ onBeforeUnmount(() => {
             >
               <input
                 type="checkbox"
-                class="checkbox checkbox-xs checkbox-primary"
+                class="w-3.5 h-3.5 rounded border border-[var(--v2-border)] accent-[var(--v2-accent)] cursor-pointer shrink-0"
                 :checked="ctx.formEvents.includes(ev.type)"
                 @change="ctx.toggleEventInForm(ev.type)"
               />
@@ -115,7 +115,7 @@ onBeforeUnmount(() => {
         </div>
 
         <label class="flex items-center gap-2 text-xs font-medium text-[var(--v2-ink)] cursor-pointer">
-          <input v-model="ctx.formEnabled" type="checkbox" class="checkbox checkbox-xs checkbox-primary" />
+          <input v-model="ctx.formEnabled" type="checkbox" class="w-3.5 h-3.5 rounded border border-[var(--v2-border)] accent-[var(--v2-accent)] cursor-pointer" />
           <span>{{ t('notifyCenter.enableNow') }}</span>
         </label>
 

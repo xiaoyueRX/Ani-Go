@@ -51,7 +51,7 @@ function patchConfig(partial: Partial<StrmConfig>) {
       v-else-if="open && !loaded && !busy"
       class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--v2-border)] p-3"
     >
-      <span class="min-w-0 flex-1 break-words text-error">{{ error || t('settings.cloud115.strmLoadFailed') }}</span>
+      <span class="min-w-0 flex-1 break-words text-[var(--v2-error)]">{{ error || t('settings.cloud115.strmLoadFailed') }}</span>
       <button
         type="button"
         data-testid="cloud115-strm-retry"
@@ -72,7 +72,7 @@ function patchConfig(partial: Partial<StrmConfig>) {
         <input
           :checked="config.enabled"
           type="checkbox"
-          class="checkbox checkbox-xs"
+          class="w-3.5 h-3.5 rounded border border-[var(--v2-border)] accent-[var(--v2-accent)] cursor-pointer"
           :disabled="busy"
           @change="patchConfig({ enabled: ($event.target as HTMLInputElement).checked })"
         />
@@ -84,7 +84,7 @@ function patchConfig(partial: Partial<StrmConfig>) {
       <Cloud115StrmAutoExportSection :config="config" :busy="busy" :auto-status="autoStatus" @patch="patchConfig" />
 
       <div>
-        <button type="submit" class="btn btn-primary btn-xs" :disabled="busy">{{ t('settings.cloud115.strmSave') }}</button>
+        <button type="submit" class="v2-btn v2-btn-primary v2-btn-sm" :disabled="busy">{{ t('settings.cloud115.strmSave') }}</button>
       </div>
     </form>
   </div>

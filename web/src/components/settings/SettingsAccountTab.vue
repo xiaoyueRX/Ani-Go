@@ -14,9 +14,15 @@ defineProps<{ ctx: any }>()
             </div>
 
             <div class="v2-panel-muted p-4 sm:p-5 flex flex-col sm:flex-row items-center sm:items-start gap-5">
-              <div class="shrink-0 cursor-pointer" @click="ctx.triggerAvatarSelect" :title="$t('settings.p10.clickUploadAvatar')">
+              <button
+                type="button"
+                class="shrink-0 cursor-pointer rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--v2-accent)]"
+                :title="$t('settings.p10.clickUploadAvatar')"
+                :aria-label="$t('settings.p10.clickUploadAvatar')"
+                @click="ctx.triggerAvatarSelect"
+              >
                 <UserAvatar :src="ctx.getVal('USER_AVATAR_URL')" username="admin" size="lg" rounded="full" />
-              </div>
+              </button>
 
               <div class="flex-1 w-full space-y-3.5">
                 <div class="flex items-center gap-2.5 flex-wrap">

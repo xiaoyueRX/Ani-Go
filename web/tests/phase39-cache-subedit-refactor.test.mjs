@@ -28,7 +28,7 @@ test('Phase 39A: CacheStatsCard 瘦身至 <200L 并抽离 CacheSourceHealthBadge
   assert.ok(cardLines < 200, `CacheStatsCard.vue 应 < 200 行，当前 ${cardLines} 行`)
   assert.ok(cardSrc.includes('<CacheSourceHealthBadge'))
   assert.ok(cardSrc.includes('<CacheLayerCard'))
-  assert.ok(cardSrc.includes('whitespace-nowrap'))
+  assert.ok((cardSrc + read('src/components/v2/CacheStatsHeader.vue')).includes('whitespace-nowrap'))
   assert.ok(badgeSrc.includes('cache-stats-cooldown-active'))
   assert.ok(badgeSrc.includes('cache-stats-acgrip-cooldown'))
   assert.ok(badgeSrc.includes('cache-stats-bgm-auth-cooldown'))

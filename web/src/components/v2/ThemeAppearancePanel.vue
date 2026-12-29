@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertTriangle, Palette, Trash2 } from 'lucide-vue-next'
+import { Palette } from 'lucide-vue-next'
 import request from '../../utils/request'
 import { useTheme, THIRD_PARTY_THEME_TEMPLATE, type ThemePack } from '../../composables/useTheme'
 import ThemePackCard from './ThemePackCard.vue'
 import ThemeJsonImporter from './ThemeJsonImporter.vue'
+import ThemeRemoveConfirmModal from './ThemeRemoveConfirmModal.vue'
 
 const { t } = useI18n()
 const {
@@ -144,27 +145,10 @@ function confirmRemove() {
       @import-apply="handleImportJson(true)"
     />
 
-    <div v-if="pendingRemovePack" class="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" @click.self="cancelRemove">
-      <div class="v2-panel w-full max-w-md p-6 space-y-4 shadow-2xl border border-[var(--v2-border-strong)]">
-        <div class="flex items-start gap-3">
-          <div class="w-10 h-10 rounded-xl bg-red-500/15 text-red-400 flex items-center justify-center shrink-0">
-            <AlertTriangle :size="18" />
-          </div>
-          <div class="space-y-1">
-            <h4 class="text-sm font-bold text-[var(--v2-ink)]">{{ t('themePanel.removeConfirmTitle') }}</h4>
-            <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">
-              {{ t('themePanel.removeConfirmDesc', { name: pendingRemovePack.name }) }}
-            </p>
-          </div>
-        </div>
-        <div class="flex items-center justify-end gap-2 pt-2">
-          <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="cancelRemove">{{ t('themePanel.removeCancelBtn') }}</button>
-          <button type="button" class="v2-btn v2-btn-sm bg-red-500/15 text-red-400 border-red-500/35 hover:bg-red-500/25" @click="confirmRemove">
-            <Trash2 :size="13" />
-            <span>{{ t('themePanel.removeConfirmBtn') }}</span>
-          </button>
-        </div>
-      </div>
-    </div>
+    <ThemeRemoveConfirmModal
+      :pack="pendingRemovePack"
+      @cancel="cancelRemove"
+      @confirm="confirmRemove"
+    />
   </div>
 </template>

@@ -27,8 +27,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
-  <dialog :class="['modal', { 'modal-open': show }]">
-    <div class="modal-box max-w-md w-full p-0 overflow-hidden rounded-2xl border border-[var(--v2-border-strong)]">
+  <div v-if="show" class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs" @click.self="close">
+    <div role="dialog" aria-modal="true" class="v2-panel max-w-md w-full p-0 overflow-hidden rounded-2xl border border-[var(--v2-border-strong)] shadow-2xl">
       <div class="relative p-6 pb-4 border-b border-[var(--v2-border)] flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
           <div class="w-10 h-10 rounded-xl bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] flex items-center justify-center shrink-0">
@@ -65,8 +65,5 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </button>
       </div>
     </div>
-    <form method="dialog" class="modal-backdrop backdrop-blur-xs bg-black/60" @click="close">
-      <button class="cursor-default">{{ t('common.close') }}</button>
-    </form>
-  </dialog>
+  </div>
 </template>
