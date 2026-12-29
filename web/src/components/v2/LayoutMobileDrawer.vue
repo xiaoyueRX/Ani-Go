@@ -49,7 +49,7 @@ const { t, locale } = useI18n()
             <img src="/logo.png" alt="Ani-Go" class="w-7 h-7 rounded-lg object-cover border border-[var(--v2-border)]" />
             <span class="text-base font-bold tracking-tight text-[var(--v2-ink)]">Ani-Go</span>
           </div>
-          <button type="button" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--v2-surface-2)]" @click="emit('close')" aria-label="Close">
+          <button type="button" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--v2-surface-2)]" @click="emit('close')" :aria-label="t('common.close')">
             <X :size="17" />
           </button>
         </div>

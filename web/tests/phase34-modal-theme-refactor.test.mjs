@@ -17,6 +17,7 @@ test('Phase 34A: NotificationEditorModal slimmed <= 175L and preserves contracts
 
   const modal = read(modalPath)
   const fields = read(fieldsPath)
+  const webhookFields = read('src/components/notification/NotificationWebhookFields.vue')
   const qq = read(qqPath)
 
   // Parent contracts
@@ -26,11 +27,12 @@ test('Phase 34A: NotificationEditorModal slimmed <= 175L and preserves contracts
 
   // Child contracts & 375px / i18n polish
   assert.ok(fields.includes('<NotificationQQBindCard :ctx="ctx" />'))
-  assert.ok(fields.includes('flex-col sm:flex-row'), 'webhook header rows must stack cleanly at 375px')
+  assert.ok(webhookFields.includes('flex-col sm:flex-row'), 'webhook header rows must stack cleanly at 375px')
   assert.ok(qq.includes(`:alt="t('notifyCenter.qqBind.title')"`), 'QQ QR img alt must use i18n')
   assert.ok(!qq.includes('alt="QQ Bot QR Code"'))
   assert.ok(!/[\u4e00-\u9fa5]/.test(modal.replace(/<!--[\s\S]*?-->/g, '')))
   assert.ok(!/[\u4e00-\u9fa5]/.test(fields.replace(/<!--[\s\S]*?-->/g, '')))
+  assert.ok(!/[\u4e00-\u9fa5]/.test(webhookFields.replace(/<!--[\s\S]*?-->/g, '')))
   assert.ok(!/[\u4e00-\u9fa5]/.test(qq.replace(/<!--[\s\S]*?-->/g, '')))
 })
 

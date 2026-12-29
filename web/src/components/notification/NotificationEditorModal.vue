@@ -57,7 +57,7 @@ onBeforeUnmount(() => {
               v-model="ctx.formName"
               type="text"
               :placeholder="t('notifyCenter.channelNamePlaceholder')"
-              class="input input-sm input-bordered w-full bg-[var(--v2-surface-2)]"
+              class="v2-input v2-input-sm"
             />
           </div>
 

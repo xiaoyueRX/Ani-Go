@@ -90,9 +90,10 @@ test('Phase 52A: MediaSyncCleanupPanel 拆分至 <150L 并抽离 MediaSyncBgmHea
 
 test('Phase 52A: LayoutDesktopNav aria-expanded、SubscriptionDetail flex-wrap 与模板零硬编码中文', () => {
   const nav = read('src/components/v2/LayoutDesktopNav.vue')
+  const userMenu = read('src/components/v2/LayoutUserMenu.vue')
   const detail = read('src/views/SubscriptionDetail.vue')
 
-  assert.match(nav, /:aria-expanded="isUserMenuOpen"/)
+  assert.match(userMenu, /:aria-expanded="isUserMenuOpen"/)
   assert.match(nav, /:title="t\('nav\.engineOnline'\)"/)
   assert.match(detail, /v2-panel border-red-500\/35 bg-red-500\/10 text-red-400 p-4 flex flex-wrap items-start gap-3/)
 

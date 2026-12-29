@@ -61,6 +61,7 @@ defineExpose({
           v-if="query"
           type="button"
           class="p-1.5 rounded-lg text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)] mr-1 shrink-0"
+          :aria-label="$t('common.close')"
           @click="emit('clear')"
         >
           <X :size="15" />
@@ -186,7 +187,7 @@ defineExpose({
             <RefreshCw :size="13" />
             <span>{{ $t('search.error.retry') }}</span>
           </button>
-          <button type="button" class="p-1 rounded hover:bg-red-500/20 shrink-0" @click="emit('clear-error')">
+          <button type="button" class="p-1 rounded hover:bg-red-500/20 shrink-0" :aria-label="$t('common.close')" @click="emit('clear-error')">
             <X :size="14" />
           </button>
         </div>
