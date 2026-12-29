@@ -37,11 +37,16 @@ test('Phase 9: Schedule.vue 拆分为 3 个子组件且保留核心契约与 Esc
   assert.match(detailModal, /max-h-\[90vh\] overflow-y-auto/, 'ScheduleDetailModal 应限制最大高度并可滚动')
   assert.match(detailModal, /@cancel\.prevent/, 'ScheduleDetailModal 应处理 dialog cancel/Escape')
 
-  const subModals = read('src/components/schedule/ScheduleSubgroupModals.vue')
+  const subModals = [
+    read('src/components/schedule/ScheduleSubgroupModals.vue'),
+    read('src/components/schedule/ScheduleSubgroupPickerDialog.vue'),
+    read('src/components/schedule/ScheduleBatchResultDialog.vue'),
+    read('src/components/schedule/ScheduleSubgroupPromptDialog.vue'),
+  ].join('\n')
   const scrollMatches = subModals.match(/max-h-\[90vh\] overflow-y-auto/g) || []
-  assert.equal(scrollMatches.length, 4, `ScheduleSubgroupModals 全部 4 个弹窗应含 max-h-[90vh] overflow-y-auto，当前 ${scrollMatches.length}`)
+  assert.equal(scrollMatches.length, 3, `ScheduleSubgroupModals 拆分后 3 个弹窗组件应含 max-h-[90vh] overflow-y-auto，当前 ${scrollMatches.length}`)
   const cancelMatches = subModals.match(/@cancel\.prevent/g) || []
-  assert.equal(cancelMatches.length, 4, `ScheduleSubgroupModals 全部 4 个弹窗应处理 @cancel.prevent，当前 ${cancelMatches.length}`)
+  assert.equal(cancelMatches.length, 3, `ScheduleSubgroupModals 拆分后 3 个弹窗组件应处理 @cancel.prevent，当前 ${cancelMatches.length}`)
 })
 
 test('Phase 9: SubscriptionDetail.vue 仅抽离底部 3 个弹窗且严守 7 处既有契约', () => {

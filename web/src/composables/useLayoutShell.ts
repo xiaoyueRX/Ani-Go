@@ -32,6 +32,8 @@ export interface UseLayoutShellOptions {
   avatarBroken: Ref<boolean>
   bgmTokenExpired: Ref<boolean>
   dismissBgmTokenAlert: Ref<boolean>
+  bgmCooldownRemainingSec?: Ref<number>
+  bgmAuthCooldownStep?: Ref<number>
   unreadAlertCount: Ref<number>
 }
 
@@ -87,9 +89,18 @@ export function useLayoutShell(opts: UseLayoutShellOptions) {
   const userInitial = computed(() => (opts.username.value?.trim().slice(0, 1).toUpperCase() || 'A'))
 
   function onBgmTokenStatusUpdated(event: Event) {
-    const st = (event as CustomEvent).detail?.status
+    const detail = (event as CustomEvent).detail
+    const st = detail?.status
     opts.bgmTokenExpired.value = st === 'expired'
-    if (st === 'expired') opts.dismissBgmTokenAlert.value = false
+    if (st === 'expired') {
+      opts.dismissBgmTokenAlert.value = false
+      if (opts.bgmCooldownRemainingSec) opts.bgmCooldownRemainingSec.value = Number(detail?.cooldownRemainingSec) || 0
+      if (opts.bgmAuthCooldownStep) opts.bgmAuthCooldownStep.value = Number(detail?.authCooldownStep) || 0
+    } else if (st === 'valid' || st === 'unconfigured') {
+      opts.dismissBgmTokenAlert.value = false
+      if (opts.bgmCooldownRemainingSec) opts.bgmCooldownRemainingSec.value = 0
+      if (opts.bgmAuthCooldownStep) opts.bgmAuthCooldownStep.value = 0
+    }
   }
 
   function onAlertsUnreadUpdated(event: Event) {

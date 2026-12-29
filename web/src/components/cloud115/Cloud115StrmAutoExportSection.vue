@@ -61,7 +61,7 @@ function onIntervalInput(event: Event) {
   </div>
 
   <div
-    v-if="autoStatus && (autoStatus.last_run_at || autoStatus.exported_tasks > 0 || autoStatus.failed_tasks > 0)"
+    v-if="autoStatus && (autoStatus.last_run_at || autoStatus.exported_tasks > 0 || autoStatus.failed_tasks > 0 || autoStatus.retry_exhausted > 0)"
     class="space-y-0.5 rounded bg-base-200/60 p-2 text-[11px] text-[var(--v2-ink-muted)]"
   >
     <div class="font-semibold text-[var(--v2-ink)]">{{ t('settings.cloud115.strmAutoStatusTitle') }}</div>
@@ -69,9 +69,10 @@ function onIntervalInput(event: Event) {
     <div>
       {{ t('settings.cloud115.strmAutoExportedCount', { tasks: autoStatus.exported_tasks, total: autoStatus.total_exported }) }}
       <span v-if="autoStatus.failed_tasks > 0"> · {{ t('settings.cloud115.strmAutoFailedCount', { count: autoStatus.failed_tasks }) }}</span>
+      <span v-if="autoStatus.retry_exhausted > 0" data-testid="strm-auto-retry-exhausted"> · {{ t('settings.cloud115.strmAutoRetryExhausted', { count: autoStatus.retry_exhausted }) }}</span>
     </div>
     <div v-if="autoStatus.last_refreshed" class="text-success">{{ t('settings.cloud115.strmAutoRefreshed') }}</div>
     <div v-if="autoStatus.last_refresh_error" class="text-error">{{ t('settings.cloud115.strmAutoRefreshError', { error: autoStatus.last_refresh_error }) }}</div>
-    <div v-if="autoStatus.last_error" class="text-error break-all">{{ autoStatus.last_error }}</div>
+    <div v-if="autoStatus.last_error" class="text-error break-words">{{ autoStatus.last_error }}</div>
   </div>
 </template>

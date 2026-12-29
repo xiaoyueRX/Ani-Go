@@ -1175,6 +1175,20 @@ func (p *BGMTVProvider) AuthCooldownStatus() (bool, time.Duration, uint64) {
 	return true, p.authCooldownUntil.Sub(now), uint64(p.authCooldownSkipped)
 }
 
+// AuthCooldownStep 返回当前 401/403 冷却退避阶梯（1-based；未处于冷却时返回 0）。
+func (p *BGMTVProvider) AuthCooldownStep() int {
+	if p == nil {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := p.now()
+	if p.authCooldownUntil.IsZero() || !now.Before(p.authCooldownUntil) {
+		return 0
+	}
+	return p.authCooldownStep
+}
+
 // ResetAuthCooldown 清空鉴权失败冷却状态（供测试或手动重连使用）。
 func (p *BGMTVProvider) ResetAuthCooldown() {
 	p.mu.Lock()

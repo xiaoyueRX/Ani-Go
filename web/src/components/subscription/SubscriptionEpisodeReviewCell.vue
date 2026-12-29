@@ -38,7 +38,7 @@ const { t } = useI18n({ useScope: 'global' })
     <button
       v-if="ep.can_retry_organize"
       type="button"
-      class="btn btn-outline btn-warning btn-xs"
+      class="v2-btn v2-btn-sm border-amber-500/40 text-amber-400 hover:bg-amber-500/10"
       :disabled="updatingEps.has(ep.id) || bulkActionLoading"
       @click="retryOrganize(ep)"
     >
@@ -60,7 +60,7 @@ const { t } = useI18n({ useScope: 'global' })
           </label>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button type="submit" class="btn btn-outline btn-warning btn-xs" :disabled="!validAssignment">
+          <button type="submit" class="v2-btn v2-btn-sm border-amber-500/40 text-amber-400 hover:bg-amber-500/10" :disabled="!validAssignment">
             {{ t('detail.review.assignAndRetry') }}
           </button>
           <button type="button" class="btn btn-ghost btn-xs" @click="clearAssignment">
@@ -73,7 +73,7 @@ const { t } = useI18n({ useScope: 'global' })
       <button
         v-if="reviewConfirmation(ep) === 'assign'"
         type="button"
-        class="btn btn-outline btn-warning btn-xs"
+        class="v2-btn v2-btn-sm border-amber-500/40 text-amber-400 hover:bg-amber-500/10"
         :disabled="updatingEps.has(ep.id) || bulkActionLoading"
         @click="editAssignment(ep)"
       >
@@ -82,7 +82,7 @@ const { t } = useI18n({ useScope: 'global' })
       <button
         v-else-if="reviewConfirmation(ep) === 'movie'"
         type="button"
-        class="btn btn-outline btn-warning btn-xs h-auto min-h-6 whitespace-normal"
+        class="v2-btn v2-btn-sm border-amber-500/40 text-amber-400 hover:bg-amber-500/10 h-auto min-h-6 whitespace-normal"
         :disabled="updatingEps.has(ep.id) || bulkActionLoading"
         @click="retryOrganize(ep, { confirm_movie: true })"
       >

@@ -128,7 +128,7 @@ onMounted(loadConfig)
         <div class="h-8 w-full rounded bg-[var(--v2-surface-2)]"></div>
         <div class="h-6 w-24 rounded bg-[var(--v2-surface-2)]"></div>
       </div>
-      <button v-else type="button" class="btn btn-outline btn-xs" :disabled="busy" @click="loadConfig">
+      <button v-else type="button" class="v2-btn v2-btn-sm" :disabled="busy" @click="loadConfig">
         {{ copy('retryConfig') }}
       </button>
       <form v-if="config && config.source !== 'environment'" class="space-y-2" @submit.prevent="updateToken('save')">
@@ -142,7 +142,7 @@ onMounted(loadConfig)
         </label>
         <div class="flex flex-wrap gap-2">
           <button type="submit" class="btn btn-primary btn-xs" :disabled="busy || !tokenInput.trim()">{{ copy('saveToken') }}</button>
-          <button v-if="config.source === 'stored'" type="button" class="btn btn-outline btn-xs" :disabled="busy" @click="updateToken('clear')">
+          <button v-if="config.source === 'stored'" type="button" class="v2-btn v2-btn-sm" :disabled="busy" @click="updateToken('clear')">
             {{ copy('clearToken') }}
           </button>
         </div>

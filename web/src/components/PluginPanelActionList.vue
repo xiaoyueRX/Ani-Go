@@ -74,8 +74,8 @@ const copy = (key: string) => t('settings.pluginPanel.' + key)
           <h4 v-if="action.result === 'tasks'" class="font-semibold">{{ label(action.label) }}</h4>
           <button
             type="submit"
-            class="btn btn-xs h-auto min-h-6 max-w-full whitespace-normal [overflow-wrap:anywhere]"
-            :class="action.result === 'tasks' ? 'btn-outline' : 'btn-primary'"
+            class="v2-btn v2-btn-sm h-auto min-h-6 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+            :class="action.result === 'tasks' ? 'v2-btn' : 'v2-btn-primary'"
             :disabled="busy || (!!action.input && !inputs[action.id]?.trim())"
           >
             {{ action.result === 'tasks' ? t('common.refresh') : label(action.label) }}
@@ -96,7 +96,7 @@ const copy = (key: string) => t('settings.pluginPanel.' + key)
                 <button type="button" class="btn btn-ghost btn-xs" :disabled="strmBusy || busy" @click="emit('exportStrm', task, true)">
                   {{ t('settings.cloud115.strmPreviewBtn') }}
                 </button>
-                <button type="button" class="btn btn-outline btn-xs" :disabled="strmBusy || busy" @click="emit('exportStrm', task, false)">
+                <button type="button" class="v2-btn v2-btn-sm" :disabled="strmBusy || busy" @click="emit('exportStrm', task, false)">
                   {{ t('settings.cloud115.strmExportBtn') }}
                 </button>
               </div>

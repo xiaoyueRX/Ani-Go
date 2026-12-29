@@ -93,6 +93,13 @@ func (s *Server) resolveLiveBGMProvider(overrideToken string) *metadata.BGMTVPro
 // Bangumi Token 守护 API
 // ============================================================
 
+type bgmTokenStatusResponse struct {
+	mediasync.BGMTokenStatus
+	AuthCooldownActive       bool  `json:"auth_cooldown_active,omitempty"`
+	AuthCooldownRemainingSec int64 `json:"auth_cooldown_remaining_sec,omitempty"`
+	AuthCooldownStep         int   `json:"auth_cooldown_step,omitempty"`
+}
+
 // handleGetBGMTokenStatus 查询 Bangumi Token 守护持久化状态
 // GET /api/bgm/token/status
 func (s *Server) handleGetBGMTokenStatus(w http.ResponseWriter, r *http.Request) {
@@ -103,7 +110,19 @@ func (s *Server) handleGetBGMTokenStatus(w http.ResponseWriter, r *http.Request)
 	}
 	provider := s.resolveLiveBGMProvider("")
 	st := mediasync.LoadBGMTokenStatus(database.DB, provider.HasUserToken())
-	writeJSON(w, http.StatusOK, st)
+	resp := bgmTokenStatusResponse{BGMTokenStatus: st}
+	if provider != nil {
+		if active, rem, _ := provider.AuthCooldownStatus(); active {
+			resp.AuthCooldownActive = true
+			remSec := int64(rem.Round(time.Second) / time.Second)
+			if remSec < 1 {
+				remSec = 1
+			}
+			resp.AuthCooldownRemainingSec = remSec
+			resp.AuthCooldownStep = provider.AuthCooldownStep()
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 type bgmTokenCheckRequest struct {

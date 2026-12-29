@@ -17,6 +17,9 @@ export interface BGMTokenStatus {
   message?: string
   error?: string
   trigger?: string
+  auth_cooldown_active?: boolean
+  auth_cooldown_remaining_sec?: number
+  auth_cooldown_step?: number
 }
 
 export interface MediaSyncReport {
@@ -247,9 +250,18 @@ export function buildCleanupPayload(cleanupForm: CleanupFormState) {
   }
 }
 
-export function emitBgmStatusUpdated(status: string | undefined) {
+export function emitBgmStatusUpdated(
+  status: string | undefined,
+  meta?: { auth_cooldown_remaining_sec?: number; auth_cooldown_step?: number },
+) {
   if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined' && status) {
-    window.dispatchEvent?.(new CustomEvent('anigo-bgm-token-status-updated', { detail: { status } }))
+    window.dispatchEvent?.(new CustomEvent('anigo-bgm-token-status-updated', {
+      detail: {
+        status,
+        cooldownRemainingSec: meta?.auth_cooldown_remaining_sec ?? 0,
+        authCooldownStep: meta?.auth_cooldown_step ?? 0,
+      },
+    }))
   }
 }
 
@@ -358,7 +370,7 @@ export function useMediaSyncCleanup(bgmRefreshTick?: () => number | undefined) {
       const { data } = await request.get('/bgm/token/status')
       if (data && typeof data === 'object') {
         bgmStatus.value = data
-        emitBgmStatusUpdated(data.status)
+        emitBgmStatusUpdated(data.status, data)
       }
       refreshPanelError()
     } catch (err: any) {
@@ -410,7 +422,7 @@ export function useMediaSyncCleanup(bgmRefreshTick?: () => number | undefined) {
       const errors: string[] = []
       if (bgmRes.status === 'fulfilled' && bgmRes.value?.data) {
         bgmStatus.value = bgmRes.value.data
-        emitBgmStatusUpdated(bgmRes.value.data.status)
+        emitBgmStatusUpdated(bgmRes.value.data.status, bgmRes.value.data)
       } else if (bgmRes.status === 'rejected') {
         bgmError.value = extractErrMsg(bgmRes.reason, 'settings.syncCleanup.loadFailed')
         errors.push(bgmError.value)
@@ -444,7 +456,7 @@ export function useMediaSyncCleanup(bgmRefreshTick?: () => number | undefined) {
     try {
       const { data } = await request.post('/bgm/token/check', {})
       bgmStatus.value = data
-      emitBgmStatusUpdated(data?.status)
+      emitBgmStatusUpdated(data?.status, data)
       if (data.status === 'valid') {
         window.showToast?.(t('settings.syncCleanup.bgmCheckValidToast'), 'success')
       } else if (data.status === 'expired') {

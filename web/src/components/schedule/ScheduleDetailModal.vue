@@ -41,7 +41,7 @@ const emit = defineEmits<{
       class="modal-box w-[calc(100vw-1.5rem)] sm:w-full max-w-md md:max-w-3xl p-0 max-h-[90vh] overflow-y-auto md:overflow-hidden md:max-h-[600px] flex flex-col md:flex-row"
     >
       <!-- 桌面端左侧竖版海报栏 -->
-      <div class="hidden md:block md:w-[270px] lg:w-[290px] shrink-0 relative bg-[var(--v2-surface-2)] border-r border-[var(--v2-border)] min-h-[420px]">
+      <div class="hidden md:block md:w-[220px] lg:w-[290px] shrink-0 relative bg-[var(--v2-surface-2)] border-r border-[var(--v2-border)] min-h-[420px]">
         <img
           v-if="coverUrl"
           :src="coverUrl"
@@ -164,11 +164,11 @@ const emit = defineEmits<{
               <span class="truncate">{{ modalSubscribing ? $t('schedule.modal.subscribing') : $t('schedule.modal.directSub') }}</span>
               <span v-if="!modalSubscribing && modalSelectedSubgroups.size > 0" class="font-mono text-[11px] opacity-85 shrink-0">({{ modalSelectedSubgroups.size }})</span>
             </button>
-            <button type="button" class="v2-btn shrink-0 px-2.5 sm:px-3" :title="$t('schedule.modal.customRules')" @click="emit('openCustomForm')">
+            <button type="button" class="v2-btn shrink-0 px-2.5 sm:px-3" :title="$t('schedule.modal.customRules')" :aria-label="$t('schedule.modal.customRules')" @click="emit('openCustomForm')">
               <SlidersHorizontal :size="14" />
               <span class="hidden sm:inline">{{ $t('schedule.modal.customRules') }}</span>
             </button>
-            <button type="button" class="v2-btn shrink-0 px-2.5 sm:px-3" :title="$t('schedule.modal.searchAndSub')" @click="emit('searchAnime', selectedItem?.title || '')">
+            <button type="button" class="v2-btn shrink-0 px-2.5 sm:px-3" :title="$t('schedule.modal.searchAndSub')" :aria-label="$t('schedule.modal.searchAndSub')" @click="emit('searchAnime', selectedItem?.title || '')">
               <Search :size="14" />
             </button>
           </div>

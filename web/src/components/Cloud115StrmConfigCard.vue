@@ -32,7 +32,7 @@ function patchConfig(partial: Partial<StrmConfig>) {
   <div class="space-y-2 border-t border-[var(--v2-border)] pt-2">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h4 class="font-semibold">{{ t('settings.cloud115.strmTitle') }}</h4>
-      <button type="button" class="btn btn-outline btn-xs" :disabled="busy" @click="emit('toggle')">
+      <button type="button" class="v2-btn v2-btn-sm" :disabled="busy" @click="emit('toggle')">
         {{ t('settings.cloud115.strmToggle') }}
       </button>
     </div>
@@ -55,7 +55,7 @@ function patchConfig(partial: Partial<StrmConfig>) {
       <button
         type="button"
         data-testid="cloud115-strm-retry"
-        class="btn btn-outline btn-xs shrink-0"
+        class="v2-btn v2-btn-sm shrink-0"
         :disabled="busy"
         @click="emit('retry')"
       >

@@ -50,7 +50,7 @@ const { t } = useI18n({ useScope: 'global' })
           <button
             v-if="row.status === 'missing'"
             type="button"
-            class="btn btn-outline btn-xs self-start sm:self-center shrink-0"
+            class="v2-btn v2-btn-sm self-start sm:self-center shrink-0"
             :disabled="verifyingFiles || bulkActionLoading || updatingEps.has(row.id)"
             @click="restoreFile(row)"
           >

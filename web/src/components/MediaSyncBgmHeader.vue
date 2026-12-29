@@ -65,6 +65,9 @@ const emit = defineEmits<{
         <AlertTriangle :size="14" class="shrink-0" />
         <span>{{ $t('settings.syncCleanup.bgmGuideTitle') }}</span>
       </div>
+      <p v-if="bgmStatus.auth_cooldown_remaining_sec && bgmStatus.auth_cooldown_remaining_sec > 0" data-testid="bgm-header-cooldown-hint" class="text-[11px] font-mono text-amber-200 break-words">
+        {{ $t('settings.syncCleanup.bgmAuthCooldownActive', { sec: bgmStatus.auth_cooldown_remaining_sec, step: bgmStatus.auth_cooldown_step || 1 }) }}
+      </p>
       <ol class="list-decimal list-inside space-y-1 text-[11px] opacity-90 pl-1">
         <li>{{ $t('settings.syncCleanup.bgmGuideStep1') }}</li>
         <li>{{ $t('settings.syncCleanup.bgmGuideStep2') }}</li>

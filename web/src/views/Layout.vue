@@ -25,12 +25,14 @@ const isDefaultPassword = ref(false)
 const dismissDefaultPasswordAlert = ref(false)
 const bgmTokenExpired = ref(false)
 const dismissBgmTokenAlert = ref(false)
+const bgmCooldownRemainingSec = ref(0)
+const bgmAuthCooldownStep = ref(0)
 const unreadAlertCount = ref(0)
 
 const {
   currentTheme, emitWindowEvent, toggleTheme, toasts,
   resolvedAvatarSrc, userInitial, bindShellListeners, unbindShellListeners,
-} = useLayoutShell({ username, userAvatar, avatarBroken, bgmTokenExpired, dismissBgmTokenAlert, unreadAlertCount })
+} = useLayoutShell({ username, userAvatar, avatarBroken, bgmTokenExpired, dismissBgmTokenAlert, bgmCooldownRemainingSec, bgmAuthCooldownStep, unreadAlertCount })
 
 const { currentVersion, latestVersion, hasNewVersion, checkGitHubUpdate, updating, updateProgress, triggerUpdate, canSelfUpdate } = useVersion()
 
@@ -145,7 +147,7 @@ const themeLabel = computed(() => (currentTheme.value === 'anigo-dark' ? t('nav.
       </div>
     </header>
 
-    <LayoutAlertBanners :show-default-password-alert="isDefaultPassword && !dismissDefaultPasswordAlert" :show-bgm-token-expired-alert="bgmTokenExpired && !dismissBgmTokenAlert" @dismiss-default-password="dismissDefaultPasswordAlert = true" @dismiss-bgm-token="dismissBgmTokenAlert = true" />
+    <LayoutAlertBanners :show-default-password-alert="isDefaultPassword && !dismissDefaultPasswordAlert" :show-bgm-token-expired-alert="bgmTokenExpired && !dismissBgmTokenAlert" :cooldown-remaining-sec="bgmCooldownRemainingSec" :auth-cooldown-step="bgmAuthCooldownStep" @dismiss-default-password="dismissDefaultPasswordAlert = true" @dismiss-bgm-token="dismissBgmTokenAlert = true" />
 
     <main class="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-24 lg:pb-10 max-w-[1440px] mx-auto w-full min-w-0 overflow-x-hidden">
       <router-view v-slot="{ Component }">

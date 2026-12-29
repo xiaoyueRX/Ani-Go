@@ -5,6 +5,8 @@ import { TriangleAlert, X } from 'lucide-vue-next'
 defineProps<{
   showDefaultPasswordAlert: boolean
   showBgmTokenExpiredAlert: boolean
+  cooldownRemainingSec?: number
+  authCooldownStep?: number
 }>()
 
 const emit = defineEmits<{
@@ -39,7 +41,7 @@ const { t } = useI18n()
     <div class="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
       <div class="flex items-center gap-2 min-w-0">
         <TriangleAlert :size="15" class="shrink-0" />
-        <span class="truncate">{{ t('nav.bgmExpired.message') }}</span>
+        <span class="truncate" data-testid="bgm-expired-banner-text">{{ cooldownRemainingSec && cooldownRemainingSec > 0 ? t('settings.syncCleanup.bgmAuthCooldownActive', { sec: cooldownRemainingSec, step: authCooldownStep || 1 }) : t('nav.bgmExpired.message') }}</span>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <router-link to="/settings?tab=bangumi" class="px-2.5 py-1 rounded-md bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs font-semibold transition-colors whitespace-nowrap">

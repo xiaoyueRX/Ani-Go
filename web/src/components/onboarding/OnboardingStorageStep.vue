@@ -48,10 +48,10 @@ function applyPreset(key: 'fnos' | 'synology' | 'linux' | 'windows') {
     <div class="space-y-2">
       <label class="text-xs font-black text-base-content/70 uppercase tracking-wider">{{ $t('wizard.storage.presetLabel') }}</label>
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <button type="button" @click="applyPreset('fnos')" class="btn btn-outline btn-sm rounded-xl font-bold text-xs hover:btn-primary">{{ $t('wizardP5.presetFnos') }}</button>
-        <button type="button" @click="applyPreset('synology')" class="btn btn-outline btn-sm rounded-xl font-bold text-xs hover:btn-primary">{{ $t('wizardP5.presetSynology') }}</button>
-        <button type="button" @click="applyPreset('linux')" class="btn btn-outline btn-sm rounded-xl font-bold text-xs hover:btn-primary">{{ $t('wizardP5.presetLinux') }}</button>
-        <button type="button" @click="applyPreset('windows')" class="btn btn-outline btn-sm rounded-xl font-bold text-xs hover:btn-primary">{{ $t('wizardP5.presetWindows') }}</button>
+        <button type="button" @click="applyPreset('fnos')" class="v2-btn v2-btn-sm rounded-xl font-bold text-xs hover:btn-primary">{{ $t('wizardP5.presetFnos') }}</button>
+        <button type="button" @click="applyPreset('synology')" class="v2-btn v2-btn-sm rounded-xl font-bold text-xs hover:btn-primary">{{ $t('wizardP5.presetSynology') }}</button>
+        <button type="button" @click="applyPreset('linux')" class="v2-btn v2-btn-sm rounded-xl font-bold text-xs hover:btn-primary">{{ $t('wizardP5.presetLinux') }}</button>
+        <button type="button" @click="applyPreset('windows')" class="v2-btn v2-btn-sm rounded-xl font-bold text-xs hover:btn-primary">{{ $t('wizardP5.presetWindows') }}</button>
       </div>
     </div>
 

@@ -33,7 +33,7 @@ test('Phase 8: Search.vue 拆分为 4 个展示子组件且行数收敛至 < 550
 })
 
 test('Phase 8: Search 子组件具备 375px 移动端防溢出与紧凑布局类', () => {
-  const sourceBar = read('src/components/search/SearchSourceBar.vue')
+  const sourceBar = read('src/components/search/SearchSourceBar.vue') + '\n' + read('src/components/search/SearchSourceToggles.vue')
   assert.match(sourceBar, /overflow-x-auto/, '多源开关条窄屏应支持横向平滑滚动')
   assert.match(sourceBar, /flex-nowrap sm:flex-wrap/, '多源开关条窄屏应不换行横滑、桌面端可换行')
 

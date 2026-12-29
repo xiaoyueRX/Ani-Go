@@ -33,9 +33,9 @@ const emit = defineEmits<{
     </div>
 
     <div class="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2">
-      <button type="button" @click="emit('update:dlType', 'qbittorrent')" class="btn btn-sm rounded-xl font-bold text-xs" :class="dlType === 'qbittorrent' ? 'btn-primary' : 'btn-outline'">qBittorrent</button>
-      <button type="button" @click="emit('update:dlType', 'transmission')" class="btn btn-sm rounded-xl font-bold text-xs" :class="dlType === 'transmission' ? 'btn-primary' : 'btn-outline'">Transmission</button>
-      <button type="button" @click="emit('update:dlType', 'aria2')" class="btn btn-sm rounded-xl font-bold text-xs" :class="dlType === 'aria2' ? 'btn-primary' : 'btn-outline'">Aria2</button>
+      <button type="button" @click="emit('update:dlType', 'qbittorrent')" class="v2-btn v2-btn-sm rounded-xl font-bold text-xs" :class="dlType === 'qbittorrent' ? 'v2-btn-primary' : 'v2-btn'">qBittorrent</button>
+      <button type="button" @click="emit('update:dlType', 'transmission')" class="v2-btn v2-btn-sm rounded-xl font-bold text-xs" :class="dlType === 'transmission' ? 'v2-btn-primary' : 'v2-btn'">Transmission</button>
+      <button type="button" @click="emit('update:dlType', 'aria2')" class="v2-btn v2-btn-sm rounded-xl font-bold text-xs" :class="dlType === 'aria2' ? 'v2-btn-primary' : 'v2-btn'">Aria2</button>
     </div>
 
     <div class="space-y-3.5">
@@ -61,7 +61,7 @@ const emit = defineEmits<{
       </div>
 
       <div class="pt-2 flex flex-wrap items-center justify-between gap-2">
-        <button type="button" @click="emit('test')" :disabled="dlTesting" class="btn btn-outline btn-sm rounded-xl font-bold gap-2 text-xs">
+        <button type="button" @click="emit('test')" :disabled="dlTesting" class="v2-btn v2-btn-sm rounded-xl font-bold gap-2 text-xs">
           <RefreshCw v-if="dlTesting" :size="13" class="animate-spin" />
           <HardDrive v-else :size="13" />
           <span>{{ dlTesting ? $t('wizard.downloader.testing') : $t('wizard.downloader.testBtn') }}</span>
