@@ -87,13 +87,13 @@ const copy = (key: string) => t('settings.pluginPanel.' + key)
         <div v-for="i in 3" :key="i" class="h-4 w-full rounded bg-[var(--v2-surface-2)]"></div>
       </div>
       <template v-else-if="result">
-        <ul v-if="result.tasks.length" class="divide-y divide-base-content/10">
+        <ul v-if="result.tasks.length" class="divide-y divide-[var(--v2-border)]">
           <li v-for="task in result.tasks" :key="task.info_hash" class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 py-1.5 min-w-0">
             <span class="min-w-0 flex-1 break-all [overflow-wrap:anywhere]">{{ task.name || task.info_hash }}</span>
             <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0">
               <span class="whitespace-nowrap">{{ copy('status.' + task.status) }} · {{ task.progress }}%</span>
               <div v-if="isCloud115 && task.status === 'completed'" class="flex flex-wrap items-center gap-1.5">
-                <button type="button" class="btn btn-ghost btn-xs" :disabled="strmBusy || busy" @click="emit('exportStrm', task, true)">
+                <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" :disabled="strmBusy || busy" @click="emit('exportStrm', task, true)">
                   {{ t('settings.cloud115.strmPreviewBtn') }}
                 </button>
                 <button type="button" class="v2-btn v2-btn-sm" :disabled="strmBusy || busy" @click="emit('exportStrm', task, false)">
@@ -105,9 +105,9 @@ const copy = (key: string) => t('settings.pluginPanel.' + key)
         </ul>
         <p v-else>{{ copy('empty') }}</p>
         <div v-if="result.page_count > 1" class="flex flex-wrap items-center justify-between gap-2">
-          <button class="btn btn-ghost btn-xs" :disabled="busy || result.page <= 1" @click="emit('execute', action, result.page - 1)">{{ copy('previous') }}</button>
+          <button class="v2-btn v2-btn-ghost v2-btn-sm" :disabled="busy || result.page <= 1" @click="emit('execute', action, result.page - 1)">{{ copy('previous') }}</button>
           <span class="whitespace-nowrap">{{ t('settings.pluginPanel.page', { page: result.page, count: result.page_count }) }}</span>
-          <button class="btn btn-ghost btn-xs" :disabled="busy || result.page >= result.page_count" @click="emit('execute', action, result.page + 1)">{{ copy('next') }}</button>
+          <button class="v2-btn v2-btn-ghost v2-btn-sm" :disabled="busy || result.page >= result.page_count" @click="emit('execute', action, result.page + 1)">{{ copy('next') }}</button>
         </div>
       </template>
     </div>
@@ -115,7 +115,7 @@ const copy = (key: string) => t('settings.pluginPanel.' + key)
     <div v-if="isCloud115 && (strmNotice || strmError || strmExportResult)" class="space-y-1.5 border-t border-[var(--v2-border)] pt-2">
       <p v-if="strmNotice" role="status" class="text-success break-words">{{ strmNotice }}</p>
       <p v-if="strmError" role="alert" class="text-error break-words">{{ strmError }}</p>
-      <ul v-if="strmExportResult && strmExportResult.items.length" class="space-y-1 rounded bg-base-200/60 p-2 font-mono text-[11px] max-h-60 overflow-y-auto">
+      <ul v-if="strmExportResult && strmExportResult.items.length" class="space-y-1 rounded bg-[var(--v2-surface-2)]/60 p-2 font-mono text-[11px] max-h-60 overflow-y-auto">
         <li v-for="item in strmExportResult.items.slice(0, 10)" :key="item.cloud_path" class="break-all [overflow-wrap:anywhere]">
           <span class="font-semibold">[{{ item.status }}]</span> {{ item.strm_path || item.source_name }}
           <span v-if="item.target_url" class="block break-all [overflow-wrap:anywhere] text-[var(--v2-ink-muted)]">→ {{ item.target_url }}</span>

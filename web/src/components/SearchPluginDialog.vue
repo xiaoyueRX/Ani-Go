@@ -62,13 +62,13 @@ onUnmounted(session.abort)
 </script>
 
 <template>
-  <dialog ref="dialog" class="modal" aria-labelledby="search-plugin-heading" @cancel="busy && $event.preventDefault()" @close="emit('close')">
-    <form class="modal-box space-y-4" :aria-busy="busy" @submit.prevent="send">
+  <dialog ref="dialog" class="m-auto w-full max-w-md bg-transparent p-4 backdrop:bg-black/60 backdrop:backdrop-blur-xs" aria-labelledby="search-plugin-heading" @cancel="busy && $event.preventDefault()" @close="emit('close')">
+    <form class="v2-panel w-full p-5 space-y-4" :aria-busy="busy" @submit.prevent="send">
       <h2 id="search-plugin-heading" class="text-lg font-bold">{{ t('search.plugin.open') }}</h2>
       <p class="break-words text-sm">{{ item.title }}</p>
       <label v-if="targets.length > 1" class="block">
         <span class="mb-1 block text-sm font-semibold">{{ t('search.plugin.destination') }}</span>
-        <select v-model="selected" class="select w-full" :disabled="busy || !!message" @change="error = ''">
+        <select v-model="selected" class="v2-input v2-input-sm w-full" :disabled="busy || !!message" @change="error = ''">
           <option v-for="(provider, index) in targets" :key="index" :value="index">
             {{ provider.name }} · {{ label(provider, provider.label) }}
           </option>
@@ -79,16 +79,16 @@ onUnmounted(session.abort)
         <p class="text-xs text-[var(--v2-ink-muted)]">{{ t(target.official ? 'settings.plugins.official' : 'settings.plugins.community') }}</p>
         <p v-if="target.url" dir="ltr" class="break-all text-xs font-mono text-[var(--v2-ink-subtle)]">{{ target.url }}</p>
       </div>
-      <p v-if="message" role="status" class="break-words text-sm text-success">{{ message }}</p>
+      <p v-if="message" role="status" class="break-words text-sm text-emerald-400">{{ message }}</p>
       <div v-if="error" role="alert" class="space-y-1 text-sm">
-        <p class="text-error">{{ t(error) }}</p>
+        <p class="text-[var(--v2-error)]">{{ t(error) }}</p>
         <RouterLink v-if="error === 'search.plugin.unavailable' || error === 'settings.pluginPanel.authorizationFailed'"
-          class="link" to="/settings?tab=plugins">{{ t('search.plugin.settings') }}</RouterLink>
+          class="underline text-[var(--v2-accent)]" to="/settings?tab=plugins">{{ t('search.plugin.settings') }}</RouterLink>
       </div>
-      <div class="modal-action flex-wrap">
-        <button type="button" class="btn btn-ghost" :disabled="busy" @click="dialog?.close()">{{ t('common.close') }}</button>
-        <button v-if="!message" type="submit" class="btn btn-primary" :disabled="busy || !target">
-          <span v-if="busy" class="loading loading-spinner loading-xs"></span>{{ t('search.plugin.send') }}
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+        <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" :disabled="busy" @click="dialog?.close()">{{ t('common.close') }}</button>
+        <button v-if="!message" type="submit" class="v2-btn v2-btn-primary v2-btn-sm" :disabled="busy || !target">
+          <Loader2 v-if="busy" :size="14" class="animate-spin" />{{ t('search.plugin.send') }}
         </button>
       </div>
     </form>

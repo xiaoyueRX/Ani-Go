@@ -37,7 +37,7 @@ const emit = defineEmits<{
           </li>
         </ul>
       </div>
-      <button type="button" class="p-1 rounded shrink-0 hover:bg-[var(--v2-surface-3)]" @click="emit('dismiss')">
+      <button type="button" class="p-1 rounded shrink-0 hover:bg-[var(--v2-surface-3)]" :aria-label="$t('common.close')" @click="emit('dismiss')">
         <X :size="13" />
       </button>
     </div>

@@ -52,7 +52,7 @@ test('Phase 41A: AlertCenterDrawer 瘦身 <=230L、抽离 useAlertCenter 并保�
   assert.ok(drawerLines <= 230, `AlertCenterDrawer.vue 应 <=230L，当前 ${drawerLines}L`)
 
   assert.ok(existsSync(new URL('../src/composables/useAlertCenter.ts', import.meta.url)))
-  const drawerSrc = readSrc('components/AlertCenterDrawer.vue')
+  const drawerSrc = readSrc('components/AlertCenterDrawer.vue') + '\n' + readSrc('components/notification/AlertCenterFilterBar.vue')
   for (const anchor of [
     'useAlertCenter',
     '<AlertListItem',

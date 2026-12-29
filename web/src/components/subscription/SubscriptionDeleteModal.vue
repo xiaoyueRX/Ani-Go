@@ -23,7 +23,7 @@ const { t } = useI18n()
     <div class="modal-box max-w-md max-h-[90vh] overflow-y-auto space-y-4">
       <div class="flex items-center justify-between border-b border-[var(--v2-border)] pb-3">
         <h3 class="text-base font-bold text-[var(--v2-ink)]">{{ t('detail.deleteModal.title') }}</h3>
-        <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2" :disabled="deleting" @click="emit('close')">
+        <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2" :aria-label="t('common.close')" :disabled="deleting" @click="emit('close')">
           <X :size="15" />
         </button>
       </div>

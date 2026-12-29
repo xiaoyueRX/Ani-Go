@@ -18,11 +18,12 @@ test('Phase 8: Search.vue 拆分为 4 个展示子组件且行数收敛至 < 550
   }
 
   const searchSrc = read('src/views/Search.vue')
+  const searchBundle = searchSrc + '\n' + read('src/components/search/SearchEmptyErrorState.vue')
   const lineCount = searchSrc.split(/\r?\n/).length
   assert.ok(lineCount < 550, `Search.vue 行数应 < 550，当前为 ${lineCount}`)
 
   for (const tag of ['<SearchSourceBar', '<SearchResultList', '<SearchIdlePanel', '<SearchGroupModal']) {
-    assert.ok(searchSrc.includes(tag), `Search.vue 应挂载 ${tag}`)
+    assert.ok(searchBundle.includes(tag), `Search.vue 应挂载 ${tag}`)
   }
 
   // 核心契约保留

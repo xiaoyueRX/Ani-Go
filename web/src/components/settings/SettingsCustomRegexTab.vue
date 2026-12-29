@@ -99,13 +99,13 @@ defineProps<{ ctx: any }>()
                 <div v-for="(item, idx) in ctx.rssInspectResult.items" :key="idx" class="v2-panel-muted p-3.5 space-y-2 text-xs">
                   <div class="font-semibold font-mono text-[var(--v2-ink)] break-all">{{ item.title }}</div>
                   <div class="flex flex-wrap items-center gap-1.5">
-                    <span v-if="item.parsed_title" class="badge badge-primary badge-xs">{{ item.parsed_title }}</span>
+                    <span v-if="item.parsed_title" class="v2-pill text-[10px] border-[var(--v2-accent)]/35 bg-[var(--v2-accent)]/12 text-[var(--v2-accent)]">{{ item.parsed_title }}</span>
                     <span v-if="item.episode > 0" class="v2-pill font-mono text-[10px]">E{{ item.episode }}</span>
                     <span v-if="item.season > 0" class="v2-pill font-mono text-[10px]">S{{ item.season }}</span>
                     <span v-if="item.subgroup" class="v2-pill font-mono text-[10px]">{{ item.subgroup }}</span>
                     <span v-if="item.resolution" class="v2-pill font-mono text-[10px]">{{ item.resolution }}</span>
-                    <span v-if="item.is_batch" class="badge badge-warning badge-xs">{{ $t('settings.p4.batchBadge') }}</span>
-                    <span v-if="item.is_special" class="badge badge-neutral badge-xs">SP/OVA</span>
+                    <span v-if="item.is_batch" class="v2-pill text-[10px] border-[var(--v2-warning)]/35 bg-[var(--v2-warning)]/12 text-[var(--v2-warning)]">{{ $t('settings.p4.batchBadge') }}</span>
+                    <span v-if="item.is_special" class="v2-pill font-mono text-[10px]">SP/OVA</span>
                   </div>
                   <div class="flex items-center justify-between text-[11px] font-mono text-[var(--v2-ink-subtle)] pt-1 border-t border-[var(--v2-border)]">
                     <span>{{ $t('settings.p10.pubDateLabel') }} {{ item.pub_date }}</span>

@@ -126,6 +126,7 @@ const emit = defineEmits<{
             />
             <button
               type="button"
+              :aria-label="$t('common.togglePasswordVisibility')"
               @click="emit('toggle-remote-qb-pass')"
               class="absolute right-1 top-1/2 -translate-y-1/2 min-w-8 min-h-8 flex items-center justify-center rounded text-[var(--v2-ink-subtle)] hover:text-[var(--v2-ink)]"
             >

@@ -88,7 +88,7 @@ defineProps<{ ctx: any }>()
           </div>
 
           <div v-if="ctx.notifyLogsLoading" class="py-10 flex justify-center">
-            <span class="loading loading-spinner loading-sm text-[var(--v2-accent)]"></span>
+            <RefreshCw :size="16" class="animate-spin text-[var(--v2-accent)]" />
           </div>
           <div v-else-if="ctx.notifyLogs.length === 0" class="text-center py-8 border border-dashed border-[var(--v2-border-strong)] rounded-xl text-xs text-[var(--v2-ink-muted)] space-y-1">
             <p class="font-semibold">{{ $t('settings.p10.notifyEmptyTitle') }}</p>
@@ -98,7 +98,10 @@ defineProps<{ ctx: any }>()
             <div v-for="log in ctx.notifyLogs" :key="log.ID" class="v2-panel-muted p-3.5 space-y-2 text-xs">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <span class="badge badge-xs" :class="log.status === 'success' ? 'badge-success' : log.status === 'failed' ? 'badge-error' : 'badge-warning'">
+                  <span
+                    class="v2-pill text-[10px]"
+                    :class="log.status === 'success' ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-400' : log.status === 'failed' ? 'border-[var(--v2-error)]/35 bg-[var(--v2-error)]/12 text-[var(--v2-error)]' : 'border-[var(--v2-warning)]/35 bg-[var(--v2-warning)]/12 text-[var(--v2-warning)]'"
+                  >
                     {{ log.status === 'success' ? $t('settings.p10.deliverySuccess') : log.status === 'failed' ? $t('settings.p10.deliveryFailed') : $t('settings.p10.deliveryDlq') }}
                   </span>
                   <span class="v2-pill font-mono text-[10px]">{{ log.channel }}</span>

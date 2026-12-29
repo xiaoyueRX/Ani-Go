@@ -4,12 +4,10 @@ import { useRouter } from 'vue-router'
 import OnboardingModal from '../components/OnboardingModal.vue'
 import ChangelogModal from '../components/ChangelogModal.vue'
 import ScheduleToolbar from '../components/schedule/ScheduleToolbar.vue'
-import ScheduleSkeleton from '../components/schedule/ScheduleSkeleton.vue'
 import ScheduleWeekdayStrip from '../components/schedule/ScheduleWeekdayStrip.vue'
 import ScheduleStatusBanners from '../components/schedule/ScheduleStatusBanners.vue'
-import ScheduleEmptyState from '../components/schedule/ScheduleEmptyState.vue'
+import ScheduleWeekGrid from '../components/schedule/ScheduleWeekGrid.vue'
 import ScheduleBatchBar from '../components/schedule/ScheduleBatchBar.vue'
-import ScheduleGrid from '../components/schedule/ScheduleGrid.vue'
 import ScheduleSubgroupModals from '../components/schedule/ScheduleSubgroupModals.vue'
 import ScheduleDetailModal from '../components/schedule/ScheduleDetailModal.vue'
 import { useVersion } from '../composables/useVersion'
@@ -74,18 +72,14 @@ function handleScheduleModalKeydown(e: KeyboardEvent) {
   if (selectedItem.value) { selectedItem.value = null }
 }
 onMounted(async () => {
-  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('keydown', handleScheduleModalKeydown)
-  }
+  window.addEventListener?.('keydown', handleScheduleModalKeydown)
   await checkYucPlugin()
   await initAuth()
   await Promise.all([fetchSchedule(true), loadSubscribedMap(), loadDefaultSubgroups()])
   checkVersion()
 })
 onUnmounted(() => {
-  if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-    window.removeEventListener('keydown', handleScheduleModalKeydown)
-  }
+  window.removeEventListener?.('keydown', handleScheduleModalKeydown)
   abortModalGroups()
 })
 </script>
@@ -119,44 +113,18 @@ onUnmounted(() => {
       @dismiss-error="error = ''" @use-bangumi="setScheduleSource('bangumi')"
     />
 
-    <ScheduleSkeleton v-if="loading" />
-    <ScheduleEmptyState
-      v-else-if="(activeTab === 'schedule' ? filteredDays.length === 0 : Object.keys(subscribedSchedule).length === 0)"
-      :has-filter="Boolean(scheduleSearch || selectedDayFilter !== 'all')"
-      @goto-previous-season="gotoPreviousSeason" @reset-filters="scheduleSearch = ''; selectedDayFilter = 'all'"
-    />
-    <ScheduleGrid
-      v-else :active-tab="activeTab" :filtered-days="filteredDays" :subscribed-schedule="subscribedSchedule"
-      :today-weekday="todayWeekday" :batch-mode="batchMode" :is-selected="isSelected"
-      :is-item-subscribed="isItemSubscribed" :get-item-cover="getItemCover"
+    <ScheduleWeekGrid
+      :loading="loading" :active-tab="activeTab" :filtered-days="filteredDays"
+      :subscribed-schedule="subscribedSchedule" :today-weekday="todayWeekday" :batch-mode="batchMode"
+      :has-filter="Boolean(scheduleSearch || selectedDayFilter !== 'all')" :schedule-source="scheduleSource"
+      :is-selected="isSelected" :is-item-subscribed="isItemSubscribed" :get-item-cover="getItemCover"
       :get-item-stats="getItemStats" :handle-cover-error="handleCoverError"
+      @goto-previous-season="gotoPreviousSeason" @reset-filters="scheduleSearch = ''; selectedDayFilter = 'all'"
       @item-click="(item) => (batchMode ? toggleSelect(item) : handleItemClick(item))"
     />
 
-    <div class="text-center py-4">
-      <p class="text-xs text-[var(--v2-ink-subtle)]">
-        {{ scheduleSource === 'bangumi' ? $t('schedule.creditBangumi') : (scheduleSource === 'yuc' ? $t('schedule.credit') : $t('schedule.creditMikan')) }}
-      </p>
-    </div>
-
-    <ScheduleBatchBar
-      :visible="batchMode" :selected-count="selectedCount" :default-subgroups="defaultSubgroups"
-      :batch-submitting="batchSubmitting" @cancel="exitBatchMode" @confirm="confirmBatchSubscribe"
-    />
-    <ScheduleSubgroupModals
-      :common-subgroups="COMMON_SUBGROUPS" :default-subgroup-picker-open="defaultSubgroupPickerOpen"
-      :subgroup-picker-open="subgroupPickerOpen" :subgroup-picker-item-title="subgroupPickerItem?.title"
-      :current-subgroup-set="currentSubgroupSet" :custom-subgroup-input="customSubgroupInput"
-      :batch-mode="batchMode" :batch-result-modal="batchResultModal" :batch-result="batchResult"
-      :subgroup-prompt-mode="subgroupPromptMode" :default-subgroups="defaultSubgroups" :modal-subscribing="modalSubscribing"
-      @toggle-subgroup="toggleSubgroup" @update:custom-subgroup-input="customSubgroupInput = $event"
-      @add-custom-subgroup="addCustomSubgroup" @clear-subgroups="currentSubgroupSet = new Set()"
-      @skip-default-subgroups="skipDefaultSubgroups" @confirm-default-subgroups="confirmDefaultSubgroups"
-      @cancel-subgroup-picker="cancelSubgroupPicker" @confirm-subgroup-picker="confirmSubgroupPicker"
-      @close-batch-result="batchResultModal = false" @close-subgroup-prompt="subgroupPromptMode = null"
-      @focus-modal-subgroup-list="focusModalSubgroupList" @open-default-subgroup-editor="openDefaultSubgroupEditor"
-      @subscribe-any-subgroup="subscribeFromModal({ allowUnrestricted: true })"
-    />
+    <ScheduleBatchBar :visible="batchMode" :selected-count="selectedCount" :default-subgroups="defaultSubgroups" :batch-submitting="batchSubmitting" @cancel="exitBatchMode" @confirm="confirmBatchSubscribe" />
+    <ScheduleSubgroupModals :common-subgroups="COMMON_SUBGROUPS" :default-subgroup-picker-open="defaultSubgroupPickerOpen" :subgroup-picker-open="subgroupPickerOpen" :subgroup-picker-item-title="subgroupPickerItem?.title" :current-subgroup-set="currentSubgroupSet" :custom-subgroup-input="customSubgroupInput" :batch-mode="batchMode" :batch-result-modal="batchResultModal" :batch-result="batchResult" :subgroup-prompt-mode="subgroupPromptMode" :default-subgroups="defaultSubgroups" :modal-subscribing="modalSubscribing" @toggle-subgroup="toggleSubgroup" @update:custom-subgroup-input="customSubgroupInput = $event" @add-custom-subgroup="addCustomSubgroup" @clear-subgroups="currentSubgroupSet = new Set()" @skip-default-subgroups="skipDefaultSubgroups" @confirm-default-subgroups="confirmDefaultSubgroups" @cancel-subgroup-picker="cancelSubgroupPicker" @confirm-subgroup-picker="confirmSubgroupPicker" @close-batch-result="batchResultModal = false" @close-subgroup-prompt="subgroupPromptMode = null" @focus-modal-subgroup-list="focusModalSubgroupList" @open-default-subgroup-editor="openDefaultSubgroupEditor" @subscribe-any-subgroup="subscribeFromModal({ allowUnrestricted: true })" />
     <ScheduleDetailModal
       :selected-item="selectedItem" :selected-metadata="selectedMetadata" :meta-loading="metaLoading"
       :is-authenticated="isAuthenticated" :is-subscribed="selectedItem ? isItemSubscribed(selectedItem) : false"

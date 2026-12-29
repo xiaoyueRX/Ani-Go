@@ -12,6 +12,10 @@ export default {
     refresh: '刷新',
     actions: '操作',
     back: '返回',
+    clear: '清除',
+    remove: '移除',
+    togglePasswordVisibility: '切换密码可见性',
+    toggleChannel: '切换渠道状态',
   },
   login: {
     title: 'Ani-Go',

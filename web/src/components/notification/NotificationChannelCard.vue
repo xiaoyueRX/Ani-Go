@@ -35,6 +35,7 @@ const { t } = useI18n()
           type="button"
           role="switch"
           :aria-checked="channel.enabled"
+          :aria-label="$t('common.toggleChannel')"
           :disabled="toggling"
           class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors"
           :class="channel.enabled ? 'bg-[var(--v2-accent)]' : 'bg-[var(--v2-border-strong)]'"

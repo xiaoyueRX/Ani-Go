@@ -12,6 +12,10 @@ export default {
     refresh: 'Refresh',
     actions: 'Actions',
     back: 'Back',
+    clear: 'Clear',
+    remove: 'Remove',
+    togglePasswordVisibility: 'Toggle password visibility',
+    toggleChannel: 'Toggle channel status',
   },
   login: {
     title: 'Ani-Go',

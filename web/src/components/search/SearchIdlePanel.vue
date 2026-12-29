@@ -67,7 +67,7 @@ const popularTags = computed(() => [
             @click="emit('quick-search', hist)"
           >
             <span>{{ hist }}</span>
-            <button type="button" class="opacity-50 hover:opacity-100 hover:text-red-400 p-0.5" @click.stop="emit('remove-history', hist)">
+            <button type="button" class="opacity-50 hover:opacity-100 hover:text-red-400 p-0.5" :aria-label="$t('common.remove')" @click.stop="emit('remove-history', hist)">
               <X :size="12" />
             </button>
           </div>

@@ -43,6 +43,7 @@ function isSelected(tag: string) {
         <button
           type="button"
           class="hover:text-white cursor-pointer p-0.5"
+          :aria-label="$t('common.remove')"
           @click="emit('remove', tag)"
         >
           <X :size="12" />

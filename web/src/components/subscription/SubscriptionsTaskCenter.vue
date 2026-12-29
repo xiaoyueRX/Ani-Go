@@ -34,7 +34,7 @@ const emit = defineEmits<{
           <RefreshCw :size="14" class="text-[var(--v2-accent)] shrink-0" :class="{ 'animate-spin': taskCenter.completed < taskCenter.total }" />
           <span class="text-xs font-bold text-[var(--v2-accent)] truncate">{{ $t('subsP10.supplementProgress', { completed: taskCenter.completed, total: taskCenter.total }) }}</span>
         </div>
-        <button type="button" class="p-1 rounded hover:bg-black/10 shrink-0" @click.stop="emit('close')"><X :size="13" /></button>
+        <button type="button" class="p-1 rounded hover:bg-black/10 shrink-0" :aria-label="$t('common.close')" @click.stop="emit('close')"><X :size="13" /></button>
       </div>
       <div class="h-1 w-full bg-[var(--v2-surface-3)]">
         <div class="h-full bg-[var(--v2-accent)] transition-all" :style="{ width: (taskCenter.completed / Math.max(1, taskCenter.total)) * 100 + '%' }"></div>

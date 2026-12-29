@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Bell, CheckCheck, RefreshCw, Settings, X } from 'lucide-vue-next'
+import { Bell, RefreshCw, X } from 'lucide-vue-next'
 import AlertListItem from './notification/AlertListItem.vue'
+import AlertCenterFilterBar from './notification/AlertCenterFilterBar.vue'
 import { useAlertCenter, type NotificationAlertItem } from '../composables/useAlertCenter'
 
 export type { NotificationAlertItem }
@@ -18,15 +19,8 @@ const router = useRouter()
 const { t } = useI18n()
 
 const {
-  loading,
-  alerts,
-  unreadCount,
-  unreadOnly,
-  markingAll,
-  fetchAlerts,
-  markRead,
-  markAllRead,
-  toggleUnreadFilter,
+  loading, alerts, unreadCount, unreadOnly, markingAll,
+  fetchAlerts, markRead, markAllRead, toggleUnreadFilter,
 } = useAlertCenter({
   isOpen: () => props.open,
   onClose: () => emit('close'),
@@ -44,7 +38,12 @@ function goNotificationSettings() {
   <Teleport to="body">
     <Transition name="fade">
       <div v-if="open" class="fixed inset-0 z-[126] flex justify-end">
-        <div class="fixed inset-0 bg-black/60 backdrop-blur-xs" @click="emit('close')"></div>
+        <button
+          type="button"
+          class="fixed inset-0 bg-black/60 backdrop-blur-xs cursor-default"
+          :aria-label="t('common.close')"
+          @click="emit('close')"
+        ></button>
 
         <aside
           role="dialog"
@@ -89,46 +88,14 @@ function goNotificationSettings() {
             </div>
           </div>
 
-          <div class="px-4 sm:px-5 py-2.5 border-b border-[var(--v2-border)] flex flex-wrap items-center justify-between gap-2 shrink-0 bg-[var(--v2-surface-2)]/40">
-            <div class="flex items-center gap-1 min-w-0">
-              <button
-                type="button"
-                class="px-2 py-1 text-[11px] min-w-0 whitespace-nowrap rounded-lg font-semibold transition-colors cursor-pointer"
-                :class="!unreadOnly ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'"
-                @click="toggleUnreadFilter(false)"
-              >
-                {{ t('notifyCenter.drawer.all') }}
-              </button>
-              <button
-                type="button"
-                class="px-2 py-1 text-[11px] min-w-0 whitespace-nowrap rounded-lg font-semibold transition-colors cursor-pointer"
-                :class="unreadOnly ? 'bg-[var(--v2-accent)] text-white' : 'text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)]'"
-                @click="toggleUnreadFilter(true)"
-              >
-                {{ t('notifyCenter.drawer.unreadOnly') }}
-              </button>
-            </div>
-
-            <div class="flex items-center gap-1.5 min-w-0">
-              <button
-                type="button"
-                class="v2-btn v2-btn-ghost px-2 py-1 text-[11px] min-w-0 whitespace-nowrap"
-                :disabled="markingAll || unreadCount === 0"
-                @click="markAllRead"
-              >
-                <CheckCheck :size="13" />
-                <span>{{ t('notifyCenter.drawer.markAllRead') }}</span>
-              </button>
-              <button
-                type="button"
-                class="v2-btn v2-btn-ghost px-2 py-1 text-[11px] min-w-0 whitespace-nowrap"
-                @click="goNotificationSettings"
-              >
-                <Settings :size="13" />
-                <span>{{ t('notifyCenter.drawer.manageChannels') }}</span>
-              </button>
-            </div>
-          </div>
+          <AlertCenterFilterBar
+            :unread-only="unreadOnly"
+            :marking-all="markingAll"
+            :unread-count="unreadCount"
+            @filter="toggleUnreadFilter"
+            @mark-all-read="markAllRead"
+            @manage-channels="goNotificationSettings"
+          />
 
           <div class="flex-1 overflow-y-auto p-4 space-y-2.5">
             <div v-if="loading && alerts.length === 0" class="space-y-2.5" aria-busy="true">
@@ -159,12 +126,7 @@ function goNotificationSettings() {
               </p>
             </div>
 
-            <AlertListItem
-              v-for="alert in alerts"
-              :key="alert.id"
-              :alert="alert"
-              @mark-read="markRead"
-            />
+            <AlertListItem v-for="alert in alerts" :key="alert.id" :alert="alert" @mark-read="markRead" />
           </div>
         </aside>
       </div>

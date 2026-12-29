@@ -143,6 +143,7 @@ defineProps<{ ctx: any }>()
                 role="switch"
                 class="v2-switch"
                 :aria-checked="ctx.getVal('AUTO_CHECK_UPDATE') !== 'false'"
+                :aria-label="$t('settings.p10.autoCheckTitle')"
                 @click="ctx.toggleAutoCheckUpdate"
               >
                 <span class="v2-switch-thumb"></span>

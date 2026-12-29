@@ -110,6 +110,7 @@ const emit = defineEmits<{
           v-if="filterText"
           type="button"
           class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)] hover:text-[var(--v2-ink)]"
+          :aria-label="$t('common.clear')"
           @click="emit('update:filterText', '')"
         >
           <X :size="14" />

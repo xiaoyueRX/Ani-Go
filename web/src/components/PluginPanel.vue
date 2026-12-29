@@ -5,6 +5,7 @@ import { isAxiosError } from 'axios'
 import request from '../utils/request'
 import Cloud115StrmConfigCard from './Cloud115StrmConfigCard.vue'
 import PluginPanelActionList from './PluginPanelActionList.vue'
+import PluginPanelCredentialCard from './PluginPanelCredentialCard.vue'
 import { useCloud115Strm } from '../composables/useCloud115Strm'
 
 interface PanelAction {
@@ -119,34 +120,18 @@ onMounted(loadConfig)
 <template>
   <section class="space-y-3 border-t border-[var(--v2-border)] pt-3 text-xs" :aria-busy="busy || strmBusy">
     <template v-if="plugin.panel.credential">
-      <p v-if="plugin.url" class="break-all [overflow-wrap:anywhere] text-[var(--v2-ink-muted)] font-mono">
-        {{ t('settings.pluginPanel.credentialTarget', { url: plugin.url }) }}
-      </p>
-      <p v-if="config" class="text-[var(--v2-ink-muted)]">{{ copy('source.' + config.source) }}</p>
-      <div v-else-if="busy" data-testid="plugin-panel-skeleton" class="v2-panel-muted animate-pulse space-y-2 p-3">
+      <div v-if="!config && busy" data-testid="plugin-panel-skeleton" class="v2-panel-muted animate-pulse space-y-2 p-3">
         <div class="h-3 w-36 rounded bg-[var(--v2-surface-2)]"></div>
         <div class="h-8 w-full rounded bg-[var(--v2-surface-2)]"></div>
         <div class="h-6 w-24 rounded bg-[var(--v2-surface-2)]"></div>
       </div>
-      <button v-else type="button" class="v2-btn v2-btn-sm" :disabled="busy" @click="loadConfig">
-        {{ copy('retryConfig') }}
-      </button>
-      <form v-if="config && config.source !== 'environment'" class="space-y-2" @submit.prevent="updateToken('save')">
-        <label class="block">
-          <span class="mb-1 block font-semibold">
-            {{ label(plugin.panel.credential.label) }}
-            <span v-if="!plugin.panel.credential.required" class="font-normal">{{ t('settings.pluginPanel.optional') }}</span>
-          </span>
-          <input v-model="tokenInput" type="password" autocomplete="new-password" :spellcheck="false" :disabled="busy"
-            class="v2-input v2-input-sm w-full" />
-        </label>
-        <div class="flex flex-wrap gap-2">
-          <button type="submit" class="btn btn-primary btn-xs" :disabled="busy || !tokenInput.trim()">{{ copy('saveToken') }}</button>
-          <button v-if="config.source === 'stored'" type="button" class="v2-btn v2-btn-sm" :disabled="busy" @click="updateToken('clear')">
-            {{ copy('clearToken') }}
-          </button>
-        </div>
-      </form>
+      <PluginPanelCredentialCard
+        v-else
+        v-model:token-input="tokenInput"
+        :plugin-url="plugin.url" :credential-label="plugin.panel.credential.label"
+        :credential-required="plugin.panel.credential.required" :config="config" :busy="busy" :official="official"
+        @retry-config="loadConfig" @save-token="updateToken('save')" @clear-token="updateToken('clear')"
+      />
     </template>
 
     <template v-if="available">
@@ -161,10 +146,8 @@ onMounted(loadConfig)
         :actions="actions" :inputs="inputs" :busy="busy" :active-action-id="activeActionId"
         :is-cloud115="isCloud115" :official="official" :strm-busy="strmBusy"
         :strm-notice="strmNotice" :strm-error="strmError" :strm-export-result="strmExportResult"
-        @execute="(action, page) => execute(action, page)"
-        @update-input="(id, val) => (inputs[id] = val)"
-        @clear-page="id => delete pages[id]"
-        @export-strm="(task, dryRun) => exportTaskStrm(task, dryRun)"
+        @execute="(action, page) => execute(action, page)" @update-input="(id, val) => (inputs[id] = val)"
+        @clear-page="id => delete pages[id]" @export-strm="(task, dryRun) => exportTaskStrm(task, dryRun)"
       />
     </template>
     <p v-if="notice" role="status" class="text-success break-words">{{ noticeFromAction ? label(notice) : copy(notice) }}</p>

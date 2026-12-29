@@ -48,10 +48,24 @@ async function mount(request, plugin = official) {
       }
     },
   }
+  const credCardTpl = parse(readFileSync(new URL('../src/components/PluginPanelCredentialCard.vue', import.meta.url), 'utf8')).descriptor.template.content
+  const PluginPanelCredentialCard = {
+    name: 'PluginPanelCredentialCard',
+    props: ['pluginUrl', 'credentialLabel', 'credentialRequired', 'config', 'busy', 'tokenInput', 'official'],
+    template: credCardTpl,
+    setup(p) {
+      return {
+        t: i18n.global.t,
+        label: (v, off) => (off && i18n.global.te(v) ? i18n.global.t(v) : v),
+        copy: (k) => i18n.global.t('settings.pluginPanel.' + k),
+        emit: () => {},
+      }
+    },
+  }
   component.markup = async (locale = 'zh') => {
     i18n.global.locale.value = locale
     return renderToString(createSSRApp({
-      components: { PluginPanelActionList },
+      components: { PluginPanelActionList, PluginPanelCredentialCard },
       template: template.content,
       setup: () => ({ ...component, plugin, t: i18n.global.t }),
     }).use(i18n))

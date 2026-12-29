@@ -37,10 +37,10 @@ const { t } = useI18n({ useScope: 'global' })
             <span v-if="sub.anime_type && sub.anime_type !== t('detail.type.unknown')" class="v2-pill text-xs border-[var(--v2-accent)]/30 text-[var(--v2-accent)]">
               {{ sub.anime_type }}
             </span>
-            <span v-if="sub.completed" class="badge badge-success badge-xs">
+            <span v-if="sub.completed" class="v2-pill text-[10px] border-emerald-500/35 bg-emerald-500/12 text-emerald-400">
               {{ t('detail.status.finished') }}
             </span>
-            <span v-if="!sub.enabled" class="badge badge-warning badge-xs">
+            <span v-if="!sub.enabled" class="v2-pill text-[10px] border-[var(--v2-warning)]/35 bg-[var(--v2-warning)]/12 text-[var(--v2-warning)]">
               {{ t('detail.status.paused') }}
             </span>
           </div>

@@ -70,7 +70,7 @@ onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey)
           </h3>
           <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('downloads.orphans.modal.subtitle') }}</p>
         </div>
-        <button type="button" class="p-1 rounded hover:bg-[var(--v2-surface-2)]" :disabled="cleanupExecuting" @click="emit('close')">
+        <button type="button" class="p-1 rounded hover:bg-[var(--v2-surface-2)]" :aria-label="$t('common.close')" :disabled="cleanupExecuting" @click="emit('close')">
           <X :size="14" />
         </button>
       </div>

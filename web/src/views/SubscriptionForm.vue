@@ -55,7 +55,7 @@ const {
           <p class="font-bold">{{ $t('form.error.title') }}</p>
           <p class="opacity-85 mt-0.5">{{ error }}</p>
         </div>
-        <button type="button" class="p-1 hover:bg-red-500/15 rounded" @click="error = ''"><X :size="14" /></button>
+        <button type="button" class="p-1 hover:bg-red-500/15 rounded" :aria-label="$t('common.close')" @click="error = ''"><X :size="14" /></button>
       </div>
 
       <form @submit.prevent="handleSubmit" class="space-y-5">

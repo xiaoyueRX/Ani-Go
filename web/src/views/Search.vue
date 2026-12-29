@@ -7,7 +7,7 @@ import SearchPluginDialog from '../components/SearchPluginDialog.vue'
 import SubscriptionReviewDialog from '../components/SubscriptionReviewDialog.vue'
 import SearchSourceBar from '../components/search/SearchSourceBar.vue'
 import SearchResultList from '../components/search/SearchResultList.vue'
-import SearchIdlePanel from '../components/search/SearchIdlePanel.vue'
+import SearchEmptyErrorState from '../components/search/SearchEmptyErrorState.vue'
 import SearchGroupModal from '../components/search/SearchGroupModal.vue'
 import { useDefaultSubgroups } from '../composables/useDefaultSubgroups'
 import { useSearchEngine } from '../composables/useSearchEngine'
@@ -22,7 +22,6 @@ const router = useRouter()
 const route = useRoute()
 const sourceBarRef = ref<InstanceType<typeof SearchSourceBar> | null>(null)
 const { defaultSubgroups, loadDefaultSubgroups, isDefaultSubgroup } = useDefaultSubgroups()
-
 const sharedBatchProcessing = ref(false)
 let exitBatchModeBridge = () => {}
 
@@ -36,9 +35,7 @@ const {
   selectSubgroup, extractItemSubgroup, sourceLink, resourceMagnet, copyMagnet, formatPubDate,
   cleanup: cleanupEngine,
 } = useSearchEngine({
-  t,
-  locale,
-  batchProcessing: sharedBatchProcessing,
+  t, locale, batchProcessing: sharedBatchProcessing,
   exitBatchMode: () => exitBatchModeBridge(),
   focusSearchInput: () => sourceBarRef.value?.focus(),
 })
@@ -52,12 +49,7 @@ const {
   exitBatchMode, submitBatch, markReviewedItems, closeGroups, toggleModalSubgroup,
   focusSearchSubgroupList, openSubscribe, saveSubscription, subscribe, confirmGroupSubscribe,
   cleanup: cleanupSubscribe,
-} = useSearchSubscribe({
-  t,
-  filteredResults,
-  defaultSubgroups,
-  batchProcessing: sharedBatchProcessing,
-})
+} = useSearchSubscribe({ t, filteredResults, defaultSubgroups, batchProcessing: sharedBatchProcessing })
 
 exitBatchModeBridge = exitBatchMode
 
@@ -87,7 +79,6 @@ void usedAI; void subscribedIdMap; void saveSubscription
 
 <template>
   <div class="space-y-5 pb-16">
-    <!-- 顶部页头：第一个子元素必须为原生 <header>，仅使用 ChevronLeft/Plus/Search 图标（契约测试要求） -->
     <header class="app-page-header v2-panel p-4 sm:p-5">
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2.5 flex-wrap">
@@ -98,20 +89,16 @@ void usedAI; void subscribedIdMap; void saveSubscription
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0">
         <router-link to="/subscriptions/new" class="v2-btn v2-btn-sm min-h-[36px]">
-          <Plus :size="15" aria-hidden="true" />
-          <span>{{ $t('search.addManually') }}</span>
+          <Plus :size="15" aria-hidden="true" /><span>{{ $t('search.addManually') }}</span>
         </router-link>
         <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm min-h-[36px]" @click="router.push('/schedule')">
-          <ChevronLeft :size="15" />
-          <span>{{ $t('search.back') }}</span>
+          <ChevronLeft :size="15" /><span>{{ $t('search.back') }}</span>
         </button>
       </div>
     </header>
 
     <SearchSourceBar
-      ref="sourceBarRef"
-      v-model:query="query"
-      v-model:smart-search="smartSearch"
+      ref="sourceBarRef" v-model:query="query" v-model:smart-search="smartSearch"
       :loading="loading" :extra-sources="extraSources" :source-enabled="sourceEnabled" :source-toggling="sourceToggling"
       :ai-configured="aiConfigured" :ai-error="aiError" :expanded-queries="expandedQueries"
       :last-search-time="lastSearchTime" :search-duration="searchDuration" :results-count="results.length"
@@ -119,21 +106,13 @@ void usedAI; void subscribedIdMap; void saveSubscription
       @search="handleSearch" @clear="clearQuery" @toggle-source="toggleSource" @clear-error="error = ''; rawError = ''"
     />
 
-    <!-- 搜索加载骨架屏（契约保留在 Search.vue） -->
     <div v-if="loading && results.length === 0" class="space-y-3" data-testid="search-loading-skeleton">
       <div v-for="i in 5" :key="i" class="v2-panel p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-pulse">
         <div class="space-y-2 flex-1 min-w-0">
           <div class="h-4 w-3/4 rounded bg-[var(--v2-surface-2)]"></div>
-          <div class="flex items-center gap-2">
-            <div class="h-3 w-16 rounded-full bg-[var(--v2-surface-2)]"></div>
-            <div class="h-3 w-20 rounded-full bg-[var(--v2-surface-2)]"></div>
-            <div class="h-3 w-24 rounded-full bg-[var(--v2-surface-2)]"></div>
-          </div>
+          <div class="flex items-center gap-2"><div class="h-3 w-16 rounded-full bg-[var(--v2-surface-2)]"></div><div class="h-3 w-20 rounded-full bg-[var(--v2-surface-2)]"></div><div class="h-3 w-24 rounded-full bg-[var(--v2-surface-2)]"></div></div>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <div class="h-8 w-20 rounded-lg bg-[var(--v2-surface-2)]"></div>
-          <div class="h-8 w-20 rounded-lg bg-[var(--v2-surface-2)]"></div>
-        </div>
+        <div class="flex items-center gap-2 shrink-0"><div class="h-8 w-20 rounded-lg bg-[var(--v2-surface-2)]"></div><div class="h-8 w-20 rounded-lg bg-[var(--v2-surface-2)]"></div></div>
       </div>
     </div>
 
@@ -154,7 +133,7 @@ void usedAI; void subscribedIdMap; void saveSubscription
       @copy-magnet="copyMagnet" @open-subscribe="openSubscribe" @view-detail="id => router.push(`/subscriptions/${id}`)"
     />
 
-    <SearchIdlePanel
+    <SearchEmptyErrorState
       v-else-if="!loading && results.length === 0"
       :has-searched="hasSearched" :error="error" :search-history="searchHistory"
       @quick-search="quickSearch" @remove-history="removeHistoryItem" @clear-history="clearAllHistory"

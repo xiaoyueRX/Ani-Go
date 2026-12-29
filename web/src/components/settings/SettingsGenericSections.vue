@@ -117,6 +117,7 @@ defineProps<{ ctx: SettingsContext }>()
               <button
                 v-if="field.type === 'password'"
                 type="button"
+                :aria-label="$t('common.togglePasswordVisibility')"
                 @click="ctx.togglePassword(field.key)"
                 class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)] hover:text-[var(--v2-ink)]"
               >

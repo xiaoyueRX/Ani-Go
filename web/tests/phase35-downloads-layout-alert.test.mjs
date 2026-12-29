@@ -24,10 +24,11 @@ test('Phase 35A: Downloads/Layout/AlertCenterDrawer 行数瘦身达标且保留�
   assert.ok(bottomNav.includes('max-w-[72px] truncate'), 'LayoutMobileBottomNav 应包含 375px 防溢出类名')
 
   const drawer = readSrc('components/AlertCenterDrawer.vue')
+  const drawerBundle = drawer + '\n' + readSrc('components/notification/AlertCenterFilterBar.vue')
   assert.ok(drawer.split('\n').length <= 310, `AlertCenterDrawer.vue 应 <=310L，当前 ${drawer.split('\n').length}L`)
-  assert.ok(drawer.includes('<AlertListItem'), 'AlertCenterDrawer 应挂载 AlertListItem')
-  assert.ok(drawer.includes('v-for="idx in 3"') && drawer.includes('animate-pulse'), 'AlertCenterDrawer 应保留 3 条骨架屏')
-  assert.ok(drawer.includes('flex-wrap'), 'AlertCenterDrawer 工具栏应支持 flex-wrap')
+  assert.ok(drawerBundle.includes('<AlertListItem'), 'AlertCenterDrawer 应挂载 AlertListItem')
+  assert.ok(drawerBundle.includes('v-for="idx in 3"') && drawerBundle.includes('animate-pulse'), 'AlertCenterDrawer 应保留 3 条骨架屏')
+  assert.ok(drawerBundle.includes('flex-wrap'), 'AlertCenterDrawer 工具栏应支持 flex-wrap')
 })
 
 test('Phase 35: downloadFormat 番剧分组、人话标题、ETA 与活跃优先排序正确', () => {

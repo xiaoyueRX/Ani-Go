@@ -29,7 +29,7 @@ watch(() => props.open, open => {
     <div class="modal-box max-w-md max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
         <h3 id="download-delete-title" class="text-base font-bold">{{ $t('downloads.action.deleteTitle') }}</h3>
-        <button type="button" class="p-1 rounded hover:bg-[var(--v2-surface-2)]" :disabled="deleting" @click="emit('close')"><X :size="14" /></button>
+        <button type="button" class="p-1 rounded hover:bg-[var(--v2-surface-2)]" :aria-label="$t('common.close')" :disabled="deleting" @click="emit('close')"><X :size="14" /></button>
       </div>
       <p class="text-xs text-[var(--v2-ink-muted)] mb-4 leading-relaxed">{{ $t('downloads.action.deleteDesc', { name: taskName }) }}</p>
       <label class="flex items-center gap-2.5 p-3 v2-panel-muted cursor-pointer mb-4">

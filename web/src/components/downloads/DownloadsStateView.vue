@@ -45,7 +45,7 @@ const emit = defineEmits<{
         <p class="text-xs opacity-85 mt-0.5 break-all">{{ error }}</p>
       </div>
     </div>
-    <button type="button" class="p-1 rounded hover:bg-red-500/20 shrink-0" @click="emit('dismiss-error')">
+    <button type="button" class="p-1 rounded hover:bg-red-500/20 shrink-0" :aria-label="$t('common.close')" @click="emit('dismiss-error')">
       <X :size="14" />
     </button>
   </div>

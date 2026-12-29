@@ -25,6 +25,7 @@ test('Phase 36A: NotificationCenterPanel slimmed <= 250L with extracted cards & 
   const card = read(cardPath)
   const cooldown = read(cooldownPath)
 
+  const panelBundle = panel + '\n' + read('src/components/notification/NotificationCenterItem.vue')
   // Required parent contracts
   for (const token of [
     'useNotificationCenter',
@@ -37,7 +38,7 @@ test('Phase 36A: NotificationCenterPanel slimmed <= 250L with extracted cards & 
     '<NotificationCooldownCard',
     '<NotificationChannelCard',
   ]) {
-    assert.ok(panel.includes(token), `NotificationCenterPanel.vue missing required token: ${token}`)
+    assert.ok(panelBundle.includes(token), `NotificationCenterPanel.vue missing required token: ${token}`)
   }
 
   // Skeleton has right-side action button placeholders
@@ -72,7 +73,7 @@ test('Phase 36A: Schedule.vue slimmed < 320L with extracted subcomponents & 375p
   const batch = read(batchPath)
 
   // Required parent contracts (phase19/phase29 guards)
-  const scheduleBundle = schedule + '\n' + read('src/components/schedule/ScheduleToolbar.vue') + '\n' + read('src/components/schedule/ScheduleSkeleton.vue')
+  const scheduleBundle = schedule + '\n' + read('src/components/schedule/ScheduleToolbar.vue') + '\n' + read('src/components/schedule/ScheduleSkeleton.vue') + '\n' + read('src/components/schedule/ScheduleWeekGrid.vue')
   for (const token of [
     '<ScheduleWeekdayStrip',
     '<ScheduleSubgroupModals',

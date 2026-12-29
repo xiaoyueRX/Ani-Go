@@ -64,13 +64,14 @@ test('Phase 45A: Schedule.vue <= 180L 且拆出 ScheduleToolbar / ScheduleSkelet
   assert.ok(lines <= 180, `Schedule.vue 应 <= 180L，当前 ${lines}L`)
 
   const schedule = read(scheduleRel)
+  const scheduleBundle = schedule + '\n' + read('src/components/schedule/ScheduleWeekGrid.vue')
   const toolbar = read(toolbarRel)
   const skeleton = read(skeletonRel)
 
   assert.match(schedule, /import ScheduleToolbar from '\.\.\/components\/schedule\/ScheduleToolbar\.vue'/)
-  assert.match(schedule, /import ScheduleSkeleton from '\.\.\/components\/schedule\/ScheduleSkeleton\.vue'/)
+  assert.match(scheduleBundle, /import ScheduleSkeleton from '\.\/ScheduleSkeleton\.vue'/)
   assert.match(schedule, /<ScheduleToolbar/)
-  assert.match(schedule, /<ScheduleSkeleton v-if="loading" \/>/)
+  assert.match(scheduleBundle, /<ScheduleSkeleton v-if="loading" \/>/)
   assert.match(schedule, /fetchSchedule\(false, true\)/)
   assert.match(toolbar, /overflow-x-auto scroll-smooth/)
   assert.match(toolbar, /min-w-0/)

@@ -39,7 +39,7 @@ watch(
           <h3 class="text-lg font-bold text-[var(--v2-ink)]">{{ t('detail.edit.title') }}</h3>
           <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ t('detail.edit.subtitle') }}</p>
         </div>
-        <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2" @click="emit('close')">
+        <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2" :aria-label="t('common.close')" @click="emit('close')">
           <X :size="16" />
         </button>
       </div>

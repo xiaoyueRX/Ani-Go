@@ -41,7 +41,7 @@ const emit = defineEmits<{
           <h3 class="text-base font-bold">{{ $t('search.modal.title') }}</h3>
           <p class="text-xs text-[var(--v2-ink-muted)]">{{ $t('search.modal.subtitle') }}</p>
         </div>
-        <button type="button" class="p-1.5 rounded-lg hover:bg-[var(--v2-surface-2)] shrink-0" :disabled="groupSubmitting" @click="emit('close')">
+        <button type="button" class="p-1.5 rounded-lg hover:bg-[var(--v2-surface-2)] shrink-0" :aria-label="$t('common.close')" :disabled="groupSubmitting" @click="emit('close')">
           <X :size="16" />
         </button>
       </div>

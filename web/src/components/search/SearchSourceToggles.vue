@@ -73,6 +73,7 @@ const emit = defineEmits<{
           role="switch"
           class="v2-switch shrink-0"
           :aria-checked="smartSearch"
+          :aria-label="$t('search.smart')"
           :disabled="!aiConfigured"
           @click="aiConfigured && emit('update:smartSearch', !smartSearch)"
         >

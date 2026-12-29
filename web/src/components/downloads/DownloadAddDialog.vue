@@ -36,7 +36,7 @@ watch(() => props.open, open => {
             <h3 id="download-add-title" class="text-base font-bold">{{ $t('downloads.action.newDownload') }}</h3>
             <p class="text-xs text-[var(--v2-ink-muted)]">{{ $t('downloads.action.addDescription') }}</p>
           </div>
-          <button type="button" class="p-1 rounded hover:bg-[var(--v2-surface-2)]" :disabled="adding" @click="emit('close')"><X :size="14" /></button>
+          <button type="button" class="p-1 rounded hover:bg-[var(--v2-surface-2)]" :aria-label="$t('common.close')" :disabled="adding" @click="emit('close')"><X :size="14" /></button>
         </div>
         <div class="space-y-3">
           <div>

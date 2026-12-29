@@ -69,7 +69,7 @@ test('Phase 34A: ThemeAppearancePanel slimmed <= 175L and preserves contracts', 
 })
 
 test('Phase 34A: AlertCenterDrawer i18n close, skeleton screen, and flex-wrap toolbar', () => {
-  const drawer = read('src/components/AlertCenterDrawer.vue')
+  const drawer = read('src/components/AlertCenterDrawer.vue') + '\n' + read('src/components/notification/AlertCenterFilterBar.vue')
   assert.ok(!drawer.includes('aria-label="Close"'), 'hardcoded aria-label="Close" must be removed')
   assert.ok(drawer.includes(`:aria-label="t('common.close')"`))
   assert.ok(drawer.includes('v2-panel-muted animate-pulse'), 'must render skeleton cards on initial load')
