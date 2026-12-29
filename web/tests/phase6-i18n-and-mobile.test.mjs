@@ -50,7 +50,7 @@ test('CommandPalette and Downloads modals support Escape closing', () => {
   assert.match(cp, /e\.key\s*===\s*'Escape'/)
   assert.match(cp, /emit\('close'\)/)
 
-  const dl = readSrc('views/Downloads.vue')
+  const dl = readSrc('views/Downloads.vue') + '\n' + readSrc('components/downloads/DownloadsDialogs.vue')
   assert.match(dl, /<DownloadDeleteDialog\b/)
   assert.match(dl, /<DownloadAddDialog\b/)
   const delDlg = readSrc('components/downloads/DownloadDeleteDialog.vue')

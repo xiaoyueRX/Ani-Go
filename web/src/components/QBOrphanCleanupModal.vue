@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Loader2, WifiOff, X } from 'lucide-vue-next'
 import type { OrphanCleanupResult, OrphanTorrent } from './QBHealthPanel.vue'
 import QBOrphanPreviewLists from './qb/QBOrphanPreviewLists.vue'
@@ -35,18 +35,11 @@ const emit = defineEmits<{
 }>()
 
 const dialogEl = ref<HTMLDialogElement | null>(null)
-
-watch(() => props.open, isOpen => {
-  if (isOpen) dialogEl.value?.showModal()
-  else dialogEl.value?.close()
+watch(() => props.open, async isOpen => {
+  if (isOpen) { dialogEl.value?.showModal?.(); await nextTick(); dialogEl.value?.focus() }
+  else dialogEl.value?.close?.()
 })
-
-function handleEscapeKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.open && !props.cleanupExecuting) {
-    emit('close')
-  }
-}
-
+function handleEscapeKey(e: KeyboardEvent) { if (e.key === 'Escape' && props.open && !props.cleanupExecuting) emit('close') }
 onMounted(() => { window.addEventListener?.('keydown', handleEscapeKey) })
 onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey) })
 </script>
@@ -57,6 +50,7 @@ onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey)
     ref="dialogEl"
     role="dialog"
     aria-modal="true"
+    tabindex="-1"
     class="m-auto w-full max-w-2xl bg-transparent p-4 backdrop:bg-black/60 backdrop:backdrop-blur-xs"
     aria-labelledby="qb-orphan-cleanup-title"
     @click.self="!cleanupExecuting && emit('close')"

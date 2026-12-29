@@ -5,8 +5,7 @@ import { useI18n } from 'vue-i18n'
 import QBHealthPanel from '../components/QBHealthPanel.vue'
 import DownloadsHeaderBar from '../components/downloads/DownloadsHeaderBar.vue'
 import DownloadsContent from '../components/downloads/DownloadsContent.vue'
-import DownloadDeleteDialog from '../components/downloads/DownloadDeleteDialog.vue'
-import DownloadAddDialog from '../components/downloads/DownloadAddDialog.vue'
+import DownloadsDialogs from '../components/downloads/DownloadsDialogs.vue'
 import DownloadTelemetryBar from '../components/downloads/DownloadTelemetryBar.vue'
 import DownloadFilterToolbar, { type DownloadViewMode } from '../components/downloads/DownloadFilterToolbar.vue'
 import { useDownloadsPolling } from '../composables/useDownloadsPolling'
@@ -36,13 +35,8 @@ const {
 
 // Preserve isDownloaderUnavailableError anchor in Downloads.vue (used inside useDownloadsData)
 function refreshAll() { void fetchDownloads(); void healthPanel.value?.fetchHealth() }
-
 function locateTaskByHash(hash: string) { currentFilter.value = 'all'; unimportedOnly.value = false; searchQuery.value = hash.slice(0, 8) }
-
-function calcPercent(task: DownloadTask) {
-  return calcDownloadPercent(task)
-}
-
+function calcPercent(task: DownloadTask) { return calcDownloadPercent(task) }
 defineExpose({ calcPercent })
 
 const { autoRefresh, mountPolling, unmountPolling } = useDownloadsPolling({
@@ -75,25 +69,15 @@ onUnmounted(() => {
 <template>
   <div class="space-y-5 pb-16">
     <DownloadsHeaderBar
-      :task-count="tasks.length"
-      v-model:auto-refresh="autoRefresh"
-      :busy="activeReads > 0"
-      :can-pause-all="tasks.some(task => task.can_pause)"
-      :can-resume-all="tasks.some(task => task.can_resume)"
-      :batch-action-loading="batchActionLoading"
-      :changing-count="changingTasks.size"
-      @pause-all="pauseAllTasks"
-      @resume-all="resumeAllTasks"
-      @open-add="showAddModal = true"
-      @refresh="refreshAll"
+      :task-count="tasks.length" v-model:auto-refresh="autoRefresh" :busy="activeReads > 0"
+      :can-pause-all="tasks.some(task => task.can_pause)" :can-resume-all="tasks.some(task => task.can_resume)"
+      :batch-action-loading="batchActionLoading" :changing-count="changingTasks.size"
+      @pause-all="pauseAllTasks" @resume-all="resumeAllTasks" @open-add="showAddModal = true" @refresh="refreshAll"
     />
 
     <DownloadTelemetryBar
-      :total-speed-down="totalSpeedDown"
-      :total-speed-up="totalSpeedUp"
-      :downloading-count="downloadingCount"
-      :seeding-count="seedingCount"
-      :completed-count="completedCount"
+      :total-speed-down="totalSpeedDown" :total-speed-up="totalSpeedUp"
+      :downloading-count="downloadingCount" :seeding-count="seedingCount" :completed-count="completedCount"
     />
 
     <QBHealthPanel
@@ -105,59 +89,29 @@ onUnmounted(() => {
     />
 
     <DownloadFilterToolbar
-      v-model:current-filter="currentFilter"
-      v-model:view-mode="viewMode"
-      v-model:unimported-only="unimportedOnly"
-      v-model:sort-by="sortBy"
-      v-model:search-query="searchQuery"
+      v-model:current-filter="currentFilter" v-model:view-mode="viewMode"
+      v-model:unimported-only="unimportedOnly" v-model:sort-by="sortBy" v-model:search-query="searchQuery"
       :counts="{ all: tasks.length, downloading: downloadingCount, seeding: seedingCount, completed: completedCount, paused: pausedCount }"
     />
 
     <DownloadsContent
-      :error="error"
-      :is-downloader-unconfigured="isDownloaderUnconfigured"
-      :loading="loading"
-      :total-tasks="tasks.length"
-      :filtered-tasks="filteredTasks"
-      :grouped-downloads="groupedDownloads"
-      :expanded-groups="expandedGroups"
-      :has-active-filter="hasActiveFilter"
-      :view-mode="viewMode"
-      :batch-action-loading="batchActionLoading"
-      :changing-tasks="changingTasks"
-      @configure="router.push('/settings?tab=downloader')"
-      @retry="fetchDownloads"
-      @dismiss-error="error = ''"
-      @toggle-group="toggleGroup"
-      @open-subscription="id => router.push(`/subscriptions/${id}`)"
-      @resume="resumeTask"
-      @pause="pauseTask"
-      @delete="openDeleteModal"
+      :error="error" :is-downloader-unconfigured="isDownloaderUnconfigured" :loading="loading"
+      :total-tasks="tasks.length" :filtered-tasks="filteredTasks" :grouped-downloads="groupedDownloads"
+      :expanded-groups="expandedGroups" :has-active-filter="hasActiveFilter" :view-mode="viewMode"
+      :batch-action-loading="batchActionLoading" :changing-tasks="changingTasks"
+      @configure="router.push('/settings?tab=downloader')" @retry="fetchDownloads" @dismiss-error="error = ''"
+      @toggle-group="toggleGroup" @open-subscription="id => router.push(`/subscriptions/${id}`)"
+      @resume="resumeTask" @pause="pauseTask" @delete="openDeleteModal"
     />
 
-    <DownloadDeleteDialog
-      :open="showDeleteModal"
-      :task-name="taskToDelete?.name || ''"
-      :delete-files="deleteLocalFiles"
-      :deleting="deleting"
-      :error="deleteError"
-      @close="showDeleteModal = false"
-      @update:delete-files="val => { deleteLocalFiles = val }"
-      @confirm="confirmDelete"
-    />
-
-    <DownloadAddDialog
-      :open="showAddModal"
-      :url="addUrl"
-      :title="addTitle"
-      :save-path="addSavePath"
-      :adding="adding"
-      :error="addError"
-      @close="showAddModal = false"
-      @update:url="val => { addUrl = val }"
-      @update:title="val => { addTitle = val }"
-      @update:save-path="val => { addSavePath = val }"
-      @submit="submitNewDownload"
+    <DownloadsDialogs
+      :show-delete-modal="showDeleteModal" :task-name="taskToDelete?.name || ''"
+      :delete-files="deleteLocalFiles" :deleting="deleting" :delete-error="deleteError"
+      :show-add-modal="showAddModal" :add-url="addUrl" :add-title="addTitle"
+      :add-save-path="addSavePath" :adding="adding" :add-error="addError"
+      @close-delete="showDeleteModal = false" @update:delete-files="val => { deleteLocalFiles = val }" @confirm-delete="confirmDelete"
+      @close-add="showAddModal = false" @update:add-url="val => { addUrl = val }"
+      @update:add-title="val => { addTitle = val }" @update:add-save-path="val => { addSavePath = val }" @submit-add="submitNewDownload"
     />
   </div>
 </template>

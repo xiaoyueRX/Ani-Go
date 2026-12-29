@@ -3,7 +3,7 @@ import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
-import { Antenna, Calendar, LayoutGrid, Search, Download, Settings, Sparkles, TriangleAlert } from 'lucide-vue-next'
+import { Calendar, LayoutGrid, Search, Download, Settings } from 'lucide-vue-next'
 import { loadCurrentVersion, useVersion } from '../composables/useVersion'
 import { useLayoutShell } from '../composables/useLayoutShell'
 import { setAppLocale } from '../i18n'
@@ -12,16 +12,12 @@ import LayoutMobileHeader from '../components/v2/LayoutMobileHeader.vue'
 import LayoutMobileDrawer from '../components/v2/LayoutMobileDrawer.vue'
 import LayoutMobileBottomNav from '../components/v2/LayoutMobileBottomNav.vue'
 import LayoutAlertBanners from '../components/v2/LayoutAlertBanners.vue'
-import LayoutUpdateCard from '../components/v2/LayoutUpdateCard.vue'
+import LayoutFloatingOverlays from '../components/v2/LayoutFloatingOverlays.vue'
 
-const router = useRouter()
-const route = useRoute()
+const router = useRouter(), route = useRoute()
 const { t, locale } = useI18n()
-const username = ref('')
-const userAvatar = ref('')
-const avatarBroken = ref(false)
-const isDrawerOpen = ref(false)
-const isUserMenuOpen = ref(false)
+const username = ref(''), userAvatar = ref(''), avatarBroken = ref(false)
+const isDrawerOpen = ref(false), isUserMenuOpen = ref(false)
 const isDefaultPassword = ref(false), dismissDefaultPasswordAlert = ref(false)
 const bgmTokenExpired = ref(false), dismissBgmTokenAlert = ref(false)
 const bgmCooldownRemainingSec = ref(0), bgmAuthCooldownStep = ref(0), unreadAlertCount = ref(0)
@@ -30,7 +26,6 @@ const {
   currentTheme, emitWindowEvent, toggleTheme, toasts,
   resolvedAvatarSrc, userInitial, bindShellListeners, unbindShellListeners,
 } = useLayoutShell({ username, userAvatar, avatarBroken, bgmTokenExpired, dismissBgmTokenAlert, bgmCooldownRemainingSec, bgmAuthCooldownStep, unreadAlertCount })
-
 const { currentVersion, latestVersion, hasNewVersion, checkGitHubUpdate, updating, updateProgress, triggerUpdate, canSelfUpdate } = useVersion()
 
 const toggleLanguage = () => { void setAppLocale(locale.value === 'zh' ? 'en' : 'zh') }
@@ -67,10 +62,8 @@ onMounted(async () => {
   void loadCurrentVersion()
   try {
     const { data } = await request.get('/me')
-    username.value = data.username
-    userAvatar.value = data.avatar_url || ''
-    avatarBroken.value = false
-    isDefaultPassword.value = !!data.is_default_password
+    username.value = data.username; userAvatar.value = data.avatar_url || ''
+    avatarBroken.value = false; isDefaultPassword.value = !!data.is_default_password
   } catch { /* 401 handled by interceptor */ }
   try {
     const { data: settings } = await request.get('/settings')
@@ -108,7 +101,6 @@ const themeLabel = computed(() => (currentTheme.value === 'anigo-dark' ? t('nav.
       @toggle-theme="toggleTheme" @toggle-language="toggleLanguage" @toggle-user-menu="isUserMenuOpen = !isUserMenuOpen"
       @close-user-menu="isUserMenuOpen = false" @avatar-error="avatarBroken = true" @logout="logout"
     />
-
     <LayoutMobileHeader
       :current-version="currentVersion" :unread-alert-count="unreadAlertCount" :current-theme="currentTheme"
       :theme-label="themeLabel" :username="username" :resolved-avatar-src="resolvedAvatarSrc" :user-initial="userInitial"
@@ -117,9 +109,7 @@ const themeLabel = computed(() => (currentTheme.value === 'anigo-dark' ? t('nav.
       @open-theme-studio="openThemeStudio" @toggle-theme="toggleTheme" @toggle-language="toggleLanguage"
       @avatar-error="avatarBroken = true" @logout="logout"
     />
-
     <LayoutAlertBanners :show-default-password-alert="isDefaultPassword && !dismissDefaultPasswordAlert" :show-bgm-token-expired-alert="bgmTokenExpired && !dismissBgmTokenAlert" :cooldown-remaining-sec="bgmCooldownRemainingSec" :auth-cooldown-step="bgmAuthCooldownStep" @dismiss-default-password="dismissDefaultPasswordAlert = true" @dismiss-bgm-token="dismissBgmTokenAlert = true" />
-
     <main class="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-24 lg:pb-10 max-w-[1440px] mx-auto w-full min-w-0 overflow-x-hidden">
       <router-view v-slot="{ Component }">
         <transition name="page" mode="out-in">
@@ -127,37 +117,18 @@ const themeLabel = computed(() => (currentTheme.value === 'anigo-dark' ? t('nav.
         </transition>
       </router-view>
     </main>
-
     <footer class="py-5 px-4 text-center text-xs text-[var(--v2-ink-subtle)] mt-auto border-t border-[var(--v2-border)] pb-24 lg:pb-6">
       <div class="flex items-center justify-center gap-2 flex-wrap">
-        <span>Ani-Go &copy; 2026</span>
-        <span class="opacity-40">•</span>
+        <span>Ani-Go &copy; 2026</span><span class="opacity-40">•</span>
         <a href="https://github.com/xiaoyueRX/Ani-Go" target="_blank" rel="noopener noreferrer" class="hover:text-[var(--v2-accent)] transition-colors">GitHub</a>
         <template v-if="currentVersion"><span class="opacity-40">•</span><span class="max-w-full break-all font-mono text-[var(--v2-ink-muted)]">{{ currentVersion }}</span></template>
       </div>
     </footer>
-
     <LayoutMobileBottomNav :nav="nav" :current-path="route.path || ''" />
-
-    <!-- 共享堆叠容器：Toast 与新版本浮窗统一垂直堆叠，防止 375px 下相互重叠 -->
     <div data-testid="layout-floating-stack" class="fixed bottom-20 lg:bottom-5 right-4 sm:right-5 z-[100] flex flex-col items-end gap-2.5 pointer-events-none">
-      <transition-group name="page">
-        <div v-for="item in toasts" :key="item.id" class="pointer-events-auto v2-panel shadow-2xl px-4 py-3 w-[calc(100vw-2rem)] sm:w-auto sm:min-w-[260px] max-w-sm flex items-center gap-2.5 border" :class="{ 'border-[var(--v2-accent)]/40': item.type === 'success', 'border-red-500/40 text-red-400': item.type === 'error', 'border-sky-500/40 text-sky-400': item.type === 'info' }">
-          <Sparkles v-if="item.type === 'success'" :size="16" class="text-[var(--v2-accent)] shrink-0" />
-          <TriangleAlert v-else-if="item.type === 'error'" :size="16" class="text-red-400 shrink-0" />
-          <Antenna v-else :size="16" class="text-sky-400 shrink-0" />
-          <span class="text-xs font-semibold text-[var(--v2-ink)]">{{ item.message }}</span>
-        </div>
-      </transition-group>
-      <LayoutUpdateCard v-if="hasNewVersion" :latest-version="latestVersion" :updating="updating" :update-progress="updateProgress" :can-self-update="canSelfUpdate" @dismiss="hasNewVersion = false" @trigger-update="triggerUpdate" />
+      <LayoutFloatingOverlays :toasts="toasts" :has-new-version="hasNewVersion" :latest-version="latestVersion" :updating="updating" :update-progress="updateProgress" :can-self-update="canSelfUpdate" @dismiss-update="hasNewVersion = false" @trigger-update="triggerUpdate" />
     </div>
-
-    <LayoutMobileDrawer
-      :is-open="isDrawerOpen" :nav="nav" :unread-alert-count="unreadAlertCount" :current-theme="currentTheme"
-      :theme-label="themeLabel" :username="username" :resolved-avatar-src="resolvedAvatarSrc" :user-initial="userInitial"
-      @close="closeDrawer" @open-alert-center="openAlertCenter" @open-theme-studio="openThemeStudio"
-      @toggle-theme="toggleTheme" @toggle-language="toggleLanguage" @avatar-error="avatarBroken = true" @logout="logout"
-    />
+    <LayoutMobileDrawer :is-open="isDrawerOpen" :nav="nav" :unread-alert-count="unreadAlertCount" :current-theme="currentTheme" :theme-label="themeLabel" :username="username" :resolved-avatar-src="resolvedAvatarSrc" :user-initial="userInitial" @close="closeDrawer" @open-alert-center="openAlertCenter" @open-theme-studio="openThemeStudio" @toggle-theme="toggleTheme" @toggle-language="toggleLanguage" @avatar-error="avatarBroken = true" @logout="logout" />
   </div>
 </template>
 

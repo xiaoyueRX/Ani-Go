@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Eye, EyeOff } from 'lucide-vue-next'
 import type { RelayConfigView } from './RemoteRelayPanel.vue'
+import RemoteRelayNodeFields from './RemoteRelayNodeFields.vue'
 import RemoteRelayTransferModeFields from './RemoteRelayTransferModeFields.vue'
 
 defineProps<{
@@ -31,7 +31,7 @@ const emit = defineEmits<{
             <div class="text-xs font-semibold text-[var(--v2-ink)]">{{ $t('settings.relay.enabled') }}</div>
             <div class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.relay.enabledHint') }}</div>
           </div>
-          <input v-model="form.enabled" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" />
+          <input v-model="form.enabled" type="checkbox" :aria-label="$t('settings.relay.enabled')" class="w-4 h-4 rounded border border-[var(--v2-border)] accent-[var(--v2-accent)] cursor-pointer shrink-0" />
         </label>
 
         <label class="v2-panel-muted p-3.5 flex items-center justify-between gap-3 cursor-pointer">
@@ -39,7 +39,7 @@ const emit = defineEmits<{
             <div class="text-xs font-semibold text-[var(--v2-ink)]">{{ $t('settings.relay.dryRun') }}</div>
             <div class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.relay.dryRunHint') }}</div>
           </div>
-          <input v-model="form.dry_run" type="checkbox" class="toggle toggle-warning toggle-sm shrink-0" />
+          <input v-model="form.dry_run" type="checkbox" :aria-label="$t('settings.relay.dryRun')" class="w-4 h-4 rounded border border-[var(--v2-border)] accent-amber-500 cursor-pointer shrink-0" />
         </label>
 
         <label class="v2-panel-muted p-3.5 flex items-center justify-between gap-3 cursor-pointer">
@@ -47,96 +47,35 @@ const emit = defineEmits<{
             <div class="text-xs font-semibold text-[var(--v2-ink)]">{{ $t('settings.relay.cleanupRemote') }}</div>
             <div class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.relay.cleanupRemoteHint') }}</div>
           </div>
-          <input v-model="form.cleanup_remote_after_verify" type="checkbox" class="toggle toggle-primary toggle-sm shrink-0" />
+          <input v-model="form.cleanup_remote_after_verify" type="checkbox" :aria-label="$t('settings.relay.cleanupRemote')" class="w-4 h-4 rounded border border-[var(--v2-border)] accent-[var(--v2-accent)] cursor-pointer shrink-0" />
         </label>
       </div>
 
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.minSpeedKbps') }}</label>
-          <input v-model.number="form.min_speed_kbps" type="number" min="0" class="v2-input font-mono text-xs" />
+          <label for="relay-min-speed" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.minSpeedKbps') }}</label>
+          <input id="relay-min-speed" v-model.number="form.min_speed_kbps" type="number" min="0" :aria-label="$t('settings.relay.minSpeedKbps')" class="v2-input font-mono text-xs" />
         </div>
         <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.stallMinutes') }}</label>
-          <input v-model.number="form.stall_minutes" type="number" min="1" class="v2-input font-mono text-xs" />
+          <label for="relay-stall-minutes" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.stallMinutes') }}</label>
+          <input id="relay-stall-minutes" v-model.number="form.stall_minutes" type="number" min="1" :aria-label="$t('settings.relay.stallMinutes')" class="v2-input font-mono text-xs" />
         </div>
         <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.maxConcurrent') }}</label>
-          <input v-model.number="form.max_concurrent" type="number" min="1" max="20" class="v2-input font-mono text-xs" />
+          <label for="relay-max-concurrent" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.maxConcurrent') }}</label>
+          <input id="relay-max-concurrent" v-model.number="form.max_concurrent" type="number" min="1" max="20" :aria-label="$t('settings.relay.maxConcurrent')" class="v2-input font-mono text-xs" />
         </div>
         <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.bandwidthLimitKbps') }}</label>
-          <input v-model.number="form.bandwidth_limit_kbps" type="number" min="0" class="v2-input font-mono text-xs" />
+          <label for="relay-bandwidth-limit" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.bandwidthLimitKbps') }}</label>
+          <input id="relay-bandwidth-limit" v-model.number="form.bandwidth_limit_kbps" type="number" min="0" :aria-label="$t('settings.relay.bandwidthLimitKbps')" class="v2-input font-mono text-xs" />
         </div>
       </div>
     </div>
 
-    <!-- 远程 qBittorrent 节点配置 -->
-    <div class="v2-panel p-4 sm:p-6 space-y-4">
-      <div>
-        <h4 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.relay.remoteQbTitle') }}</h4>
-        <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.relay.remoteQbDesc') }}</p>
-      </div>
-
-      <div class="grid sm:grid-cols-2 gap-3.5">
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.remoteQbUrl') }}</label>
-          <input
-            v-model="form.remote_qb_url"
-            type="text"
-            autocomplete="off"
-            placeholder="https://remote-qb.example.com:8080"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.remoteQbCategory') }}</label>
-          <input
-            v-model="form.remote_qb_category"
-            type="text"
-            autocomplete="off"
-            placeholder="ani-go-relay"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-        <div>
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.remoteQbUser') }}</label>
-          <input
-            v-model="form.remote_qb_user"
-            type="text"
-            autocomplete="off"
-            placeholder="admin"
-            class="v2-input font-mono text-xs"
-          />
-        </div>
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.relay.remoteQbPass') }}</label>
-            <span v-if="form.remote_qb_pass_configured" class="text-[10px] text-emerald-400 font-medium">
-              {{ $t('settings.relay.secretSavedHint') }}
-            </span>
-          </div>
-          <div class="relative">
-            <input
-              v-model="form.remote_qb_pass"
-              :type="showRemoteQBPass ? 'text' : 'password'"
-              autocomplete="new-password"
-              :placeholder="form.remote_qb_pass_configured ? $t('settings.relay.secretKeepPlaceholder') : '••••••••'"
-              class="v2-input font-mono text-xs pr-10"
-            />
-            <button
-              type="button"
-              :aria-label="$t('common.togglePasswordVisibility')"
-              @click="emit('toggle-remote-qb-pass')"
-              class="absolute right-1 top-1/2 -translate-y-1/2 min-w-8 min-h-8 flex items-center justify-center rounded text-[var(--v2-ink-subtle)] hover:text-[var(--v2-ink)]"
-            >
-              <EyeOff v-if="showRemoteQBPass" :size="14" />
-              <Eye v-else :size="14" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <RemoteRelayNodeFields
+      :form="form"
+      :show-remote-q-b-pass="showRemoteQBPass"
+      @toggle-remote-qb-pass="emit('toggle-remote-qb-pass')"
+    />
 
     <!-- 可插拔回传方式配置 -->
     <div class="v2-panel p-4 sm:p-6 space-y-4">
@@ -146,7 +85,7 @@ const emit = defineEmits<{
           <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.relay.transferDesc') }}</p>
         </div>
         <div class="w-full sm:w-56">
-          <select v-model="form.transfer_mode" class="v2-input text-xs font-semibold">
+          <select id="relay-transfer-mode" v-model="form.transfer_mode" :aria-label="$t('settings.relay.transferTitle')" class="v2-input text-xs font-semibold">
             <option value="http_pull">{{ $t('settings.relay.modes.http_pull') }}</option>
             <option value="webdav">{{ $t('settings.relay.modes.webdav') }}</option>
             <option value="sftp_rsync">{{ $t('settings.relay.modes.sftp_rsync') }}</option>

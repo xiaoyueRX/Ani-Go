@@ -1,18 +1,36 @@
 <script setup lang="ts">
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Loader2, Sparkles, Upload, X } from 'lucide-vue-next'
-defineProps<{ ctx: any }>()
+
+const props = defineProps<{ ctx: any }>()
+const dialogRef = ref<HTMLElement | null>(null)
+
+watch(() => props.ctx.showPluginModal, async open => {
+  if (open) { await nextTick(); dialogRef.value?.focus() }
+})
+
+function handleEscapeKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && props.ctx.showPluginModal && !props.ctx.pluginSaving) {
+    props.ctx.showPluginModal = false
+  }
+}
+
+onMounted(() => { window.addEventListener?.('keydown', handleEscapeKey) })
+onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey) })
 </script>
 
 <template>
   <div
     v-if="ctx.showPluginModal"
     class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-    @click.self="ctx.showPluginModal = false"
+    @click.self="!ctx.pluginSaving && (ctx.showPluginModal = false)"
   >
     <fieldset :disabled="ctx.pluginSaving"
+      ref="dialogRef"
       role="dialog"
       aria-modal="true"
-      class="v2-panel w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5 shadow-2xl border border-[var(--v2-border-strong)]"
+      tabindex="-1"
+      class="v2-panel w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5 shadow-2xl border border-[var(--v2-border-strong)] focus:outline-none"
     >
       <div class="flex items-center justify-between gap-3">
         <div>
@@ -48,21 +66,21 @@ defineProps<{ ctx: any }>()
 
       <div v-if="ctx.pluginModalTab === 'webhook'" class="space-y-3.5">
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.nameLabel') }}</label>
-          <input v-model="ctx.pluginForm.name" type="text" :placeholder="$t('settings.plugins.namePlaceholder')" class="v2-input text-xs" />
+          <label for="plugin-import-name" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.nameLabel') }}</label>
+          <input id="plugin-import-name" v-model="ctx.pluginForm.name" type="text" :aria-label="$t('settings.plugins.nameLabel')" :placeholder="$t('settings.plugins.namePlaceholder')" class="v2-input text-xs" />
         </div>
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.urlLabel') }}</label>
-          <input v-model="ctx.pluginForm.url" type="url" :placeholder="$t('settings.plugins.urlPlaceholder')" class="v2-input font-mono text-xs" />
+          <label for="plugin-import-url" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.urlLabel') }}</label>
+          <input id="plugin-import-url" v-model="ctx.pluginForm.url" type="url" :aria-label="$t('settings.plugins.urlLabel')" :placeholder="$t('settings.plugins.urlPlaceholder')" class="v2-input font-mono text-xs" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="space-y-1">
-            <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.secretLabel') }}</label>
-            <input v-model="ctx.pluginForm.secret" type="password" :placeholder="$t('settings.plugins.secretPlaceholder')" class="v2-input font-mono text-xs" />
+            <label for="plugin-import-secret" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.secretLabel') }}</label>
+            <input id="plugin-import-secret" v-model="ctx.pluginForm.secret" type="password" :aria-label="$t('settings.plugins.secretLabel')" :placeholder="$t('settings.plugins.secretPlaceholder')" class="v2-input font-mono text-xs" />
           </div>
           <div class="space-y-1">
-            <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.descLabel') }}</label>
-            <input v-model="ctx.pluginForm.description" type="text" :placeholder="$t('settings.plugins.descPlaceholder')" class="v2-input text-xs" />
+            <label for="plugin-import-desc" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.descLabel') }}</label>
+            <input id="plugin-import-desc" v-model="ctx.pluginForm.description" type="text" :aria-label="$t('settings.plugins.descLabel')" :placeholder="$t('settings.plugins.descPlaceholder')" class="v2-input text-xs" />
           </div>
         </div>
         <div class="space-y-1.5">
@@ -78,17 +96,19 @@ defineProps<{ ctx: any }>()
 
       <div v-else class="space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.jsonLabel') }}</label>
+          <label for="plugin-import-json" class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.jsonLabel') }}</label>
           <label class="v2-btn v2-btn-sm cursor-pointer">
             <Upload :size="12" />
             <span>{{ $t('settings.plugins.selectFile') }}</span>
-            <input type="file" accept=".json,application/json" class="hidden" @change="ctx.handlePluginFileImport" />
+            <input type="file" accept=".json,application/json" :aria-label="$t('settings.plugins.selectFile')" class="hidden" @change="ctx.handlePluginFileImport" />
           </label>
         </div>
         <textarea
+          id="plugin-import-json"
           :disabled="ctx.pluginFileReading"
           v-model="ctx.pluginJsonText"
           rows="9"
+          :aria-label="$t('settings.plugins.jsonLabel')"
           class="v2-input font-mono text-xs leading-relaxed"
           :placeholder="$t('settings.plugins.jsonPlaceholder')"
         ></textarea>

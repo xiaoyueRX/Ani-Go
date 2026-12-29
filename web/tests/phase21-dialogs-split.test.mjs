@@ -47,10 +47,12 @@ test('Phase 21/24: Subscriptions.vue 已挂载 SubscriptionDeleteDialog、经 us
 
 test('Phase 21: Downloads.vue 已挂载 DownloadDeleteDialog 与 DownloadAddDialog 且无内联 <dialog>', () => {
   const dlSrc = read('src/views/Downloads.vue')
-  assert.ok(dlSrc.includes("import DownloadDeleteDialog from '../components/downloads/DownloadDeleteDialog.vue'"))
-  assert.ok(dlSrc.includes("import DownloadAddDialog from '../components/downloads/DownloadAddDialog.vue'"))
-  assert.ok(dlSrc.includes('<DownloadDeleteDialog'))
-  assert.ok(dlSrc.includes('<DownloadAddDialog'))
+  const dialogsSrc = read('src/components/downloads/DownloadsDialogs.vue')
+  const combined = dlSrc + '\n' + dialogsSrc
+  assert.ok(combined.includes("DownloadDeleteDialog.vue"))
+  assert.ok(combined.includes("DownloadAddDialog.vue"))
+  assert.ok(combined.includes('<DownloadDeleteDialog'))
+  assert.ok(combined.includes('<DownloadAddDialog'))
   assert.equal(/<dialog\b/.test(dlSrc), false, 'Downloads.vue 不应保留内联 <dialog>')
   assert.equal(PRIVATE_IP_RE.test(dlSrc), false, 'Downloads.vue 不得硬编码私有 IP')
   assert.equal(SECRET_RE.test(dlSrc), false, 'Downloads.vue 不得硬编码凭据')

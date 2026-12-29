@@ -24,7 +24,8 @@ test('Phase 42: RemoteRelayTransferForm 拆分行数、热区与移动端内边�
   assert.equal(formSrc.includes('p-5 sm:p-6'), false, 'RemoteRelayTransferForm 不应残留 p-5 sm:p-6')
 
   // 密码显隐按钮最小热区 >= 32px
-  assert.ok(formSrc.includes('min-w-8 min-h-8'), 'RemoteRelayTransferForm 密码显隐按钮应包含 min-w-8 min-h-8')
+  const nodeFieldsSrc = read('src/components/RemoteRelayNodeFields.vue')
+  assert.ok((formSrc + '\n' + nodeFieldsSrc).includes('min-w-8 min-h-8'), 'RemoteRelayTransferForm/NodeFields 密码显隐按钮应包含 min-w-8 min-h-8')
   assert.ok(modeFieldsSrc.includes('min-w-8 min-h-8'), 'RemoteRelayTransferModeFields 密码显隐按钮应包含 min-w-8 min-h-8')
 
   const formTpl = parse(formSrc).descriptor.template?.content ?? ''

@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { X, Search, User, AlertTriangle } from 'lucide-vue-next'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { X, Search, AlertTriangle } from 'lucide-vue-next'
+import SearchGroupModalList from './SearchGroupModalList.vue'
 
 export interface SearchSubgroupInfo {
   name: string
   rss_url: string
 }
 
-defineProps<{
+const props = defineProps<{
   showGroupModal: boolean
   groupSubmitting: boolean
   groupLoading: boolean
@@ -30,12 +32,27 @@ const emit = defineEmits<{
   (e: 'subscribe-empty'): void
   (e: 'focus-subgroup-list'): void
 }>()
+
+const dialogRef = ref<HTMLElement | null>(null)
+const promptDialogRef = ref<HTMLElement | null>(null)
+
+watch(() => props.showGroupModal, async open => {
+  if (open) { await nextTick(); dialogRef.value?.focus() }
+})
+watch(() => props.searchSubgroupPromptMode, async mode => {
+  if (mode) { await nextTick(); promptDialogRef.value?.focus() }
+})
+function handleEscapeKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && props.showGroupModal && !props.groupSubmitting) emit('close')
+}
+onMounted(() => { window.addEventListener?.('keydown', handleEscapeKey) })
+onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey) })
 </script>
 
 <template>
   <!-- 字幕组选择 Modal -->
-  <div v-if="showGroupModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-    <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto v2-panel p-5 sm:p-6 space-y-4 sm:space-y-5 shadow-2xl border border-[var(--v2-border-strong)]">
+  <div v-if="showGroupModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" @click.self="!groupSubmitting && emit('close')">
+    <div ref="dialogRef" role="dialog" aria-modal="true" tabindex="-1" class="w-full max-w-lg max-h-[90vh] overflow-y-auto v2-panel p-5 sm:p-6 space-y-4 sm:space-y-5 shadow-2xl border border-[var(--v2-border-strong)] focus:outline-none">
       <div class="flex items-center justify-between gap-2">
         <div class="min-w-0">
           <h3 class="text-base font-bold">{{ $t('search.modal.title') }}</h3>
@@ -45,79 +62,29 @@ const emit = defineEmits<{
           <X :size="16" />
         </button>
       </div>
-
-      <div class="v2-panel-muted p-3 text-xs font-medium text-[var(--v2-ink)] line-clamp-2">
-        {{ selectedTitle }}
-      </div>
-
+      <div class="v2-panel-muted p-3 text-xs font-medium text-[var(--v2-ink)] line-clamp-2">{{ selectedTitle }}</div>
       <div v-if="subgroups.length > 5" class="relative">
         <Search :size="14" class="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)]" />
         <input
           :value="subgroupSearch"
           type="text"
+          :aria-label="$t('search.filterGroups')"
           :placeholder="$t('search.filterGroups')"
           class="v2-input pl-8 h-8 text-xs"
           @input="emit('update:subgroupSearch', ($event.target as HTMLInputElement).value)"
         />
       </div>
-
-      <div v-if="groupLoading" class="flex flex-col items-center justify-center py-10 gap-2">
-        <span class="loading loading-spinner loading-md text-[var(--v2-accent)]"></span>
-        <p class="text-xs text-[var(--v2-ink-muted)]">{{ $t('search.modal.fetching') }}</p>
-      </div>
-
-      <div v-else-if="groupError" class="v2-panel-muted border border-red-500/30 text-red-400 p-4 text-center text-xs">
-        {{ groupError }}
-      </div>
-
-      <div v-else-if="subgroups.length === 0" class="text-center py-6 space-y-4">
-        <p class="text-sm font-semibold">{{ $t('search.modal.empty') }}</p>
-        <p class="text-xs text-[var(--v2-ink-muted)]">{{ $t('search.modal.emptyDesc') }}</p>
-        <div class="flex justify-center gap-2">
-          <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" :disabled="groupSubmitting" @click="emit('close')">{{ $t('search.modal.cancel') }}</button>
-          <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" :disabled="groupSubmitting" @click="emit('subscribe-empty')">
-            {{ $t('search.modal.proceed') }}
-          </button>
-        </div>
-      </div>
-
-      <div v-else class="space-y-2 max-h-72 overflow-y-auto pr-0.5" :class="{ 'ring-2 ring-[var(--v2-accent)]/60 rounded-xl p-1 -m-1 transition-all': highlightSearchGroups }">
-        <label
-          v-for="g in filteredSubgroups"
-          :key="g.rss_url"
-          class="w-full rounded-xl border p-3 flex items-center gap-3 text-left transition-colors cursor-pointer select-none"
-          :class="selectedModalSubgroups.has(g.name)
-            ? 'bg-[var(--v2-accent)]/12 border-[var(--v2-accent)]'
-            : 'v2-panel-muted hover:border-[var(--v2-accent)]/40'"
-        >
-          <input
-            type="checkbox"
-            class="checkbox checkbox-sm checkbox-primary shrink-0"
-            :checked="selectedModalSubgroups.has(g.name)"
-            :disabled="groupSubmitting"
-            @change="emit('toggle-subgroup', g.name)"
-          />
-          <div class="flex items-center gap-2 min-w-0 flex-1">
-            <User :size="14" class="text-[var(--v2-accent)] shrink-0" />
-            <span class="font-semibold text-xs truncate text-[var(--v2-ink)]">{{ g.name }}</span>
-          </div>
-          <span v-if="isDefaultSubgroup(g.name)" class="px-1.5 py-0.5 rounded bg-[var(--v2-accent)]/15 text-[var(--v2-accent)] text-[10px] font-semibold shrink-0">
-            {{ $t('schedule.modal.defaultTag') }}
-          </span>
-        </label>
-      </div>
-
+      <SearchGroupModalList
+        :group-loading="groupLoading" :group-error="groupError" :group-submitting="groupSubmitting"
+        :subgroups="subgroups" :filtered-subgroups="filteredSubgroups" :selected-modal-subgroups="selectedModalSubgroups"
+        :highlight-search-groups="highlightSearchGroups" :is-default-subgroup="isDefaultSubgroup"
+        @close="emit('close')" @subscribe-empty="emit('subscribe-empty')" @toggle-subgroup="emit('toggle-subgroup', $event)"
+      />
       <div v-if="subgroups.length > 0" class="pt-2 flex flex-wrap justify-between items-center gap-2 text-xs border-t border-[var(--v2-border)]">
         <span class="text-[var(--v2-ink-muted)] truncate min-w-0">
-          <template v-if="selectedModalSubgroups.size > 0">
-            {{ $t('schedule.modal.selectedCount', { count: selectedModalSubgroups.size }) }}
-          </template>
-          <template v-else-if="defaultSubgroups.length > 0">
-            {{ $t('search.modal.willUseDefault', { groups: defaultSubgroups.join('、') }) }}
-          </template>
-          <template v-else>
-            {{ $t('search.modal.proceed') }}
-          </template>
+          <template v-if="selectedModalSubgroups.size > 0">{{ $t('schedule.modal.selectedCount', { count: selectedModalSubgroups.size }) }}</template>
+          <template v-else-if="defaultSubgroups.length > 0">{{ $t('search.modal.willUseDefault', { groups: defaultSubgroups.join('、') }) }}</template>
+          <template v-else>{{ $t('search.modal.proceed') }}</template>
         </span>
         <div class="flex items-center gap-2 shrink-0">
           <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" :disabled="groupSubmitting" @click="emit('close')">{{ $t('search.modal.cancel') }}</button>
@@ -129,10 +96,9 @@ const emit = defineEmits<{
       </div>
     </div>
   </div>
-
   <!-- 搜索页缺失默认字幕组 / 未选择字幕组提示弹窗 -->
   <div v-if="searchSubgroupPromptMode" class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-    <div class="w-full max-w-sm max-h-[90vh] overflow-y-auto v2-panel p-5 space-y-4 shadow-2xl border border-[var(--v2-border-strong)]">
+    <div ref="promptDialogRef" role="dialog" aria-modal="true" tabindex="-1" class="w-full max-w-sm max-h-[90vh] overflow-y-auto v2-panel p-5 space-y-4 shadow-2xl border border-[var(--v2-border-strong)] focus:outline-none">
       <div class="flex items-start gap-3">
         <div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
           <AlertTriangle :size="18" />
@@ -142,24 +108,13 @@ const emit = defineEmits<{
             {{ searchSubgroupPromptMode === 'missing_default' ? $t('schedule.modal.missingDefaultTitle') : $t('schedule.modal.noSelectionTitle') }}
           </h3>
           <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">
-            {{ searchSubgroupPromptMode === 'missing_default'
-              ? $t('schedule.modal.missingDefaultDesc', { groups: defaultSubgroups.join('、') })
-              : $t('schedule.modal.noSelectionDesc') }}
+            {{ searchSubgroupPromptMode === 'missing_default' ? $t('schedule.modal.missingDefaultDesc', { groups: defaultSubgroups.join('、') }) : $t('schedule.modal.noSelectionDesc') }}
           </p>
         </div>
       </div>
       <div class="space-y-2 pt-1">
-        <button type="button" class="v2-btn v2-btn-primary w-full" @click="emit('focus-subgroup-list')">
-          {{ $t('schedule.modal.goChooseSubgroup') }}
-        </button>
-        <button
-          type="button"
-          class="v2-btn v2-btn-ghost w-full"
-          :disabled="groupSubmitting"
-          @click="emit('confirm', { allowUnrestricted: true })"
-        >
-          {{ $t('schedule.modal.subscribeAnySubgroup') }}
-        </button>
+        <button type="button" class="v2-btn v2-btn-primary w-full" @click="emit('focus-subgroup-list')">{{ $t('schedule.modal.goChooseSubgroup') }}</button>
+        <button type="button" class="v2-btn v2-btn-ghost w-full" :disabled="groupSubmitting" @click="emit('confirm', { allowUnrestricted: true })">{{ $t('schedule.modal.subscribeAnySubgroup') }}</button>
       </div>
     </div>
   </div>

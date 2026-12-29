@@ -31,6 +31,7 @@ function session(health, update = {}) {
     '../components/v2/LayoutMobileDrawer.vue': { __esModule: true, default: {} },
     '../components/v2/LayoutMobileBottomNav.vue': { __esModule: true, default: {} },
     '../components/v2/LayoutAlertBanners.vue': { __esModule: true, default: {} },
+    '../components/v2/LayoutFloatingOverlays.vue': { __esModule: true, default: {} },
     '../components/v2/LayoutUpdateCard.vue': { __esModule: true, default: {} },
     '../utils/request': { get: async path => {
       calls.push(path)

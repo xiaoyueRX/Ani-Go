@@ -20,7 +20,7 @@ function leafKeys(obj, prefix = '') {
 }
 
 test('Phase 7 Layout splits 4 subcomponents and enforces desktop/mobile contracts', () => {
-  const layout = read('src/views/Layout.vue') + '\n' + read('src/components/v2/LayoutMobileHeader.vue')
+  const layout = read('src/views/Layout.vue') + '\n' + read('src/components/v2/LayoutMobileHeader.vue') + '\n' + read('src/components/v2/LayoutFloatingOverlays.vue')
   const desktopNav = read('src/components/v2/LayoutDesktopNav.vue')
   const mobileDrawer = read('src/components/v2/LayoutMobileDrawer.vue')
   const alertBanners = read('src/components/v2/LayoutAlertBanners.vue')

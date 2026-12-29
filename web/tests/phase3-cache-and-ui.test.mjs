@@ -51,6 +51,6 @@ test('Phase 3 前端骨架屏、缓存命中率卡片与响应式/ESC 交互守�
   assert.ok(changelog.includes("e.key === 'Escape'"), 'ChangelogModal 应支持 ESC 关闭')
   assert.ok(!changelog.includes('我知道了 (GOT IT)'), 'ChangelogModal 不应残留硬编码中文按钮')
 
-  const layout = readFileSync(new URL('../src/views/Layout.vue', import.meta.url), 'utf8')
+  const layout = readFileSync(new URL('../src/views/Layout.vue', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../src/components/v2/LayoutFloatingOverlays.vue', import.meta.url), 'utf8')
   assert.ok(layout.includes('w-[calc(100vw-2rem)] sm:w-auto sm:min-w-[260px]'), 'Layout.vue Toast 应支持窄屏自适应')
 })

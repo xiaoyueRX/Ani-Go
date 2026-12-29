@@ -113,13 +113,13 @@ const copy = (key: string) => t('settings.pluginPanel.' + key)
     </div>
 
     <div v-if="isCloud115 && (strmNotice || strmError || strmExportResult)" class="space-y-1.5 border-t border-[var(--v2-border)] pt-2">
-      <p v-if="strmNotice" role="status" class="text-success break-words">{{ strmNotice }}</p>
-      <p v-if="strmError" role="alert" class="text-error break-words">{{ strmError }}</p>
+      <p v-if="strmNotice" role="status" class="text-emerald-400 break-words">{{ strmNotice }}</p>
+      <p v-if="strmError" role="alert" class="text-red-400 break-words">{{ strmError }}</p>
       <ul v-if="strmExportResult && strmExportResult.items.length" class="space-y-1 rounded bg-[var(--v2-surface-2)]/60 p-2 font-mono text-[11px] max-h-60 overflow-y-auto">
         <li v-for="item in strmExportResult.items.slice(0, 10)" :key="item.cloud_path" class="break-all [overflow-wrap:anywhere]">
           <span class="font-semibold">[{{ item.status }}]</span> {{ item.strm_path || item.source_name }}
           <span v-if="item.target_url" class="block break-all [overflow-wrap:anywhere] text-[var(--v2-ink-muted)]">→ {{ item.target_url }}</span>
-          <span v-if="item.error" class="block text-error break-words">{{ item.error }}</span>
+          <span v-if="item.error" class="block text-red-400 break-words">{{ item.error }}</span>
         </li>
         <li v-if="strmExportResult.items.length > 10" class="text-[var(--v2-ink-muted)]">
           {{ t('settings.cloud115.strmMoreItems', { count: strmExportResult.items.length - 10 }) }}
