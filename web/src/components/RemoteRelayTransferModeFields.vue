@@ -53,7 +53,7 @@ const emit = defineEmits<{
         />
         <button
           type="button"
-          @click="emit('toggle-transfer-pass')"
+          :aria-label="$t('settings.syncCleanup.toggleTokenVisibility')" @click="emit('toggle-transfer-pass')"
           class="absolute right-1 top-1/2 -translate-y-1/2 min-w-8 min-h-8 flex items-center justify-center rounded text-[var(--v2-ink-subtle)] hover:text-[var(--v2-ink)]"
         >
           <EyeOff v-if="showTransferPass" :size="14" />
@@ -126,7 +126,7 @@ const emit = defineEmits<{
         />
         <button
           type="button"
-          @click="emit('toggle-transfer-pass')"
+          :aria-label="$t('settings.syncCleanup.toggleTokenVisibility')" @click="emit('toggle-transfer-pass')"
           class="absolute right-1 top-1/2 -translate-y-1/2 min-w-8 min-h-8 flex items-center justify-center rounded text-[var(--v2-ink-subtle)] hover:text-[var(--v2-ink)]"
         >
           <EyeOff v-if="showTransferPass" :size="14" />

@@ -30,7 +30,7 @@ const emit = defineEmits<{
         <AlertTriangle v-else :size="15" class="shrink-0" />
         <span class="truncate">{{ testResult.message }}</span>
       </div>
-      <button type="button" class="text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)] shrink-0" @click="emit('clear-test')">
+      <button type="button" class="text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)] shrink-0" :aria-label="$t('common.close')" @click="emit('clear-test')">
         <X :size="13" />
       </button>
     </div>
@@ -70,7 +70,7 @@ const emit = defineEmits<{
         <span class="truncate">{{ scanReport.message }}</span>
         <span v-if="scanReport.dry_run" class="v2-pill text-[10px] text-amber-400 border-amber-500/35 shrink-0">Dry-Run</span>
       </div>
-      <button type="button" class="text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)] shrink-0" @click="emit('clear-scan')">
+      <button type="button" class="text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)] shrink-0" :aria-label="$t('common.close')" @click="emit('clear-scan')">
         <X :size="13" />
       </button>
     </div>

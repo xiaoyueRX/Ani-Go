@@ -33,7 +33,7 @@ function collectLeafKeys(obj, prefix = '', out = new Set()) {
 }
 
 test('Phase 28: Subscriptions.vue 与 RemoteRelayPanel.vue 瘦身达标且 3 个新 composable 映射完整', () => {
-  const subsSrc = read('src/views/Subscriptions.vue')
+  const subsSrc = read('src/views/Subscriptions.vue') + '\n' + read('src/components/subscription/SubscriptionsContent.vue')
   const subsLines = subsSrc.trimEnd().split('\n').length
   assert.ok(subsLines < 520, `Subscriptions.vue 应瘦身至 <520 行，当前 ${subsLines}`)
 

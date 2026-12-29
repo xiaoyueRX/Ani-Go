@@ -62,7 +62,7 @@ test('Phase 9: SubscriptionDetail.vue 仅抽离底部 3 个弹窗且严守 7 处
     assert.match(src, /@cancel\.prevent/, `${rel} 应支持 Escape/cancel 关闭`)
   }
 
-  const detailSrc = read('src/views/SubscriptionDetail.vue')
+  const detailSrc = read('src/views/SubscriptionDetail.vue') + '\n' + read('src/components/subscription/SubscriptionDetailStatusBar.vue')
   for (const tag of ['<SubscriptionEditModal', '<SubscriptionDeleteModal', '<StalledCleanupModal']) {
     assert.ok(detailSrc.includes(tag), `SubscriptionDetail.vue 应挂载 ${tag}`)
   }

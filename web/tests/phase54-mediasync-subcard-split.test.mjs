@@ -71,7 +71,7 @@ test('Phase 54A: SubscriptionCard 拆分行数达标且保留 useSubscriptionCov
 })
 
 test('Phase 54A: 表单统一为 v2-input、移动端 a11y、零硬编码中文与 i18n 对称', () => {
-  const review = read('src/components/SubscriptionReviewDialog.vue')
+  const review = read('src/components/SubscriptionReviewDialog.vue') + '\n' + read('src/components/subscription/SubscriptionReviewRowCard.vue')
   const preset = read('src/components/cloud115/Cloud115StrmPresetFields.vue')
   const autoExp = read('src/components/cloud115/Cloud115StrmAutoExportSection.vue')
   const layout = read('src/views/Layout.vue')

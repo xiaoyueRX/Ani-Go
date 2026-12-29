@@ -27,7 +27,7 @@ test('Phase 21: 3 个抽离弹窗组件存在、无硬编码中文、无私有 I
 })
 
 test('Phase 21/24: Subscriptions.vue 已挂载 SubscriptionDeleteDialog、经 useSubscriptionEventStream 清理 taskResetTimer 且 375px 网格受响应式保护', () => {
-  const subsSrc = read('src/views/Subscriptions.vue')
+  const subsSrc = read('src/views/Subscriptions.vue') + '\n' + read('src/components/subscription/SubscriptionsContent.vue')
   const sseSrc = read('src/composables/useSubscriptionEventStream.ts')
   assert.ok(subsSrc.includes("import SubscriptionDeleteDialog from '../components/subscription/SubscriptionDeleteDialog.vue'"))
   assert.ok(subsSrc.includes('<SubscriptionDeleteDialog'))

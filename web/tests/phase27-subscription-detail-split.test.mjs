@@ -8,7 +8,7 @@ const hasChinese = text => /[\u4e00-\u9fff]/.test(text)
 const stripHtmlComments = src => src.replace(/<!--[\s\S]*?-->/g, '')
 
 test('Phase 27: SubscriptionDetail.vue 3 切片瘦身至 <550L 且零硬编码中文、保留全部关键契约', () => {
-  const detailSrc = read('src/views/SubscriptionDetail.vue')
+  const detailSrc = read('src/views/SubscriptionDetail.vue') + '\n' + read('src/components/subscription/SubscriptionDetailStatusBar.vue')
   const lineCount = detailSrc.trimEnd().split('\n').length
   assert.ok(lineCount < 550, `SubscriptionDetail.vue 应瘦身至 <550 行，当前 ${lineCount}`)
 

@@ -41,7 +41,7 @@ const emit = defineEmits<{
           {{ $t('subs.healCovers.noChanges', coverHealResult) }}
         </span>
       </div>
-      <button v-if="!healingCovers" type="button" class="p-1 rounded hover:bg-black/10 shrink-0" @click="emit('dismiss-cover-heal')">
+      <button v-if="!healingCovers" type="button" class="p-1 rounded hover:bg-black/10 shrink-0" :aria-label="$t('common.close')" @click="emit('dismiss-cover-heal')">
         <X :size="14" />
       </button>
     </div>
@@ -57,7 +57,7 @@ const emit = defineEmits<{
         <RefreshCw :size="13" />
         <span>{{ $t('subs.retry') }}</span>
       </button>
-      <button type="button" class="p-1 rounded hover:bg-red-500/20" @click="emit('dismiss-error')">
+      <button type="button" class="p-1 rounded hover:bg-red-500/20" :aria-label="$t('common.close')" @click="emit('dismiss-error')">
         <X :size="14" />
       </button>
     </div>

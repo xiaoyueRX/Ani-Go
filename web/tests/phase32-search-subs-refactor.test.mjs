@@ -37,7 +37,7 @@ test('Phase 32A: Search.vue 与 Subscriptions.vue 瘦身达标且新增 composab
   const searchLines = searchSrc.trimEnd().split('\n').length
   assert.ok(searchLines < 300, `Search.vue 应瘦身至 <300 行，当前 ${searchLines}`)
 
-  const subsSrc = read('src/views/Subscriptions.vue')
+  const subsSrc = read('src/views/Subscriptions.vue') + '\n' + read('src/components/subscription/SubscriptionsContent.vue')
   const subsLines = subsSrc.trimEnd().split('\n').length
   assert.ok(subsLines < 320, `Subscriptions.vue 应瘦身至 <320 行，当前 ${subsLines}`)
 
@@ -88,7 +88,7 @@ test('Phase 32A: Search.vue 与 Subscriptions.vue 瘦身达标且新增 composab
     '<SubscriptionsStatusBanners',
     '<SubscriptionsEmptyState',
     'v-if="loading"',
-    "filterType === 'recycle' && deletedLoading && deletedSubs.length === 0",
+    "filterType === 'recycle' && deletedLoading && deletedSubsCount === 0",
     'animate-pulse',
     'grid-cols-2',
   ]) {

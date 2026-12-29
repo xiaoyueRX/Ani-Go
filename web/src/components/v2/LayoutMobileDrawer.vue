@@ -41,7 +41,7 @@ const { t, locale } = useI18n()
   <!-- 移动端侧滑导航抽屉（必须不透明底色且包含 a[href='/settings']） -->
   <Teleport to="body">
     <div v-if="isOpen" class="fixed inset-0 z-[110] lg:hidden flex">
-      <div class="fixed inset-0 bg-black/65 backdrop-blur-xs" @click="emit('close')"></div>
+      <button type="button" class="fixed inset-0 bg-black/65 backdrop-blur-xs border-0 p-0 cursor-default" :aria-label="t('common.close')" @click="emit('close')"></button>
 
       <div class="relative w-72 max-w-[82vw] h-full bg-[var(--v2-surface)] border-r border-[var(--v2-border-strong)] shadow-2xl flex flex-col z-10">
         <div class="h-14 px-4 border-b border-[var(--v2-border)] flex items-center justify-between shrink-0">
@@ -106,7 +106,7 @@ const { t, locale } = useI18n()
               <div class="text-[11px] text-emerald-500">{{ t('nav.activeNow') }}</div>
             </div>
           </div>
-          <div class="grid grid-cols-4 gap-1 pt-2 border-t border-[var(--v2-border)]">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1 pt-2 border-t border-[var(--v2-border)]">
             <button type="button" @click="emit('open-theme-studio')" class="v2-btn v2-btn-ghost v2-btn-sm justify-center" :aria-label="t('nav.themes')">
               <Palette :size="14" class="text-[var(--v2-accent)]" />
             </button>

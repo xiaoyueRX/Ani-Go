@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Check, StepForward } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import SubscriptionRuleEditor from './v2/SubscriptionRuleEditor.vue'
 import SubscriptionWashOverrideForm from './SubscriptionWashOverrideForm.vue'
+import SubscriptionEditToggleCards from './subscription/SubscriptionEditToggleCards.vue'
 import { useWashOverrideForm } from '../composables/useWashOverrideForm'
 
 const { t } = useI18n()
@@ -32,14 +32,8 @@ const stallTimeoutHours = ref(props.sub.stall_timeout_hours || 0)
 const subgroupSuggestions = ref<string[]>([])
 
 const {
-  washEnabledMode,
-  washDryRunMode,
-  washMinScoreDelta,
-  washCleanupPolicy,
-  washCleanupDelayHours,
-  washSubgroupOrder,
-  buildWashPolicyJSON,
-  initialWashSerialized,
+  washEnabledMode, washDryRunMode, washMinScoreDelta, washCleanupPolicy,
+  washCleanupDelayHours, washSubgroupOrder, buildWashPolicyJSON, initialWashSerialized,
 } = useWashOverrideForm(props.sub.wash_policy_json)
 
 onMounted(async () => {
@@ -72,13 +66,8 @@ function handleSubmit() {
   const stallVal = stallTimeoutHours.value === '' || stallTimeoutHours.value === null ? 0 : Number(stallTimeoutHours.value)
   if (stallVal !== (props.sub.stall_timeout_hours || 0)) u.stall_timeout_hours = stallVal
   const nextWashJSON = buildWashPolicyJSON()
-  if (nextWashJSON !== initialWashSerialized) {
-    u.wash_policy_json = nextWashJSON
-  }
-  if (Object.keys(u).length === 0) {
-    emit('cancel')
-    return
-  }
+  if (nextWashJSON !== initialWashSerialized) u.wash_policy_json = nextWashJSON
+  if (Object.keys(u).length === 0) { emit('cancel'); return }
   emit('save', u)
 }
 </script>
@@ -153,33 +142,11 @@ function handleSubmit() {
       <SubscriptionRuleEditor v-model:filter-json="filterJson" v-model:excluded-keywords="excludedKeywords" v-model:allowed-subgroups="allowedSubgroups" :subgroup-suggestions="subgroupSuggestions" />
     </div>
     <SubscriptionWashOverrideForm
-      v-model:wash-enabled-mode="washEnabledMode"
-      v-model:wash-dry-run-mode="washDryRunMode"
-      v-model:wash-min-score-delta="washMinScoreDelta"
-      v-model:wash-cleanup-policy="washCleanupPolicy"
-      v-model:wash-cleanup-delay-hours="washCleanupDelayHours"
-      v-model:wash-subgroup-order="washSubgroupOrder"
+      v-model:wash-enabled-mode="washEnabledMode" v-model:wash-dry-run-mode="washDryRunMode"
+      v-model:wash-min-score-delta="washMinScoreDelta" v-model:wash-cleanup-policy="washCleanupPolicy"
+      v-model:wash-cleanup-delay-hours="washCleanupDelayHours" v-model:wash-subgroup-order="washSubgroupOrder"
     />
-    <div class="v2-panel-muted p-3.5 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-full bg-emerald-500/15 flex items-center justify-center text-emerald-400 shrink-0"><Check :size="17" /></div>
-        <div class="min-w-0">
-          <p class="text-xs font-bold text-[var(--v2-ink)]">{{ t('edit.label.finalized') }}</p>
-          <p class="text-[11px] text-[var(--v2-ink-muted)] truncate">{{ t('edit.label.finalizedDesc') }}</p>
-        </div>
-      </div>
-      <input v-model="completed" type="checkbox" class="toggle" />
-    </div>
-    <div class="v2-panel-muted p-3.5 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-full bg-amber-500/15 flex items-center justify-center text-amber-400 shrink-0"><StepForward :size="17" /></div>
-        <div class="min-w-0">
-          <p class="text-xs font-bold text-[var(--v2-ink)]">{{ t('edit.label.skipBulkUpdate') }}</p>
-          <p class="text-[11px] text-[var(--v2-ink-muted)] truncate">{{ t('edit.label.skipBulkUpdateDesc') }}</p>
-        </div>
-      </div>
-      <input v-model="skipBulkUpdate" type="checkbox" class="toggle" />
-    </div>
+    <SubscriptionEditToggleCards v-model:completed="completed" v-model:skip-bulk-update="skipBulkUpdate" />
     <div class="flex justify-end gap-2.5 pt-2">
       <button type="button" class="v2-btn v2-btn-ghost px-5" @click="emit('cancel')">{{ t('edit.abandon') }}</button>
       <button type="submit" class="v2-btn v2-btn-primary px-6">{{ t('edit.commit') }}</button>

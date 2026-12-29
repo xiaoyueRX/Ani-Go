@@ -2,14 +2,11 @@
 import { ref, computed, watch, onBeforeUnmount, onMounted, onUnmounted } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { saveListView } from '../utils/subscriptionListHistory'
-import SubscriptionCard from '../components/SubscriptionCard.vue'
 import { useI18n } from 'vue-i18n'
 import SubscriptionsHeader from '../components/subscription/SubscriptionsHeader.vue'
 import SubscriptionsAiDrawer from '../components/subscription/SubscriptionsAiDrawer.vue'
 import SubscriptionsStatusBanners from '../components/subscription/SubscriptionsStatusBanners.vue'
-import SubscriptionsEmptyState from '../components/subscription/SubscriptionsEmptyState.vue'
-import SubscriptionsListView from '../components/subscription/SubscriptionsListView.vue'
-import SubscriptionsTrashView from '../components/subscription/SubscriptionsTrashView.vue'
+import SubscriptionsContent from '../components/subscription/SubscriptionsContent.vue'
 import SubscriptionsTaskCenter from '../components/subscription/SubscriptionsTaskCenter.vue'
 import SubscriptionsBatchDeleteModal from '../components/subscription/SubscriptionsBatchDeleteModal.vue'
 import SubscriptionDeleteDialog from '../components/subscription/SubscriptionDeleteDialog.vue'
@@ -20,11 +17,7 @@ import { useSubscriptionsAi } from '../composables/useSubscriptionsAi'
 import { useSubscriptionsActions } from '../composables/useSubscriptionsActions'
 
 const { t } = useI18n()
-
-declare global {
-  interface Window { showToast: (message: string, type?: 'success' | 'error' | 'info') => void }
-}
-
+declare global { interface Window { showToast: (message: string, type?: 'success' | 'error' | 'info') => void } }
 const router = useRouter()
 const deletingId = ref<number | null>(null)
 let listClosed = false
@@ -66,16 +59,9 @@ const allVisibleSelected = computed(() =>
 
 function toggleSelectAllBatch() {
   const deselect = allVisibleSelected.value
-  for (const { id } of selectableVisibleSubs.value) {
-    if (deselect) batchDeleteSelected.value.delete(id)
-    else batchDeleteSelected.value.add(id)
-  }
+  for (const { id } of selectableVisibleSubs.value) { if (deselect) batchDeleteSelected.value.delete(id); else batchDeleteSelected.value.add(id) }
 }
-
-watch(filterType, newVal => {
-  if (newVal === 'recycle') fetchDeletedSubscriptions()
-})
-
+watch(filterType, newVal => { if (newVal === 'recycle') fetchDeletedSubscriptions() })
 const {
   aiDrawerOpen, aiInput, aiParsing, aiResult, aiSubscribing, parseAiTask, applyAiSubscribe, adjustAiRules,
 } = useSubscriptionsAi({ router, t, onSubscribed: fetchSubscriptions })
@@ -100,7 +86,6 @@ function refreshVisible(includeDeleted = false) {
 }
 
 const onVisibilityChange = () => refreshVisible(true)
-
 onMounted(() => {
   const active = fetchSubscriptions()
   const deleted = fetchDeletedSubscriptions()
@@ -119,15 +104,7 @@ function handleSubsModalKeydown(e: KeyboardEvent) {
 }
 
 onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleSubsModalKeydown) })
-
-onUnmounted(() => {
-  listClosed = true
-  document.removeEventListener('visibilitychange', onVisibilityChange)
-  clearInterval(refreshTimer)
-  closeEventStream()
-  cleanupDeleteQueue()
-})
-
+onUnmounted(() => { listClosed = true; document.removeEventListener('visibilitychange', onVisibilityChange); clearInterval(refreshTimer); closeEventStream(); cleanupDeleteQueue() })
 void scheduleDelete; void executePendingDeletes; void pendingDeletes; void needsCoverHealLocal
 </script>
 
@@ -160,61 +137,18 @@ void scheduleDelete; void executePendingDeletes; void pendingDeletes; void needs
       @dismiss-cover-heal="coverHealResult = null" @dismiss-error="error = ''" @retry-load="fetchSubscriptions" @undo-delete="undoDelete"
     />
 
-    <div v-if="loading" class="grid gap-4 sm:gap-5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 animate-pulse">
-      <div v-for="i in 12" :key="i" class="aspect-[2/3] bg-[var(--v2-surface-2)] rounded-xl animate-pulse"></div>
-    </div>
-
-    <div
-      v-else-if="filterType === 'recycle' && deletedLoading && deletedSubs.length === 0"
-      data-testid="recycle-loading-skeleton"
-      class="grid gap-4 sm:gap-5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 animate-pulse"
-    >
-      <div v-for="i in 6" :key="i" class="aspect-[2/3] bg-[var(--v2-surface-2)] rounded-xl animate-pulse"></div>
-    </div>
-
-    <SubscriptionsEmptyState
-      v-else-if="filteredSubs.length === 0"
-      :filter-type="filterType" :total-subs-count="subs.length"
+    <SubscriptionsContent
+      :loading="loading" :filter-type="filterType" :deleted-loading="deletedLoading" :deleted-subs-count="deletedSubs.length"
+      :filtered-subs="filteredSubs" :total-subs-count="subs.length" :view-mode="viewMode" :deleting-id="deletingId"
+      :batch-delete-mode="batchDeleteMode" :batch-delete-selected="batchDeleteSelected" :is-pending="isPending"
+      :proxy-image="proxyImage" :list-cover-failed="listCoverFailed"
       @back-to-active="filterType = 'all'" @discover="router.push('/search')" @clear-filters="filterText = ''; filterType = 'all'"
+      @restore="restoreSubscription" @toggle-select="toggleBatchSelect" @open-detail="openDetail"
+      @supplement="triggerSupplement" @toggle-enabled="toggleEnabled" @delete="handleDelete"
     />
 
-    <SubscriptionsTrashView
-      v-else-if="filterType === 'recycle'"
-      :items="filteredSubs" :proxy-image="proxyImage"
-      @restore="restoreSubscription"
-    />
-
-    <SubscriptionsListView
-      v-else-if="viewMode === 'list'"
-      :items="filteredSubs" :batch-delete-mode="batchDeleteMode" :batch-delete-selected="batchDeleteSelected"
-      :is-pending="isPending" :proxy-image="proxyImage" :list-cover-failed="listCoverFailed"
-      @toggle-select="toggleBatchSelect" @open-detail="openDetail" @supplement="triggerSupplement"
-      @toggle-enabled="sub => toggleEnabled(sub as any)" @delete="sub => handleDelete(sub as any)"
-    />
-
-    <div v-else class="grid gap-4 sm:gap-5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-      <SubscriptionCard
-        v-for="sub in filteredSubs" :key="sub.id" :sub="sub" :data-subscription-id="sub.id"
-        :deleting="deletingId === sub.id" :pending="isPending(sub.id)"
-        :batch-delete-mode="batchDeleteMode && !isPending(sub.id)" :batch-selected="batchDeleteSelected.has(sub.id)"
-        @click="batchDeleteMode ? (!isPending(sub.id) && toggleBatchSelect(sub.id)) : openDetail(sub.id)"
-        @toggle="toggleEnabled(sub)" @delete="isPending(sub.id) ? null : handleDelete(sub)" @supplement="triggerSupplement(sub)"
-      />
-    </div>
-
-    <SubscriptionDeleteDialog
-      :open="deleteModalOpen" :title="deletingSub?.title_cn" :delete-files="deleteFilesChecked"
-      @close="deleteModalOpen = false" @update:delete-files="val => { deleteFilesChecked = val }" @confirm="confirmSingleDelete"
-    />
-
-    <SubscriptionsBatchDeleteModal
-      :open="batchDeleteModalOpen" :count="batchDeleteSelected.size" :delete-files="batchDeleteFilesChecked"
-      @close="batchDeleteModalOpen = false" @update:delete-files="val => { batchDeleteFilesChecked = val }" @confirm="confirmBatchDeleteWithFiles"
-    />
-
-    <SubscriptionsTaskCenter
-      :task-center="taskCenter"
-      @toggle-minimize="taskCenter.minimized = !taskCenter.minimized" @close="taskCenter.active = false"
-    />
+    <SubscriptionDeleteDialog :open="deleteModalOpen" :title="deletingSub?.title_cn" :delete-files="deleteFilesChecked" @close="deleteModalOpen = false" @update:delete-files="val => { deleteFilesChecked = val }" @confirm="confirmSingleDelete" />
+    <SubscriptionsBatchDeleteModal :open="batchDeleteModalOpen" :count="batchDeleteSelected.size" :delete-files="batchDeleteFilesChecked" @close="batchDeleteModalOpen = false" @update:delete-files="val => { batchDeleteFilesChecked = val }" @confirm="confirmBatchDeleteWithFiles" />
+    <SubscriptionsTaskCenter :task-center="taskCenter" @toggle-minimize="taskCenter.minimized = !taskCenter.minimized" @close="taskCenter.active = false" />
   </div>
 </template>

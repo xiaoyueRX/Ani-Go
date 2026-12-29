@@ -33,7 +33,7 @@ test('Phase 13: Subscriptions 拆分回收站、任务中心与批量删除弹�
     assert.ok(existsSync(new URL('../' + rel, import.meta.url)), `缺少子组件 ${rel}`)
   }
 
-  const subs = read('src/views/Subscriptions.vue')
+  const subs = read('src/views/Subscriptions.vue') + '\n' + read('src/components/subscription/SubscriptionsContent.vue')
   assert.ok(subs.includes('<SubscriptionsTrashView'), 'Subscriptions 应挂载 SubscriptionsTrashView')
   assert.ok(subs.includes('<SubscriptionsTaskCenter'), 'Subscriptions 应挂载 SubscriptionsTaskCenter')
   assert.ok(subs.includes('<SubscriptionsBatchDeleteModal'), 'Subscriptions 应挂载 SubscriptionsBatchDeleteModal')

@@ -101,11 +101,11 @@ onMounted(() => loadAll())
 
       <div v-if="successMsg" class="rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-emerald-400 px-3.5 py-2.5 flex items-center justify-between text-xs">
         <span>{{ successMsg }}</span>
-        <button type="button" @click="successMsg = ''"><X :size="13" /></button>
+        <button type="button" :aria-label="$t('common.close')" @click="successMsg = ''"><X :size="13" /></button>
       </div>
       <div v-if="error" class="rounded-lg border border-red-500/35 bg-red-500/10 text-red-400 px-3.5 py-2.5 flex items-center justify-between text-xs">
         <span>{{ error }}</span>
-        <button type="button" @click="error = ''"><X :size="13" /></button>
+        <button type="button" :aria-label="$t('common.close')" @click="error = ''"><X :size="13" /></button>
       </div>
 
       <RemoteRelayTestResultCard

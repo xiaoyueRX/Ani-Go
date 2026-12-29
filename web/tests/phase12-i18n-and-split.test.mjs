@@ -35,7 +35,7 @@ test('Phase 12: QBHealthPanel 拆分、375px 摘要网格、Escape 与 Subscript
   const qb = read('src/components/QBHealthPanel.vue')
   const section = read('src/components/QBOrphanSection.vue')
   const modal = read('src/components/QBOrphanCleanupModal.vue') + '\n' + read('src/components/qb/QBOrphanPreviewLists.vue')
-  const subs = read('src/views/Subscriptions.vue')
+  const subs = read('src/views/Subscriptions.vue') + '\n' + read('src/components/subscription/SubscriptionsContent.vue')
   const useTheme = read('src/composables/useTheme.ts')
 
   assert.ok(qb.includes('QBOrphanSection'), 'QBHealthPanel 应挂载 QBOrphanSection')

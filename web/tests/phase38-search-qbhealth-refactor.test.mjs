@@ -19,10 +19,11 @@ const collectLeafKeys = (obj, prefix = '') => {
 }
 
 test('Phase 38A: SearchResultList 瘦身至 <=210L 并抽离 SearchResultItemRow', () => {
-  const listSrc = read('src/components/search/SearchResultList.vue')
+  const listRaw = read('src/components/search/SearchResultList.vue')
+  const listSrc = listRaw + '\n' + read('src/components/search/SearchFilterToolbar.vue')
   const rowSrc = read('src/components/search/SearchResultItemRow.vue')
 
-  const listLines = listSrc.split(/\r?\n/).length
+  const listLines = listRaw.split(/\r?\n/).length
   assert.ok(listLines <= 210, `SearchResultList.vue 应 <= 210 行，当前 ${listLines} 行`)
   assert.ok(listSrc.includes('export interface SearchTorrentItem'))
   assert.match(listSrc, /w-full sm:w-52/)

@@ -115,12 +115,12 @@ defineExpose({
 
     <div v-if="saved" class="v2-panel border-emerald-500/35 bg-emerald-500/10 text-emerald-400 px-4 py-3 flex items-center justify-between text-xs font-medium">
       <span>{{ $t('settings.updateSuccess') }} — {{ $t('settings.updateSuccessDesc') }}</span>
-      <button type="button" @click="saved = false"><X :size="14" /></button>
+      <button type="button" :aria-label="$t('common.close')" @click="saved = false"><X :size="14" /></button>
     </div>
 
     <div v-if="error" class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 px-4 py-3 flex items-center justify-between text-xs font-medium">
       <span>{{ error }}</span>
-      <button type="button" @click="error = ''"><X :size="14" /></button>
+      <button type="button" :aria-label="$t('common.close')" @click="error = ''"><X :size="14" /></button>
     </div>
 
     <div v-if="loading" data-testid="settings-loading-skeleton" class="flex flex-col lg:flex-row gap-6 items-start animate-pulse">

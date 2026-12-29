@@ -37,7 +37,7 @@ test('Phase 8: Search 子组件具备 375px 移动端防溢出与紧凑布局类
   assert.match(sourceBar, /overflow-x-auto/, '多源开关条窄屏应支持横向平滑滚动')
   assert.match(sourceBar, /flex-nowrap sm:flex-wrap/, '多源开关条窄屏应不换行横滑、桌面端可换行')
 
-  const resultList = read('src/components/search/SearchResultList.vue')
+  const resultList = read('src/components/search/SearchResultList.vue') + '\n' + read('src/components/search/SearchFilterToolbar.vue')
   assert.match(resultList, /w-full sm:w-52/, '筛选输入框在 375px 窄屏应占满一行避免错位')
   assert.match(resultList, /sticky top-14 sm:top-18/, '批量浮动栏应适配移动端紧凑吸顶位置')
 
