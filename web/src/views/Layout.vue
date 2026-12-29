@@ -3,11 +3,12 @@ import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
-import { Menu, LogOut, Antenna, Languages, Calendar, LayoutGrid, Search, Download, Settings, Sparkles, TriangleAlert, Sun, Moon, Palette, Bell } from 'lucide-vue-next'
+import { Antenna, Calendar, LayoutGrid, Search, Download, Settings, Sparkles, TriangleAlert } from 'lucide-vue-next'
 import { loadCurrentVersion, useVersion } from '../composables/useVersion'
 import { useLayoutShell } from '../composables/useLayoutShell'
 import { setAppLocale } from '../i18n'
 import LayoutDesktopNav from '../components/v2/LayoutDesktopNav.vue'
+import LayoutMobileHeader from '../components/v2/LayoutMobileHeader.vue'
 import LayoutMobileDrawer from '../components/v2/LayoutMobileDrawer.vue'
 import LayoutMobileBottomNav from '../components/v2/LayoutMobileBottomNav.vue'
 import LayoutAlertBanners from '../components/v2/LayoutAlertBanners.vue'
@@ -21,13 +22,9 @@ const userAvatar = ref('')
 const avatarBroken = ref(false)
 const isDrawerOpen = ref(false)
 const isUserMenuOpen = ref(false)
-const isDefaultPassword = ref(false)
-const dismissDefaultPasswordAlert = ref(false)
-const bgmTokenExpired = ref(false)
-const dismissBgmTokenAlert = ref(false)
-const bgmCooldownRemainingSec = ref(0)
-const bgmAuthCooldownStep = ref(0)
-const unreadAlertCount = ref(0)
+const isDefaultPassword = ref(false), dismissDefaultPasswordAlert = ref(false)
+const bgmTokenExpired = ref(false), dismissBgmTokenAlert = ref(false)
+const bgmCooldownRemainingSec = ref(0), bgmAuthCooldownStep = ref(0), unreadAlertCount = ref(0)
 
 const {
   currentTheme, emitWindowEvent, toggleTheme, toasts,
@@ -38,6 +35,7 @@ const { currentVersion, latestVersion, hasNewVersion, checkGitHubUpdate, updatin
 
 const toggleLanguage = () => { void setAppLocale(locale.value === 'zh' ? 'en' : 'zh') }
 const closeDrawer = () => { isDrawerOpen.value = false }
+const openDrawer = () => { isUserMenuOpen.value = false; isDrawerOpen.value = true }
 const openCommandPalette = () => emitWindowEvent('anigo-open-command-palette')
 const openThemeStudio = () => { isUserMenuOpen.value = false; isDrawerOpen.value = false; emitWindowEvent('anigo-open-theme-studio') }
 const openAlertCenter = () => { isDrawerOpen.value = false; isUserMenuOpen.value = false; emitWindowEvent('anigo-open-alert-center') }
@@ -48,9 +46,7 @@ function handleDocClick(event: MouseEvent) {
 }
 
 function handleLayoutKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape') return
-  if (isDrawerOpen.value) { closeDrawer(); return }
-  if (isUserMenuOpen.value) isUserMenuOpen.value = false
+  if (event.key === 'Escape') isDrawerOpen.value ? closeDrawer() : (isUserMenuOpen.value = false)
 }
 
 onUnmounted(() => {
@@ -88,10 +84,8 @@ onMounted(async () => {
 })
 
 function logout() {
-  isUserMenuOpen.value = false
-  isDrawerOpen.value = false
-  localStorage.removeItem('token')
-  router.push('/login')
+  isUserMenuOpen.value = false; isDrawerOpen.value = false
+  localStorage.removeItem('token'); router.push('/login')
 }
 
 const nav = computed(() => [
@@ -115,37 +109,14 @@ const themeLabel = computed(() => (currentTheme.value === 'anigo-dark' ? t('nav.
       @close-user-menu="isUserMenuOpen = false" @avatar-error="avatarBroken = true" @logout="logout"
     />
 
-    <!-- 移动端顶栏：唯一 header，长版本字符串 min-w-0 truncate 防挤出 -->
-    <header class="sticky top-0 z-30 flex h-14 w-full items-center justify-between px-3 bg-[var(--v2-dock-bg)] backdrop-blur-xl border-b border-[var(--v2-border)] lg:hidden">
-      <button type="button" class="w-9 h-9 shrink-0 rounded-lg flex items-center justify-center text-[var(--v2-ink)] hover:bg-[var(--v2-surface-2)]" @click="isUserMenuOpen = false; isDrawerOpen = true" :aria-label="t('nav.menu')" :aria-expanded="isDrawerOpen">
-        <Menu :size="19" />
-      </button>
-      <div class="flex min-w-0 items-center gap-2 cursor-pointer px-2" @click="router.push('/subscriptions')">
-        <img src="/logo.png" alt="Ani-Go" class="w-6 h-6 shrink-0 rounded-md object-cover border border-[var(--v2-border)]" />
-        <span class="shrink-0 text-sm font-bold tracking-tight text-[var(--v2-ink)]">Ani-Go</span>
-        <span v-if="currentVersion" :title="currentVersion" class="v2-pill font-mono text-[10px] min-w-0 max-w-[110px] truncate">{{ currentVersion }}</span>
-      </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" class="relative w-8 h-8 rounded-lg flex items-center justify-center text-[var(--v2-ink-muted)] hover:text-[var(--v2-accent)] hover:bg-[var(--v2-surface-2)]" :aria-label="t('notifyCenter.drawer.title')" @click="openAlertCenter">
-          <Bell :size="17" />
-          <span v-if="unreadAlertCount > 0" class="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-[var(--v2-dock-bg)]"></span>
-        </button>
-        <div class="relative shrink-0" data-user-menu>
-          <button type="button" class="avatar w-8 h-8 rounded-full overflow-hidden flex items-center justify-center text-xs font-bold border border-[var(--v2-border-strong)]" aria-haspopup="menu" :aria-label="username || 'admin'" :aria-expanded="isUserMenuOpen" :style="!resolvedAvatarSrc ? { background: 'linear-gradient(135deg, var(--v2-accent) 0%, #fb923c 100%)', color: '#fff' } : undefined" @click.stop="isUserMenuOpen = !isUserMenuOpen">
-            <img v-if="resolvedAvatarSrc" :src="resolvedAvatarSrc" :alt="username || 'admin'" class="w-full h-full object-cover" @error="avatarBroken = true" />
-            <span v-else>{{ userInitial }}</span>
-          </button>
-          <div v-if="isUserMenuOpen" class="absolute right-0 mt-2 w-48 v2-panel p-1.5 shadow-xl z-50 border border-[var(--v2-border-strong)]">
-            <ul class="m-0 p-0 list-none"><li class="px-3 py-1.5 text-xs font-semibold text-[var(--v2-ink-muted)] truncate">{{ username || 'admin' }}</li></ul>
-            <button type="button" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-[var(--v2-surface-2)]" @click="openThemeStudio"><Palette :size="14" class="text-[var(--v2-accent)]" /><span>{{ t('nav.themes') }}</span></button>
-            <button type="button" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-[var(--v2-surface-2)]" @click="toggleTheme"><Sun v-if="currentTheme === 'anigo-dark'" :size="14" class="text-[var(--v2-accent)]" /><Moon v-else :size="14" class="text-[var(--v2-accent)]" /><span>{{ themeLabel }}</span></button>
-            <button type="button" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium hover:bg-[var(--v2-surface-2)]" @click="toggleLanguage"><Languages :size="14" class="text-[var(--v2-accent)]" /><span>{{ locale === 'zh' ? 'English' : '中文' }}</span></button>
-            <div class="my-1 border-t border-[var(--v2-border)]"></div>
-            <button type="button" class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-red-400 hover:bg-red-500/10" @click="logout"><LogOut :size="14" /><span>{{ t('nav.logout') }}</span></button>
-          </div>
-        </div>
-      </div>
-    </header>
+    <LayoutMobileHeader
+      :current-version="currentVersion" :unread-alert-count="unreadAlertCount" :current-theme="currentTheme"
+      :theme-label="themeLabel" :username="username" :resolved-avatar-src="resolvedAvatarSrc" :user-initial="userInitial"
+      :is-drawer-open="isDrawerOpen" :is-user-menu-open="isUserMenuOpen"
+      @open-drawer="openDrawer" @open-alert-center="openAlertCenter" @toggle-user-menu="isUserMenuOpen = !isUserMenuOpen"
+      @open-theme-studio="openThemeStudio" @toggle-theme="toggleTheme" @toggle-language="toggleLanguage"
+      @avatar-error="avatarBroken = true" @logout="logout"
+    />
 
     <LayoutAlertBanners :show-default-password-alert="isDefaultPassword && !dismissDefaultPasswordAlert" :show-bgm-token-expired-alert="bgmTokenExpired && !dismissBgmTokenAlert" :cooldown-remaining-sec="bgmCooldownRemainingSec" :auth-cooldown-step="bgmAuthCooldownStep" @dismiss-default-password="dismissDefaultPasswordAlert = true" @dismiss-bgm-token="dismissBgmTokenAlert = true" />
 
@@ -162,10 +133,7 @@ const themeLabel = computed(() => (currentTheme.value === 'anigo-dark' ? t('nav.
         <span>Ani-Go &copy; 2026</span>
         <span class="opacity-40">•</span>
         <a href="https://github.com/xiaoyueRX/Ani-Go" target="_blank" rel="noopener noreferrer" class="hover:text-[var(--v2-accent)] transition-colors">GitHub</a>
-        <template v-if="currentVersion">
-          <span class="opacity-40">•</span>
-          <span class="max-w-full break-all font-mono text-[var(--v2-ink-muted)]">{{ currentVersion }}</span>
-        </template>
+        <template v-if="currentVersion"><span class="opacity-40">•</span><span class="max-w-full break-all font-mono text-[var(--v2-ink-muted)]">{{ currentVersion }}</span></template>
       </div>
     </footer>
 

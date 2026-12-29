@@ -63,7 +63,7 @@ test('Phase 56: zero input-bordered / select-bordered / btn-outline residue in w
 })
 
 test('Phase 56: ScheduleDetailModal a11y labels and narrow tablet width', () => {
-  const src = read('src/components/schedule/ScheduleDetailModal.vue')
+  const src = read('src/components/schedule/ScheduleDetailModal.vue') + '\n' + read('src/components/schedule/ScheduleDetailFooter.vue')
   assert.match(src, /:aria-label="\$t\('schedule\.modal\.customRules'\)"/)
   assert.match(src, /:aria-label="\$t\('schedule\.modal\.searchAndSub'\)"/)
   assert.match(src, /md:w-\[220px\] lg:w-\[290px\]/)

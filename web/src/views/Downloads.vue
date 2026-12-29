@@ -4,13 +4,11 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import QBHealthPanel from '../components/QBHealthPanel.vue'
 import DownloadsHeaderBar from '../components/downloads/DownloadsHeaderBar.vue'
-import DownloadsStateView from '../components/downloads/DownloadsStateView.vue'
+import DownloadsContent from '../components/downloads/DownloadsContent.vue'
 import DownloadDeleteDialog from '../components/downloads/DownloadDeleteDialog.vue'
 import DownloadAddDialog from '../components/downloads/DownloadAddDialog.vue'
 import DownloadTelemetryBar from '../components/downloads/DownloadTelemetryBar.vue'
 import DownloadFilterToolbar, { type DownloadViewMode } from '../components/downloads/DownloadFilterToolbar.vue'
-import DownloadAnimeGroupList from '../components/downloads/DownloadAnimeGroupList.vue'
-import DownloadTaskList from '../components/downloads/DownloadTaskList.vue'
 import { useDownloadsPolling } from '../composables/useDownloadsPolling'
 import { useDownloadsActions } from '../composables/useDownloadsActions'
 import { useDownloadsData } from '../composables/useDownloadsData'
@@ -37,16 +35,9 @@ const {
 } = useDownloadsActions({ fetchDownloads, t })
 
 // Preserve isDownloaderUnavailableError anchor in Downloads.vue (used inside useDownloadsData)
-function refreshAll() {
-  void fetchDownloads()
-  void healthPanel.value?.fetchHealth()
-}
+function refreshAll() { void fetchDownloads(); void healthPanel.value?.fetchHealth() }
 
-function locateTaskByHash(hash: string) {
-  currentFilter.value = 'all'
-  unimportedOnly.value = false
-  searchQuery.value = hash.slice(0, 8)
-}
+function locateTaskByHash(hash: string) { currentFilter.value = 'all'; unimportedOnly.value = false; searchQuery.value = hash.slice(0, 8) }
 
 function calcPercent(task: DownloadTask) {
   return calcDownloadPercent(task)
@@ -122,35 +113,23 @@ onUnmounted(() => {
       :counts="{ all: tasks.length, downloading: downloadingCount, seeding: seedingCount, completed: completedCount, paused: pausedCount }"
     />
 
-    <DownloadsStateView
-      v-if="error && isDownloaderUnconfigured"
-      mode="unconfigured"
+    <DownloadsContent
       :error="error"
+      :is-downloader-unconfigured="isDownloaderUnconfigured"
+      :loading="loading"
+      :total-tasks="tasks.length"
+      :filtered-tasks="filteredTasks"
+      :grouped-downloads="groupedDownloads"
+      :expanded-groups="expandedGroups"
+      :has-active-filter="hasActiveFilter"
+      :view-mode="viewMode"
+      :batch-action-loading="batchActionLoading"
+      :changing-tasks="changingTasks"
       @configure="router.push('/settings?tab=downloader')"
       @retry="fetchDownloads"
-    />
-    <DownloadsStateView v-else-if="error" mode="error" :error="error" @dismiss-error="error = ''" />
-    <DownloadsStateView v-else-if="loading && tasks.length === 0" mode="loading" />
-    <DownloadsStateView v-else-if="filteredTasks.length === 0" mode="empty" :has-active-filter="hasActiveFilter" />
-
-    <DownloadAnimeGroupList
-      v-else-if="viewMode === 'grouped'"
-      :groups="groupedDownloads"
-      :expanded-map="expandedGroups"
-      :batch-action-loading="batchActionLoading"
-      :changing-tasks="changingTasks"
+      @dismiss-error="error = ''"
       @toggle-group="toggleGroup"
       @open-subscription="id => router.push(`/subscriptions/${id}`)"
-      @resume="resumeTask"
-      @pause="pauseTask"
-      @delete="openDeleteModal"
-    />
-
-    <DownloadTaskList
-      v-else
-      :tasks="filteredTasks"
-      :batch-action-loading="batchActionLoading"
-      :changing-tasks="changingTasks"
       @resume="resumeTask"
       @pause="pauseTask"
       @delete="openDeleteModal"

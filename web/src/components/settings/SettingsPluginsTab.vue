@@ -59,10 +59,10 @@ defineProps<{ ctx: any }>()
                 </div>
                 <div class="flex items-center gap-1.5 mt-1 text-[10px] flex-wrap">
                   <span class="v2-pill h-5">{{ plugin.origin === 'official' ? $t('settings.plugins.official') : $t('settings.plugins.community') }}</span>
-                  <span v-if="plugin.status === 'suspended'" class="badge badge-warning badge-xs">{{ $t('settings.plugins.statusSuspended') }}</span>
-                  <span v-else-if="plugin.status === 'loading'" class="badge badge-warning badge-xs">{{ $t('settings.plugins.statusLoading') }}</span>
-                  <span v-else-if="plugin.status === 'disposing'" class="badge badge-warning badge-xs">{{ $t('settings.plugins.statusDisposing') }}</span>
-                  <span v-else-if="plugin.status === 'error'" class="badge badge-error badge-xs">{{ $t('settings.plugins.statusError') }}</span>
+                  <span v-if="plugin.status === 'suspended'" class="inline-flex items-center px-1.5 py-0.5 rounded-full border border-[var(--v2-warning)]/35 bg-[var(--v2-warning)]/12 text-[var(--v2-warning)] text-[10px] font-semibold">{{ $t('settings.plugins.statusSuspended') }}</span>
+                  <span v-else-if="plugin.status === 'loading'" class="inline-flex items-center px-1.5 py-0.5 rounded-full border border-[var(--v2-warning)]/35 bg-[var(--v2-warning)]/12 text-[var(--v2-warning)] text-[10px] font-semibold">{{ $t('settings.plugins.statusLoading') }}</span>
+                  <span v-else-if="plugin.status === 'disposing'" class="inline-flex items-center px-1.5 py-0.5 rounded-full border border-[var(--v2-warning)]/35 bg-[var(--v2-warning)]/12 text-[var(--v2-warning)] text-[10px] font-semibold">{{ $t('settings.plugins.statusDisposing') }}</span>
+                  <span v-else-if="plugin.status === 'error'" class="inline-flex items-center px-1.5 py-0.5 rounded-full border border-[var(--v2-error)]/35 bg-[var(--v2-error)]/12 text-[var(--v2-error)] text-[10px] font-semibold">{{ $t('settings.plugins.statusError') }}</span>
                   <span v-else-if="ctx.pluginRunning(plugin)" class="text-emerald-400 font-semibold">{{ $t('settings.plugins.statusRunning') }}</span>
                   <span v-else class="text-[var(--v2-ink-subtle)]">{{ $t('settings.plugins.statusStopped') }}</span>
                 </div>

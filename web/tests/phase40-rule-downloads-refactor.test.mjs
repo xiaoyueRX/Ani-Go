@@ -16,8 +16,8 @@ test('Phase 40A: SubscriptionRuleEditor 与 Downloads 瘦身达标且保留移�
   assert.ok(tagSection.includes('min-w-0'), 'RuleKeywordTagSection 输入框应包含 min-w-0')
   assert.ok(tagSection.includes('min-h-[34px]'), 'RuleKeywordTagSection 预设按钮应包含 min-h-[34px]')
 
-  const dl = readSrc('views/Downloads.vue')
-  assert.ok(dl.split('\n').length < 230, `Downloads.vue 应 <230L，当前 ${dl.split('\n').length}L`)
+  const dl = readSrc('views/Downloads.vue') + '\n' + readSrc('components/downloads/DownloadsContent.vue')
+  assert.ok(readSrc('views/Downloads.vue').split('\n').length < 230, `Downloads.vue 应 <230L，当前 ${dl.split('\n').length}L`)
   assert.ok(dl.includes('<DownloadsHeaderBar'), '应挂载 DownloadsHeaderBar')
   assert.ok(dl.includes('<DownloadsStateView'), '应挂载 DownloadsStateView')
 

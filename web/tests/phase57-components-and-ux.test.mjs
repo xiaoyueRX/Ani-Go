@@ -48,7 +48,7 @@ test('Phase 57: 纯图标按钮 a11y aria-label 补齐与 LayoutMobileDrawer 375
   const banner = read('src/components/schedule/ScheduleStatusBanners.vue')
   assert.equal((banner.match(/:aria-label="\$t\('common\.close'\)"/g) || []).length, 3, 'ScheduleStatusBanners 应有 3 处关闭 aria-label')
 
-  const settings = read('src/views/SettingsPage.vue')
+  const settings = read('src/views/SettingsPage.vue') + '\n' + read('src/components/settings/SettingsHeaderBanners.vue')
   assert.equal((settings.match(/:aria-label="\$t\('common\.close'\)"/g) || []).length, 2, 'SettingsPage 应有 2 处关闭 aria-label')
 
   const subsBanners = read('src/components/subscription/SubscriptionsStatusBanners.vue')

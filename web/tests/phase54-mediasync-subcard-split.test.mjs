@@ -74,7 +74,7 @@ test('Phase 54A: 表单统一为 v2-input、移动端 a11y、零硬编码中文�
   const review = read('src/components/SubscriptionReviewDialog.vue') + '\n' + read('src/components/subscription/SubscriptionReviewRowCard.vue')
   const preset = read('src/components/cloud115/Cloud115StrmPresetFields.vue')
   const autoExp = read('src/components/cloud115/Cloud115StrmAutoExportSection.vue')
-  const layout = read('src/views/Layout.vue')
+  const layout = read('src/views/Layout.vue') + '\n' + read('src/components/v2/LayoutMobileHeader.vue')
   const searchBar = read('src/components/search/SearchSourceBar.vue')
 
   for (const [name, src] of [

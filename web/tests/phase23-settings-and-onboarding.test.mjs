@@ -37,7 +37,7 @@ test('settingsTabs builds 4 groups and filters plugin-required notify tab', () =
 })
 
 test('SettingsPage uses settingsTabs helper and renders animate-pulse loading/tab skeletons', () => {
-  const src = readFileSync(new URL('../src/views/SettingsPage.vue', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../src/composables/useSettingsPageState.ts', import.meta.url), 'utf8')
+  const src = (readFileSync(new URL('../src/views/SettingsPage.vue', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../src/components/settings/SettingsHeaderBanners.vue', import.meta.url), 'utf8')) + '\n' + readFileSync(new URL('../src/composables/useSettingsPageState.ts', import.meta.url), 'utf8')
   assert.match(src, /from '\.\.\/views\/settingsTabs'/)
   assert.match(src, /buildSettingsTabGroups\(t, isPluginActive\)/)
   assert.match(src, /data-testid="settings-loading-skeleton"[\s\S]*animate-pulse/)

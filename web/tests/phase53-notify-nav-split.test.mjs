@@ -66,7 +66,7 @@ test('Phase 53A: LayoutDesktopNav 拆分瘦身 (<150L) 并抽离 LayoutUserMenu 
   const nav = read(navRel)
   const menu = read(menuRel)
   const drawer = read(drawerRel)
-  const layout = read(layoutRel)
+  const layout = read(layoutRel) + '\n' + read('src/components/v2/LayoutMobileHeader.vue')
   const searchBar = read(searchBarRel)
 
   assert.ok(lineCount(nav) < 150, `LayoutDesktopNav.vue 应 <150L，当前 ${lineCount(nav)}L`)

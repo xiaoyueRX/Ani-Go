@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Download, Database, Upload, Trash2, Sparkles, X, RotateCcw } from 'lucide-vue-next'
+import { Check, Download, Database, Upload, Trash2, Sparkles, X, RotateCcw, Loader2 } from 'lucide-vue-next'
 defineProps<{ ctx: any }>()
 </script>
 
@@ -78,8 +78,8 @@ defineProps<{ ctx: any }>()
 
 
     <!-- 数据导入与迁移弹窗 -->
-    <div v-if="ctx.showMigrateModal" class="modal modal-open">
-      <div class="modal-box max-w-xl max-h-[90vh] overflow-y-auto space-y-5">
+    <div v-if="ctx.showMigrateModal" class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+      <div class="v2-panel w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-5 border border-[var(--v2-border-strong)]">
         <div class="flex items-center justify-between gap-3">
           <div>
             <h3 class="text-base font-bold flex items-center gap-2 text-[var(--v2-ink)]">
@@ -150,7 +150,7 @@ defineProps<{ ctx: any }>()
 
         <p v-if="ctx.migrateError" class="text-xs text-red-400 bg-red-500/10 border border-red-500/25 p-3 rounded-lg">{{ ctx.migrateError }}</p>
 
-        <div class="modal-action">
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-[var(--v2-border)]">
           <button type="button" @click="ctx.showMigrateModal = false" class="v2-btn v2-btn-ghost">{{ ctx.migrateResult ? $t('settings.migrate.closeBtn') : $t('common.cancel') }}</button>
           <button
             v-if="!ctx.migrateResult"
@@ -159,7 +159,7 @@ defineProps<{ ctx: any }>()
             :disabled="ctx.migrating || (ctx.migrateMode === 'upload' && !ctx.migrateFile)"
             class="v2-btn v2-btn-primary"
           >
-            <span v-if="ctx.migrating" class="loading loading-spinner loading-xs"></span>
+            <Loader2 v-if="ctx.migrating" :size="13" class="animate-spin" />
             <Upload v-else :size="13" />
             <span>{{ ctx.migrating ? $t('settings.migrate.importing') : $t('settings.migrate.startBtn') }}</span>
           </button>

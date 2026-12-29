@@ -39,7 +39,7 @@ const {
 
 <template>
   <div v-if="show" class="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-6">
-    <div class="absolute inset-0 bg-black/75 backdrop-blur-md transition-opacity" @click="skipWizard"></div>
+    <button type="button" class="absolute inset-0 w-full h-full border-0 bg-black/75 backdrop-blur-md transition-opacity cursor-default" :aria-label="$t('wizard.skipBtn')" @click="skipWizard"></button>
     <div class="relative w-full max-w-2xl v2-panel shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in duration-300">
       <div class="px-6 sm:px-8 pt-6 pb-4 border-b border-[var(--v2-border)] bg-[var(--v2-surface-2)]/70">
         <div class="flex items-center justify-between mb-4">
@@ -53,10 +53,10 @@ const {
           <button type="button" @click="skipWizard" class="v2-btn v2-btn-ghost v2-btn-sm">{{ $t("wizard.skipBtn") }}</button>
         </div>
         <div class="flex items-center justify-between gap-1.5 sm:gap-2 mt-3">
-          <div v-for="(st, idx) in steps" :key="st" class="flex-1 flex flex-col items-center gap-1.5 cursor-pointer" @click="idx <= currentStep ? currentStep = idx : null">
-            <div class="w-full h-1.5 rounded-full transition-all duration-300" :class="idx <= currentStep ? 'bg-[var(--v2-accent)]' : 'bg-[var(--v2-surface-3)]'"></div>
+          <button type="button" v-for="(st, idx) in steps" :key="st" class="flex-1 flex flex-col items-center gap-1.5 bg-transparent border-0 p-0 disabled:cursor-default cursor-pointer" :disabled="idx > currentStep" :aria-current="idx === currentStep ? 'step' : undefined" :aria-label="$t(`wizard.steps.${st}`)" @click="idx <= currentStep ? currentStep = idx : null">
+            <span class="w-full h-1.5 rounded-full transition-all duration-300" :class="idx <= currentStep ? 'bg-[var(--v2-accent)]' : 'bg-[var(--v2-surface-3)]'"></span>
             <span class="text-[10px] font-semibold uppercase tracking-wider transition-colors hidden sm:inline" :class="idx === currentStep ? 'text-[var(--v2-accent)]' : (idx < currentStep ? 'text-[var(--v2-ink-muted)]' : 'text-[var(--v2-ink-subtle)]')">{{ $t(`wizard.steps.${st}`) }}</span>
-          </div>
+          </button>
         </div>
       </div>
 

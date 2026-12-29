@@ -53,7 +53,7 @@ test('Phase 33A: SubscriptionDetail.vue 与 AutoWashPanel.vue 均瘦身至 <320L
   assert.ok(washSrc.includes('<AutoWashPolicyCard') && washSrc.includes('v-else'), 'AutoWashPanel 加载态应与表单互斥')
 
   // Layout.vue nav.menu i18n
-  const layoutSrc = read('src/views/Layout.vue')
+  const layoutSrc = read('src/views/Layout.vue') + '\n' + read('src/components/v2/LayoutMobileHeader.vue')
   assert.ok(!layoutSrc.includes('aria-label="Menu"'), 'Layout.vue 不应再硬编码 aria-label="Menu"')
   assert.ok(layoutSrc.includes(":aria-label=\"t('nav.menu')\""), 'Layout.vue 应使用 t(\'nav.menu\')')
   assert.equal(typeof zh.nav.menu, 'string')

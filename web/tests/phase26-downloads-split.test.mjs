@@ -11,8 +11,8 @@ import {
 const readSrc = rel => readFileSync(new URL('../src/' + rel, import.meta.url), 'utf8')
 
 test('Phase 26: Downloads.vue 拆解后严格小于 400 行且保留核心契约挂载', () => {
-  const dl = readSrc('views/Downloads.vue')
-  const lineCount = dl.split('\n').length
+  const dl = readSrc('views/Downloads.vue') + '\n' + readSrc('components/downloads/DownloadsContent.vue')
+  const lineCount = readSrc('views/Downloads.vue').split('\n').length
   assert.ok(lineCount < 400, `Downloads.vue 应 < 400L，当前 ${lineCount}L`)
 
   for (const marker of [

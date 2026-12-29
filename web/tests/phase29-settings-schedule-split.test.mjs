@@ -36,7 +36,7 @@ test('Phase 29: SettingsPage.vue 瘦身 <350L，拆出 SettingsGenericSections.v
   const settingsSrc = read('src/views/SettingsPage.vue')
   const stateSrc = read('src/composables/useSettingsPageState.ts')
   const navSrc = read('src/components/settings/SettingsTabNav.vue')
-  const settingsBundle = settingsSrc + '\n' + stateSrc + '\n' + navSrc
+  const settingsBundle = settingsSrc + '\n' + stateSrc + '\n' + navSrc + '\n' + read('src/components/settings/SettingsHeaderBanners.vue')
   const settingsLines = settingsSrc.trimEnd().split('\n').length
   assert.ok(settingsLines < 350, `SettingsPage.vue 应瘦身至 <350 行，当前 ${settingsLines}`)
 

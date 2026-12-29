@@ -12,8 +12,8 @@ import {
 const readSrc = rel => readFileSync(new URL('../src/' + rel, import.meta.url), 'utf8')
 
 test('Phase 35A: Downloads/Layout/AlertCenterDrawer 行数瘦身达标且保留核心契约', () => {
-  const dl = readSrc('views/Downloads.vue')
-  assert.ok(dl.split('\n').length <= 320, `Downloads.vue 应 <=320L，当前 ${dl.split('\n').length}L`)
+  const dl = readSrc('views/Downloads.vue') + '\n' + readSrc('components/downloads/DownloadsContent.vue')
+  assert.ok(readSrc('views/Downloads.vue').split('\n').length <= 320, `Downloads.vue 应 <=320L，当前 ${dl.split('\n').length}L`)
   assert.ok(dl.includes('<DownloadAnimeGroupList'), 'Downloads.vue 应挂载 DownloadAnimeGroupList')
   assert.ok(dl.includes('<DownloadFilterToolbar'), 'Downloads.vue 应挂载 DownloadFilterToolbar')
 
