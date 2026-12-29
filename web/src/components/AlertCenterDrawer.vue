@@ -73,6 +73,7 @@ function goNotificationSettings() {
                 type="button"
                 class="w-8 h-8 rounded-lg border border-[var(--v2-border)] hover:bg-[var(--v2-surface-2)] flex items-center justify-center text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)] cursor-pointer"
                 :title="t('notifyCenter.drawer.refresh')"
+                :aria-label="t('notifyCenter.drawer.refresh')"
                 @click="fetchAlerts"
               >
                 <RefreshCw :size="14" :class="{ 'animate-spin': loading }" />

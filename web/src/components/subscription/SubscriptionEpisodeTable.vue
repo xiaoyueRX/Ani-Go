@@ -104,7 +104,7 @@ function toggleGroup(groupName: string, idx: number) {
                   </span>
                   <label class="mt-1.5 flex items-center gap-1.5 text-[11px] text-[var(--v2-ink-muted)]">
                     <span>{{ t('detail.manualMark') }}</span>
-                    <select class="select select-bordered select-xs w-auto min-w-20" :value="ep.manual_status || ''" :disabled="updatingEps.has(ep.id) || bulkActionLoading" @change="setEpisodeMark(ep, $event)">
+                    <select class="v2-select-sm w-auto min-w-20" :value="ep.manual_status || ''" :disabled="updatingEps.has(ep.id) || bulkActionLoading" @change="setEpisodeMark(ep, $event)">
                       <option value="">{{ t('detail.noMark') }}</option>
                       <option v-for="mark in ['pending', 'downloading', 'completed', 'failed']" :key="mark" :value="mark">{{ statusCfg[mark]?.label }}</option>
                     </select>

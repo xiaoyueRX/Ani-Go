@@ -75,5 +75,36 @@ defineProps<{
         }}
       </span>
     </span>
+
+    <span
+      v-if="sourceHealth.qb_list_cooldown_active"
+      data-testid="cache-stats-qb-list-cooldown"
+      class="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/15 px-3 py-1 text-[11px] font-medium text-amber-400"
+    >
+      <ShieldAlert :size="13" class="shrink-0" />
+      <span class="min-w-0 break-words">
+        {{
+          t('cacheStats.qbListCooldownActive', {
+            sec: sourceHealth.qb_list_cooldown_remaining_sec ?? 0,
+            skipped: sourceHealth.qb_list_cooldown_skipped ?? 0,
+          })
+        }}
+      </span>
+    </span>
+
+    <span
+      v-if="(sourceHealth.qb_session_rebuild_count ?? 0) > 0"
+      data-testid="cache-stats-qb-session-rebuilds"
+      class="inline-flex items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/15 px-3 py-1 text-[11px] font-medium text-amber-400"
+    >
+      <ShieldAlert :size="13" class="shrink-0" />
+      <span class="min-w-0 break-words">
+        {{
+          t('cacheStats.qbSessionRebuildCount', {
+            count: sourceHealth.qb_session_rebuild_count ?? 0,
+          })
+        }}
+      </span>
+    </span>
   </div>
 </template>

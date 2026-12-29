@@ -65,7 +65,7 @@ onBeforeUnmount(() => {
             <label class="text-xs font-semibold text-[var(--v2-ink)]">{{ t('notifyCenter.channelType') }}</label>
             <select
               :value="ctx.formType"
-              class="select select-sm select-bordered w-full bg-[var(--v2-surface-2)]"
+              class="v2-select-sm w-full bg-[var(--v2-surface-2)]"
               @change="ctx.onChannelTypeChange(($event.target as HTMLSelectElement).value as ChannelType)"
             >
               <option v-for="ct in ctx.CHANNEL_TYPES" :key="ct" :value="ct">

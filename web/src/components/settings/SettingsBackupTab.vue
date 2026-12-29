@@ -58,13 +58,13 @@ defineProps<{ ctx: any }>()
                     <td class="px-4 py-2.5 text-[var(--v2-ink-muted)]">{{ ctx.formatBackupTime(b.mod_time) }}</td>
                     <td class="px-4 py-2.5 text-right">
                       <div class="inline-flex items-center gap-1">
-                        <button type="button" @click="ctx.downloadBackup(b.name)" class="v2-btn v2-btn-ghost v2-btn-sm px-2" :title="$t('settings.backup.download')">
+                        <button type="button" @click="ctx.downloadBackup(b.name)" class="v2-btn v2-btn-ghost v2-btn-sm px-2" :title="$t('settings.backup.download')" :aria-label="$t('settings.backup.download')">
                           <Download :size="13" />
                         </button>
-                        <button type="button" @click="ctx.restoreBackup(b.name)" :disabled="ctx.restoringBackup" class="v2-btn v2-btn-ghost v2-btn-sm px-2 text-amber-400" :title="$t('settings.backup.restore')">
+                        <button type="button" @click="ctx.restoreBackup(b.name)" :disabled="ctx.restoringBackup" class="v2-btn v2-btn-ghost v2-btn-sm px-2 text-amber-400" :title="$t('settings.backup.restore')" :aria-label="$t('settings.backup.restore')">
                           <RotateCcw :size="13" />
                         </button>
-                        <button type="button" @click="ctx.deleteBackup(b.name)" :disabled="ctx.deletingBackup === b.name" class="v2-btn v2-btn-ghost v2-btn-sm px-2 text-red-400" :title="$t('settings.backup.delete')">
+                        <button type="button" @click="ctx.deleteBackup(b.name)" :disabled="ctx.deletingBackup === b.name" class="v2-btn v2-btn-ghost v2-btn-sm px-2 text-red-400" :title="$t('settings.backup.delete')" :aria-label="$t('settings.backup.delete')">
                           <Trash2 :size="13" />
                         </button>
                       </div>
@@ -88,7 +88,7 @@ defineProps<{ ctx: any }>()
             </h3>
             <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.migrate.desc') }}</p>
           </div>
-          <button type="button" @click="ctx.showMigrateModal = false" class="v2-btn v2-btn-ghost v2-btn-sm px-2">
+          <button type="button" @click="ctx.showMigrateModal = false" class="v2-btn v2-btn-ghost v2-btn-sm px-2" :aria-label="$t('common.close')">
             <X :size="16" />
           </button>
         </div>

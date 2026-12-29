@@ -49,14 +49,14 @@ const { t } = useI18n()
         <div class="md:col-span-1 flex items-center justify-between md:justify-start gap-1">
           <div class="flex items-center gap-1">
             <span class="font-mono text-xs font-bold text-[var(--v2-accent)] w-5">#{{ idx + 1 }}</span>
-            <button type="button" class="v2-btn v2-btn-ghost p-1" :disabled="idx === 0" @click="$emit('move-subgroup', idx, -1)">
+            <button type="button" class="v2-btn v2-btn-ghost p-1" :aria-label="t('settings.washTab.moveUp')" :disabled="idx === 0" @click="$emit('move-subgroup', idx, -1)">
               <ArrowUp :size="13" />
             </button>
-            <button type="button" class="v2-btn v2-btn-ghost p-1" :disabled="idx === subgroupWeights.length - 1" @click="$emit('move-subgroup', idx, 1)">
+            <button type="button" class="v2-btn v2-btn-ghost p-1" :aria-label="t('settings.washTab.moveDown')" :disabled="idx === subgroupWeights.length - 1" @click="$emit('move-subgroup', idx, 1)">
               <ArrowDown :size="13" />
             </button>
           </div>
-          <button type="button" class="md:hidden v2-btn v2-btn-ghost p-1.5 text-red-400" @click="$emit('remove-subgroup', idx)">
+          <button type="button" class="md:hidden v2-btn v2-btn-ghost p-1.5 text-red-400" :aria-label="t('common.delete')" @click="$emit('remove-subgroup', idx)">
             <Trash2 :size="14" />
           </button>
         </div>
@@ -89,7 +89,7 @@ const { t } = useI18n()
           />
         </div>
         <div class="hidden md:flex md:col-span-1 justify-end">
-          <button type="button" class="v2-btn v2-btn-ghost p-1.5 text-red-400" @click="$emit('remove-subgroup', idx)">
+          <button type="button" class="v2-btn v2-btn-ghost p-1.5 text-red-400" :aria-label="t('common.delete')" @click="$emit('remove-subgroup', idx)">
             <Trash2 :size="14" />
           </button>
         </div>
@@ -144,7 +144,7 @@ const { t } = useI18n()
             <input v-model.number="rule.score" type="number" class="v2-input text-xs font-mono" />
           </div>
           <div class="md:col-span-1 flex justify-end">
-            <button type="button" class="v2-btn v2-btn-ghost p-1.5 text-red-400" @click="$emit('remove-dimension-rule', idx)">
+            <button type="button" class="v2-btn v2-btn-ghost p-1.5 text-red-400" :aria-label="t('common.delete')" @click="$emit('remove-dimension-rule', idx)">
               <Trash2 :size="14" />
             </button>
           </div>

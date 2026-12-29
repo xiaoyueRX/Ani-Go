@@ -19,6 +19,10 @@ export interface SourceHealthStats {
   bgm_auth_cooldown_active?: boolean
   bgm_auth_cooldown_remaining_sec?: number
   bgm_auth_cooldown_skipped?: number
+  qb_list_cooldown_active?: boolean
+  qb_list_cooldown_remaining_sec?: number
+  qb_list_cooldown_skipped?: number
+  qb_session_rebuild_count?: number
 }
 
 export interface SystemCacheStatsResponse {

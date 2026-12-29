@@ -115,6 +115,7 @@ function hasHumanLabel(task: DownloadTask): boolean {
               type="button"
               class="v2-btn v2-btn-sm w-9 h-9 min-w-[36px] min-h-[36px] px-0 text-[var(--v2-accent)]"
               :title="$t('downloads.action.resume')"
+              :aria-label="$t('downloads.action.resume')"
               :disabled="batchActionLoading || changingTasks.has(task.hash)"
               @click="emit('resume', task)"
             >
@@ -125,6 +126,7 @@ function hasHumanLabel(task: DownloadTask): boolean {
               type="button"
               class="v2-btn v2-btn-sm w-9 h-9 min-w-[36px] min-h-[36px] px-0"
               :title="$t('downloads.action.pause')"
+              :aria-label="$t('downloads.action.pause')"
               :disabled="batchActionLoading || changingTasks.has(task.hash)"
               @click="emit('pause', task)"
             >
@@ -134,6 +136,7 @@ function hasHumanLabel(task: DownloadTask): boolean {
               type="button"
               class="v2-btn v2-btn-sm w-9 h-9 min-w-[36px] min-h-[36px] px-0 hover:text-red-400 hover:border-red-500/40"
               :title="$t('downloads.action.delete')"
+              :aria-label="$t('downloads.action.delete')"
               :disabled="batchActionLoading || changingTasks.has(task.hash)"
               @click="emit('delete', task)"
             >

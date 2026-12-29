@@ -33,7 +33,7 @@ const emit = defineEmits<{
           :value="newPassword"
           type="password"
           :placeholder="$t('wizard.security.newPassPlaceholder')"
-          class="input input-bordered w-full rounded-2xl font-bold bg-base-200/50 focus:bg-base-100"
+          class="v2-input w-full rounded-2xl font-bold bg-base-200/50 focus:bg-base-100"
           :disabled="keepDefaultPassword"
           @input="emit('update:newPassword', ($event.target as HTMLInputElement).value)"
         />
@@ -44,7 +44,7 @@ const emit = defineEmits<{
           :value="confirmPassword"
           type="password"
           :placeholder="$t('wizard.security.confirmPassPlaceholder')"
-          class="input input-bordered w-full rounded-2xl font-bold bg-base-200/50 focus:bg-base-100"
+          class="v2-input w-full rounded-2xl font-bold bg-base-200/50 focus:bg-base-100"
           :disabled="keepDefaultPassword"
           @input="emit('update:confirmPassword', ($event.target as HTMLInputElement).value)"
         />

@@ -138,7 +138,7 @@ onMounted(loadConfig)
             <span v-if="!plugin.panel.credential.required" class="font-normal">{{ t('settings.pluginPanel.optional') }}</span>
           </span>
           <input v-model="tokenInput" type="password" autocomplete="new-password" :spellcheck="false" :disabled="busy"
-            class="input input-bordered input-sm w-full" />
+            class="v2-input v2-input-sm w-full" />
         </label>
         <div class="flex flex-wrap gap-2">
           <button type="submit" class="btn btn-primary btn-xs" :disabled="busy || !tokenInput.trim()">{{ copy('saveToken') }}</button>

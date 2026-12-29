@@ -41,23 +41,23 @@ const emit = defineEmits<{
     <div class="space-y-3.5">
       <div class="space-y-1.5">
         <label class="text-xs font-black text-base-content/70 uppercase tracking-wider">{{ $t('wizard.downloader.host') }}</label>
-        <input v-model="downloader.host" type="text" class="input input-bordered w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50" />
+        <input v-model="downloader.host" type="text" class="v2-input w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50" />
       </div>
 
       <div v-if="dlType !== 'aria2'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="space-y-1.5">
           <label class="text-xs font-black text-base-content/70 uppercase tracking-wider">{{ $t('wizard.downloader.user') }}</label>
-          <input v-model="downloader.username" type="text" class="input input-bordered w-full rounded-2xl text-xs font-bold bg-base-200/50" />
+          <input v-model="downloader.username" type="text" class="v2-input w-full rounded-2xl text-xs font-bold bg-base-200/50" />
         </div>
         <div class="space-y-1.5">
           <label class="text-xs font-black text-base-content/70 uppercase tracking-wider">{{ $t('wizard.downloader.pass') }}</label>
-          <input v-model="downloader.password" type="password" class="input input-bordered w-full rounded-2xl text-xs font-bold bg-base-200/50" />
+          <input v-model="downloader.password" type="password" class="v2-input w-full rounded-2xl text-xs font-bold bg-base-200/50" />
         </div>
       </div>
 
       <div v-if="dlType === 'aria2'" class="space-y-1.5">
         <label class="text-xs font-black text-base-content/70 uppercase tracking-wider">{{ $t('wizard.downloader.secret') }}</label>
-        <input v-model="downloader.secret" type="password" class="input input-bordered w-full rounded-2xl text-xs font-bold bg-base-200/50" />
+        <input v-model="downloader.secret" type="password" class="v2-input w-full rounded-2xl text-xs font-bold bg-base-200/50" />
       </div>
 
       <div class="pt-2 flex flex-wrap items-center justify-between gap-2">

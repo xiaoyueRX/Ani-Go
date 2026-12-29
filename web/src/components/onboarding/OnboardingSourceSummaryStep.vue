@@ -38,7 +38,7 @@ const emit = defineEmits<{
           :value="mikanRssUrl"
           type="text"
           :placeholder="$t('wizard.source.mikanPlaceholder')"
-          class="input input-bordered w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50"
+          class="v2-input w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50"
           @input="emit('update:mikanRssUrl', ($event.target as HTMLInputElement).value)"
         />
         <p class="text-[10px] text-base-content/40 leading-relaxed">{{ $t('wizard.source.mikanTip') }}</p>
@@ -53,7 +53,7 @@ const emit = defineEmits<{
           :value="bgmUserToken"
           type="text"
           :placeholder="$t('wizard.source.bgmPlaceholder')"
-          class="input input-bordered w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50"
+          class="v2-input w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50"
           @input="emit('update:bgmUserToken', ($event.target as HTMLInputElement).value)"
         />
         <p class="text-[10px] text-base-content/40 leading-relaxed">{{ $t('wizard.source.bgmTip') }}</p>

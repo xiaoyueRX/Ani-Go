@@ -105,13 +105,13 @@ const emit = defineEmits<{
         </div>
 
         <div class="flex items-center gap-1.5">
-          <button type="button" class="v2-btn v2-btn-sm w-8 px-0" :title="$t('card.supplement')" @click="emit('supplement', sub)">
+          <button type="button" class="v2-btn v2-btn-sm w-8 px-0" :title="$t('card.supplement')" :aria-label="$t('card.supplement')" @click="emit('supplement', sub)">
             <History :size="13" />
           </button>
-          <button type="button" class="v2-btn v2-btn-sm w-8 px-0" :title="$t(sub.enabled ? 'detail.actions.suspend' : 'detail.actions.resume')" @click="emit('toggle-enabled', sub)">
+          <button type="button" class="v2-btn v2-btn-sm w-8 px-0" :title="$t(sub.enabled ? 'detail.actions.suspend' : 'detail.actions.resume')" :aria-label="$t(sub.enabled ? 'detail.actions.suspend' : 'detail.actions.resume')" @click="emit('toggle-enabled', sub)">
             <component :is="sub.enabled ? Pause : Play" :size="13" />
           </button>
-          <button type="button" class="v2-btn v2-btn-sm w-8 px-0 hover:text-red-400 hover:border-red-500/40" :title="$t('common.delete')" @click="emit('delete', sub)">
+          <button type="button" class="v2-btn v2-btn-sm w-8 px-0 hover:text-red-400 hover:border-red-500/40" :title="$t('common.delete')" :aria-label="$t('common.delete')" @click="emit('delete', sub)">
             <Trash2 :size="13" />
           </button>
         </div>

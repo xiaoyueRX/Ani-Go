@@ -66,7 +66,7 @@ const copy = (key: string) => t('settings.pluginPanel.' + key)
             :spellcheck="false"
             autocomplete="off"
             :disabled="busy"
-            class="input input-bordered input-sm w-full"
+            class="v2-input v2-input-sm w-full"
             @input="emit('updateInput', action.id, ($event.target as HTMLInputElement).value); emit('clearPage', action.id)"
           />
         </label>

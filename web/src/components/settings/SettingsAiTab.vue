@@ -65,7 +65,7 @@ async function copyRawMcpJson() {
               </div>
               <div class="flex gap-2">
                 <input type="text" readonly :value="ctx.mcpEndpointUrl" class="v2-input font-mono text-xs flex-1" />
-                <button type="button" @click="ctx.copyText(ctx.mcpEndpointUrl)" class="v2-btn px-3 shrink-0" :title="$t('settings.mcp.copyTooltip')">
+                <button type="button" @click="ctx.copyText(ctx.mcpEndpointUrl)" class="v2-btn px-3 shrink-0" :title="$t('settings.mcp.copyTooltip')" :aria-label="$t('settings.mcp.copyTooltip')">
                   <Copy :size="13" />
                 </button>
               </div>
@@ -85,11 +85,11 @@ async function copyRawMcpJson() {
                   :placeholder="$t(ctx.mcpConfigured ? 'settings.mcp.tokenHidden' : 'settings.mcp.tokenPlaceholder')"
                   class="v2-input font-mono text-xs flex-1"
                 />
-                <button type="button" @click="ctx.showMcpToken = !ctx.showMcpToken" class="v2-btn px-3 shrink-0">
+                <button type="button" @click="ctx.showMcpToken = !ctx.showMcpToken" class="v2-btn px-3 shrink-0" :aria-label="$t('settings.mcp.toggleTokenVisibility')">
                   <EyeOff v-if="ctx.showMcpToken" :size="13" />
                   <Eye v-else :size="13" />
                 </button>
-                <button type="button" @click="ctx.copyText(ctx.generatedMcpToken)" :disabled="!ctx.generatedMcpToken" class="v2-btn px-3 shrink-0" :title="$t('settings.mcp.copyTooltip')">
+                <button type="button" @click="ctx.copyText(ctx.generatedMcpToken)" :disabled="!ctx.generatedMcpToken" class="v2-btn px-3 shrink-0" :title="$t('settings.mcp.copyTooltip')" :aria-label="$t('settings.mcp.copyTooltip')">
                   <Copy :size="13" />
                 </button>
               </div>

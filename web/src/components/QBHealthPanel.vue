@@ -88,7 +88,7 @@ defineExpose({ fetchHealth, scanOrphans })
           <RefreshCw :size="11" :class="{ 'animate-spin': healthLoading }" />
           <span>{{ $t('downloads.health.retry') }}</span>
         </button>
-        <button type="button" class="p-1 rounded hover:bg-red-500/20" @click="healthError = ''"><X :size="13" /></button>
+        <button type="button" class="p-1 rounded hover:bg-red-500/20" :aria-label="$t('common.close')" @click="healthError = ''"><X :size="13" /></button>
       </div>
     </div>
 

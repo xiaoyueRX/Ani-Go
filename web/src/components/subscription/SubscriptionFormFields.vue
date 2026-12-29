@@ -49,7 +49,7 @@ const emit = defineEmits<{
     <div class="sm:col-span-3 space-y-1.5">
       <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('form.label.type') }}</label>
       <!-- Backend database & progress calculation rely on Chinese anime_type contract -->
-      <select :value="animeType" class="select select-bordered w-full text-xs" @change="emit('update:animeType', ($event.target as HTMLSelectElement).value)">
+      <select :value="animeType" class="v2-select-sm w-full text-xs" @change="emit('update:animeType', ($event.target as HTMLSelectElement).value)">
         <option value="TV">{{ $t('edit.types.tv') }}</option>
         <option value="剧场版">{{ $t('edit.types.movie') }}</option>
         <option value="OVA">{{ $t('edit.types.ova') }}</option>

@@ -252,6 +252,24 @@ body {
   font-size: 0.75rem;
 }
 
+.v2-select-sm {
+  height: 2rem;
+  padding: 0 0.65rem;
+  font-size: 0.75rem;
+  border-radius: var(--v2-radius-input);
+  border: 1px solid var(--v2-border-strong);
+  background-color: var(--v2-surface-2);
+  color: var(--v2-ink);
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.v2-select-sm:focus {
+  outline: none;
+  border-color: var(--v2-accent);
+  background-color: var(--v2-surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--v2-accent) 18%, transparent);
+}
+
 .v2-pill {
   display: inline-flex;
   align-items: center;

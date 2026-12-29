@@ -61,7 +61,7 @@ function applyPreset(key: 'fnos' | 'synology' | 'linux' | 'windows') {
         <input
           :value="tvBasePath"
           type="text"
-          class="input input-bordered w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50"
+          class="v2-input w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50"
           @input="emit('update:tvBasePath', ($event.target as HTMLInputElement).value)"
         />
       </div>
@@ -70,7 +70,7 @@ function applyPreset(key: 'fnos' | 'synology' | 'linux' | 'windows') {
         <input
           :value="movieBasePath"
           type="text"
-          class="input input-bordered w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50"
+          class="v2-input w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50"
           @input="emit('update:movieBasePath', ($event.target as HTMLInputElement).value)"
         />
       </div>

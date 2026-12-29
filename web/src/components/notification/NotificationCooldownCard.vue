@@ -38,7 +38,7 @@ function onInput(event: Event) {
           min="0"
           max="604800"
           step="60"
-          class="input input-sm input-bordered w-full sm:w-28 font-mono text-xs bg-[var(--v2-surface)]"
+          class="v2-input v2-input-sm w-full sm:w-28 font-mono text-xs bg-[var(--v2-surface)]"
           @input="onInput"
         />
       </div>

@@ -52,11 +52,11 @@ const { t } = useI18n({ useScope: 'global' })
         <div class="flex gap-2">
           <label class="text-xs">
             {{ t('detail.review.season') }}
-            <input v-model.number="assignment.season" type="number" min="0" max="99" step="1" required class="input input-bordered input-xs block w-20">
+            <input v-model.number="assignment.season" type="number" min="0" max="99" step="1" required class="v2-input v2-input-sm block w-20">
           </label>
           <label class="text-xs">
             {{ t('detail.review.episode') }}
-            <input v-model.number="assignment.number" type="number" min="0" max="2000" step="any" required class="input input-bordered input-xs block w-20">
+            <input v-model.number="assignment.number" type="number" min="0" max="2000" step="any" required class="v2-input v2-input-sm block w-20">
           </label>
         </div>
         <div class="flex flex-wrap gap-2">
