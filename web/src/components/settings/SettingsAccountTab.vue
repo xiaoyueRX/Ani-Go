@@ -27,9 +27,11 @@ defineProps<{ ctx: any }>()
               <div class="flex-1 w-full space-y-3.5">
                 <div class="flex items-center gap-2.5 flex-wrap">
                   <input
+                    id="settings-avatar-file"
                     ref="avatarFileInput"
                     type="file"
                     accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                    :aria-label="$t('settings.account.upload')"
                     class="hidden"
                     @change="ctx.handleAvatarFileChange"
                   />
@@ -46,9 +48,10 @@ defineProps<{ ctx: any }>()
                 </div>
 
                 <div class="space-y-1.5">
-                  <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.account.avatarUrlLabel') }}</label>
+                  <label for="settings-avatar-url" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.account.avatarUrlLabel') }}</label>
                   <div class="flex gap-2">
                     <input
+                      id="settings-avatar-url"
                       type="url"
                       name="anigo_custom_avatar_url"
                       autocomplete="off"
@@ -76,19 +79,19 @@ defineProps<{ ctx: any }>()
             </div>
 
             <form autocomplete="off" @submit.prevent="ctx.changePassword" class="max-w-md space-y-3.5">
-              <input type="text" name="username" value="admin" autocomplete="username" readonly tabindex="-1" class="hidden" />
+              <input id="settings-account-username" type="text" name="username" value="admin" autocomplete="username" :aria-label="$t('login.username')" readonly tabindex="-1" class="hidden" />
 
               <div>
-                <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.account.oldPass') }}</label>
-                <input v-model="ctx.oldPassword" type="password" autocomplete="current-password" :placeholder="$t('settings.account.oldPassPlaceholder')" class="v2-input" />
+                <label for="settings-old-password" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.account.oldPass') }}</label>
+                <input id="settings-old-password" v-model="ctx.oldPassword" type="password" autocomplete="current-password" :placeholder="$t('settings.account.oldPassPlaceholder')" class="v2-input" />
               </div>
               <div>
-                <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.account.newPass') }}</label>
-                <input v-model="ctx.newPassword" type="password" autocomplete="new-password" :placeholder="$t('settings.account.newPassPlaceholder')" class="v2-input" />
+                <label for="settings-new-password" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.account.newPass') }}</label>
+                <input id="settings-new-password" v-model="ctx.newPassword" type="password" autocomplete="new-password" :placeholder="$t('settings.account.newPassPlaceholder')" class="v2-input" />
               </div>
               <div>
-                <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.account.confirmPass') }}</label>
-                <input v-model="ctx.confirmPassword" type="password" autocomplete="new-password" :placeholder="$t('settings.account.confirmPassPlaceholder')" class="v2-input" />
+                <label for="settings-confirm-password" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.account.confirmPass') }}</label>
+                <input id="settings-confirm-password" v-model="ctx.confirmPassword" type="password" autocomplete="new-password" :placeholder="$t('settings.account.confirmPassPlaceholder')" class="v2-input" />
               </div>
 
               <button type="submit" :disabled="ctx.changingPassword" class="v2-btn v2-btn-primary">

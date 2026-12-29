@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -7,6 +7,7 @@ import {
   Sun, Moon, Languages, Plus, ArrowRight, Command, Palette
 } from 'lucide-vue-next'
 import { useTheme } from '../../composables/useTheme'
+import { useFocusTrap } from '../../composables/useFocusTrap'
 import { setAppLocale } from '../../i18n'
 
 const props = defineProps<{
@@ -22,14 +23,17 @@ const { t, locale } = useI18n()
 const { isDark, toggleTheme } = useTheme()
 
 const keyword = ref('')
+const dialogRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLInputElement | null>(null)
 
-watch(() => props.open, async (val) => {
-  if (val) {
-    keyword.value = ''
-    await nextTick()
-    inputRef.value?.focus()
-  }
+watch(() => props.open, (val) => {
+  if (val) keyword.value = ''
+})
+
+useFocusTrap(dialogRef, {
+  active: () => props.open,
+  onEscape: () => emit('close'),
+  initialFocus: () => inputRef.value,
 })
 
 const actions = computed(() => {
@@ -88,15 +92,6 @@ function submitSearch() {
   }
   actions.value[0]?.run()
 }
-
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.open) {
-    emit('close')
-  }
-}
-
-onMounted(() => window.addEventListener('keydown', handleKeydown))
-onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 </script>
 
 <template>
@@ -104,8 +99,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
     <div v-if="open" class="fixed inset-0 z-[130] flex items-start justify-center pt-[14vh] px-4">
       <div class="fixed inset-0 bg-black/65 backdrop-blur-xs" @click="emit('close')"></div>
       <div
+        ref="dialogRef"
         role="dialog"
         aria-modal="true"
+        :aria-label="$t('commandPalette.placeholder')"
         class="relative w-full max-w-lg rounded-2xl bg-[var(--v2-surface)] border border-[var(--v2-border-strong)] shadow-2xl overflow-hidden z-10"
       >
         <div class="flex items-center gap-3 px-4 h-12 border-b border-[var(--v2-border)]">
@@ -114,6 +111,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
             ref="inputRef"
             v-model="keyword"
             type="text"
+            :aria-label="$t('commandPalette.placeholder')"
             :placeholder="$t('commandPalette.placeholder')"
             class="w-full bg-transparent text-sm text-[var(--v2-ink)] placeholder:text-[var(--v2-ink-subtle)] focus:outline-none"
             @keydown.enter.prevent="submitSearch"

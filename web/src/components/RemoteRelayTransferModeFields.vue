@@ -17,8 +17,9 @@ const emit = defineEmits<{
   <!-- HTTP Pull / WebDAV fields -->
   <div v-if="!isSSHMode" class="grid sm:grid-cols-2 gap-3.5">
     <div class="sm:col-span-2">
-      <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.transferBaseUrl') }}</label>
+      <label for="relay-transfer-base-url" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.transferBaseUrl') }}</label>
       <input
+        id="relay-transfer-base-url"
         v-model="form.transfer_base_url"
         type="text"
         autocomplete="off"
@@ -27,8 +28,9 @@ const emit = defineEmits<{
       />
     </div>
     <div>
-      <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.transferUser') }}</label>
+      <label for="relay-http-user" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.transferUser') }}</label>
       <input
+        id="relay-http-user"
         v-model="form.transfer_user"
         type="text"
         autocomplete="off"
@@ -38,13 +40,14 @@ const emit = defineEmits<{
     </div>
     <div>
       <div class="flex items-center justify-between mb-1">
-        <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.relay.transferPass') }}</label>
+        <label for="relay-http-pass" class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.relay.transferPass') }}</label>
         <span v-if="form.transfer_pass_configured" class="text-[10px] text-emerald-400 font-medium">
           {{ $t('settings.relay.secretSavedHint') }}
         </span>
       </div>
       <div class="relative">
         <input
+          id="relay-http-pass"
           v-model="form.transfer_pass"
           :type="showTransferPass ? 'text' : 'password'"
           autocomplete="new-password"
@@ -62,8 +65,9 @@ const emit = defineEmits<{
       </div>
     </div>
     <div class="sm:col-span-2">
-      <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.remoteDir') }}</label>
+      <label for="relay-http-remote-dir" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.remoteDir') }}</label>
       <input
+        id="relay-http-remote-dir"
         v-model="form.remote_dir"
         type="text"
         autocomplete="off"
@@ -76,8 +80,9 @@ const emit = defineEmits<{
   <!-- SFTP / Rsync over SSH fields -->
   <div v-else class="grid sm:grid-cols-2 gap-3.5">
     <div>
-      <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.sshHost') }}</label>
+      <label for="relay-ssh-host" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.sshHost') }}</label>
       <input
+        id="relay-ssh-host"
         v-model="form.ssh_host"
         type="text"
         autocomplete="off"
@@ -86,12 +91,13 @@ const emit = defineEmits<{
       />
     </div>
     <div>
-      <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.sshPort') }}</label>
-      <input v-model.number="form.ssh_port" type="number" min="1" max="65535" class="v2-input font-mono text-xs" />
+      <label for="relay-ssh-port" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.sshPort') }}</label>
+      <input id="relay-ssh-port" v-model.number="form.ssh_port" type="number" min="1" max="65535" class="v2-input font-mono text-xs" />
     </div>
     <div>
-      <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.transferUser') }}</label>
+      <label for="relay-ssh-user" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.transferUser') }}</label>
       <input
+        id="relay-ssh-user"
         v-model="form.transfer_user"
         type="text"
         autocomplete="off"
@@ -100,8 +106,9 @@ const emit = defineEmits<{
       />
     </div>
     <div>
-      <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.sshKeyPath') }}</label>
+      <label for="relay-ssh-key-path" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.sshKeyPath') }}</label>
       <input
+        id="relay-ssh-key-path"
         v-model="form.ssh_key_path"
         type="text"
         autocomplete="off"
@@ -111,13 +118,14 @@ const emit = defineEmits<{
     </div>
     <div>
       <div class="flex items-center justify-between mb-1">
-        <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.relay.transferPass') }}</label>
+        <label for="relay-ssh-pass" class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.relay.transferPass') }}</label>
         <span v-if="form.transfer_pass_configured" class="text-[10px] text-emerald-400 font-medium">
           {{ $t('settings.relay.secretSavedHint') }}
         </span>
       </div>
       <div class="relative">
         <input
+          id="relay-ssh-pass"
           v-model="form.transfer_pass"
           :type="showTransferPass ? 'text' : 'password'"
           autocomplete="new-password"
@@ -135,8 +143,9 @@ const emit = defineEmits<{
       </div>
     </div>
     <div>
-      <label class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.remoteDir') }}</label>
+      <label for="relay-ssh-remote-dir" class="block text-xs font-semibold text-[var(--v2-ink-muted)] mb-1">{{ $t('settings.relay.remoteDir') }}</label>
       <input
+        id="relay-ssh-remote-dir"
         v-model="form.remote_dir"
         type="text"
         autocomplete="off"

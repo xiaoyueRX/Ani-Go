@@ -20,11 +20,18 @@ const emit = defineEmits<{
 
 <template>
   <Transition name="fade">
-    <div v-if="open" class="v2-panel-muted p-3.5 space-y-3 border border-[var(--v2-accent)]/25">
+    <div
+      v-if="open"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="$t('subs.quickSubscribeBtn')"
+      class="v2-panel-muted p-3.5 space-y-3 border border-[var(--v2-accent)]/25"
+    >
       <div class="flex flex-col sm:flex-row gap-2">
         <input
           :value="aiInput"
           type="text"
+          :aria-label="$t('subs.quickSubscribePlaceholder')"
           :placeholder="$t('subs.quickSubscribePlaceholder')"
           class="v2-input flex-1"
           @input="emit('update:aiInput', ($event.target as HTMLInputElement).value)"

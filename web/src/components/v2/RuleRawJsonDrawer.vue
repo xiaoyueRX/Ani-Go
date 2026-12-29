@@ -22,30 +22,33 @@ const emit = defineEmits<{
       <ChevronDown :size="14" />
       <span>{{ $t('ruleEditor.advancedToggle') }}</span>
     </summary>
-    <div class="mt-3 space-y-3">
+    <div role="dialog" aria-modal="true" :aria-label="$t('ruleEditor.advancedToggle')" class="mt-3 space-y-3">
       <div class="space-y-1">
-        <label class="text-[11px] font-mono text-[var(--v2-ink-subtle)]">filter_json</label>
+        <label for="rule-raw-filter-json" class="text-[11px] font-mono text-[var(--v2-ink-subtle)]">filter_json</label>
         <textarea
+          id="rule-raw-filter-json"
           :value="filterJson"
-          class="textarea font-mono text-xs h-20 w-full min-w-0"
+          class="v2-input font-mono text-xs h-20 w-full min-w-0"
           placeholder='{"resolution":"1080p","include_keywords":["CHS"]}'
           @input="emit('update:filterJson', ($event.target as HTMLTextAreaElement).value); emit('apply')"
         ></textarea>
       </div>
       <div class="space-y-1">
-        <label class="text-[11px] font-mono text-[var(--v2-ink-subtle)]">excluded_keywords</label>
+        <label for="rule-raw-excluded-keywords" class="text-[11px] font-mono text-[var(--v2-ink-subtle)]">excluded_keywords</label>
         <textarea
+          id="rule-raw-excluded-keywords"
           :value="excludedKeywords"
-          class="textarea font-mono text-xs h-16 w-full min-w-0"
+          class="v2-input font-mono text-xs h-16 w-full min-w-0"
           placeholder='["720p","RAW"]'
           @input="emit('update:excludedKeywords', ($event.target as HTMLTextAreaElement).value); emit('apply')"
         ></textarea>
       </div>
       <div class="space-y-1">
-        <label class="text-[11px] font-mono text-[var(--v2-ink-subtle)]">allowed_subgroups</label>
+        <label for="rule-raw-allowed-subgroups" class="text-[11px] font-mono text-[var(--v2-ink-subtle)]">allowed_subgroups</label>
         <textarea
+          id="rule-raw-allowed-subgroups"
           :value="allowedSubgroups"
-          class="textarea font-mono text-xs h-16 w-full min-w-0"
+          class="v2-input font-mono text-xs h-16 w-full min-w-0"
           placeholder='["LoliHouse","ANi"]'
           @input="emit('update:allowedSubgroups', ($event.target as HTMLTextAreaElement).value); emit('apply')"
         ></textarea>

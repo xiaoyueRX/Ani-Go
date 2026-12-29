@@ -43,7 +43,12 @@ const { t, locale } = useI18n()
     <div v-if="isOpen" class="fixed inset-0 z-[110] lg:hidden flex">
       <button type="button" class="fixed inset-0 bg-black/65 backdrop-blur-xs border-0 p-0 cursor-default" :aria-label="t('common.close')" @click="emit('close')"></button>
 
-      <div class="relative w-72 max-w-[82vw] h-full bg-[var(--v2-surface)] border-r border-[var(--v2-border-strong)] shadow-2xl flex flex-col z-10">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Ani-Go Navigation"
+        class="relative w-72 max-w-[82vw] h-full bg-[var(--v2-surface)] border-r border-[var(--v2-border-strong)] shadow-2xl flex flex-col z-10"
+      >
         <div class="h-14 px-4 border-b border-[var(--v2-border)] flex items-center justify-between shrink-0">
           <div class="flex items-center gap-2.5">
             <img src="/logo.png" alt="Ani-Go" class="w-7 h-7 rounded-lg object-cover border border-[var(--v2-border)]" />

@@ -36,10 +36,20 @@ function onModeChange(value: 'all_stalled' | 'mark_failed') {
 </script>
 
 <template>
-  <dialog v-if="open" class="modal modal-open" @cancel.prevent="!submitting && emit('close')" @click.self="!submitting && emit('close')">
-    <div class="modal-box max-w-lg max-h-[90vh] overflow-y-auto space-y-4">
+  <dialog
+    v-if="open"
+    open
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="stalled-cleanup-title"
+    class="fixed inset-0 z-50 m-0 h-dvh w-screen max-h-none max-w-none bg-transparent p-4 flex items-center justify-center"
+    @cancel.prevent="!submitting && emit('close')"
+    @click.self="!submitting && emit('close')"
+  >
+    <div class="fixed inset-0 bg-black/60 backdrop-blur-xs" @click="!submitting && emit('close')"></div>
+    <div class="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--v2-border-strong)] bg-[var(--v2-surface)] p-5 text-[var(--v2-ink)] shadow-2xl space-y-4">
       <div class="space-y-1">
-        <h3 class="text-base font-bold text-[var(--v2-ink)]">{{ t('detail.stalledCleanup.title') }}</h3>
+        <h3 id="stalled-cleanup-title" class="text-base font-bold text-[var(--v2-ink)]">{{ t('detail.stalledCleanup.title') }}</h3>
         <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">{{ t('detail.stalledCleanup.desc') }}</p>
       </div>
 
@@ -54,7 +64,7 @@ function onModeChange(value: 'all_stalled' | 'mark_failed') {
             type="radio"
             value="all_stalled"
             :checked="mode === 'all_stalled'"
-            class="radio radio-xs radio-primary"
+            class="h-3.5 w-3.5 accent-[var(--v2-accent)] cursor-pointer"
             @change="onModeChange('all_stalled')"
           />
           <span class="font-medium text-[var(--v2-ink)]">{{ t('detail.stalledCleanup.modeDelete') }}</span>
@@ -64,7 +74,7 @@ function onModeChange(value: 'all_stalled' | 'mark_failed') {
             type="radio"
             value="mark_failed"
             :checked="mode === 'mark_failed'"
-            class="radio radio-xs radio-primary"
+            class="h-3.5 w-3.5 accent-[var(--v2-accent)] cursor-pointer"
             @change="onModeChange('mark_failed')"
           />
           <span class="font-medium text-[var(--v2-ink)]">{{ t('detail.stalledCleanup.modeMarkFailed') }}</span>
@@ -111,6 +121,5 @@ function onModeChange(value: 'all_stalled' | 'mark_failed') {
         </button>
       </div>
     </div>
-    <div class="modal-backdrop" @click="!submitting && emit('close')"></div>
   </dialog>
 </template>

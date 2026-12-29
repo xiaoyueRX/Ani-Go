@@ -25,7 +25,7 @@ test('Phase 57: 5 大组件拆解均 <=165L 且子组件已创建挂载', () => 
     ['src/views/SubscriptionDetail.vue', 'src/components/subscription/SubscriptionDetailStatusBar.vue', '<SubscriptionDetailStatusBar'],
     ['src/views/Subscriptions.vue', 'src/components/subscription/SubscriptionsContent.vue', '<SubscriptionsContent'],
     ['src/components/search/SearchResultList.vue', 'src/components/search/SearchFilterToolbar.vue', '<SearchFilterToolbar'],
-    ['src/components/SubscriptionReviewDialog.vue', 'src/components/subscription/SubscriptionReviewRowCard.vue', '<SubscriptionReviewRowCard'],
+    ['src/components/SubscriptionReviewDialog.vue', 'src/components/subscription/SubscriptionReviewList.vue', '<SubscriptionReviewList'],
     ['src/components/SubscriptionEditForm.vue', 'src/components/subscription/SubscriptionEditToggleCards.vue', '<SubscriptionEditToggleCards'],
   ]
 

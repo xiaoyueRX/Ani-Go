@@ -30,7 +30,7 @@ function onIntervalInput(event: Event) {
       <input
         :checked="config.auto_export"
         type="checkbox"
-        class="checkbox checkbox-xs"
+        class="h-3.5 w-3.5 rounded border border-[var(--v2-border-strong)] accent-[var(--v2-accent)] cursor-pointer"
         :disabled="busy || !config.enabled"
         @change="onCheckboxField('auto_export', $event)"
       />
@@ -52,7 +52,7 @@ function onIntervalInput(event: Event) {
       <input
         :checked="config.refresh_media_library"
         type="checkbox"
-        class="checkbox checkbox-xs"
+        class="h-3.5 w-3.5 rounded border border-[var(--v2-border-strong)] accent-[var(--v2-accent)] cursor-pointer"
         :disabled="busy || !config.enabled"
         @change="onCheckboxField('refresh_media_library', $event)"
       />
@@ -62,7 +62,7 @@ function onIntervalInput(event: Event) {
 
   <div
     v-if="autoStatus && (autoStatus.last_run_at || autoStatus.exported_tasks > 0 || autoStatus.failed_tasks > 0 || autoStatus.retry_exhausted > 0)"
-    class="space-y-0.5 rounded bg-base-200/60 p-2 text-[11px] text-[var(--v2-ink-muted)]"
+    class="space-y-0.5 rounded bg-[var(--v2-surface-2)]/60 p-2 text-[11px] text-[var(--v2-ink-muted)]"
   >
     <div class="font-semibold text-[var(--v2-ink)]">{{ t('settings.cloud115.strmAutoStatusTitle') }}</div>
     <div v-if="autoStatus.last_run_at">{{ t('settings.cloud115.strmAutoLastRun', { time: autoStatus.last_run_at }) }}</div>
@@ -71,8 +71,8 @@ function onIntervalInput(event: Event) {
       <span v-if="autoStatus.failed_tasks > 0"> · {{ t('settings.cloud115.strmAutoFailedCount', { count: autoStatus.failed_tasks }) }}</span>
       <span v-if="autoStatus.retry_exhausted > 0" data-testid="strm-auto-retry-exhausted"> · {{ t('settings.cloud115.strmAutoRetryExhausted', { count: autoStatus.retry_exhausted }) }}</span>
     </div>
-    <div v-if="autoStatus.last_refreshed" class="text-success">{{ t('settings.cloud115.strmAutoRefreshed') }}</div>
-    <div v-if="autoStatus.last_refresh_error" class="text-error">{{ t('settings.cloud115.strmAutoRefreshError', { error: autoStatus.last_refresh_error }) }}</div>
-    <div v-if="autoStatus.last_error" class="text-error break-words">{{ autoStatus.last_error }}</div>
+    <div v-if="autoStatus.last_refreshed" class="text-emerald-400">{{ t('settings.cloud115.strmAutoRefreshed') }}</div>
+    <div v-if="autoStatus.last_refresh_error" class="text-red-400">{{ t('settings.cloud115.strmAutoRefreshError', { error: autoStatus.last_refresh_error }) }}</div>
+    <div v-if="autoStatus.last_error" class="text-red-400 break-words">{{ autoStatus.last_error }}</div>
   </div>
 </template>

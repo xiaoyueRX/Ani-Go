@@ -19,44 +19,46 @@ const emit = defineEmits<{
 <template>
   <div v-if="step === 3" class="space-y-6 animate-in fade-in duration-200">
     <div class="flex items-start gap-4">
-      <div class="w-12 h-12 rounded-2xl bg-accent/10 text-accent flex items-center justify-center shrink-0">
+      <div class="w-12 h-12 rounded-2xl bg-[var(--v2-accent)]/10 text-[var(--v2-accent)] flex items-center justify-center shrink-0">
         <Rss :size="24" />
       </div>
       <div class="space-y-1">
-        <h3 class="text-base font-black text-base-content">{{ $t('wizard.source.title') }}</h3>
-        <p class="text-xs text-base-content/60 leading-relaxed font-medium">{{ $t('wizard.source.desc') }}</p>
+        <h3 class="text-base font-black text-[var(--v2-ink)]">{{ $t('wizard.source.title') }}</h3>
+        <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed font-medium">{{ $t('wizard.source.desc') }}</p>
       </div>
     </div>
 
     <div class="space-y-4">
       <div class="space-y-1.5">
         <div class="flex items-center justify-between">
-          <label class="text-xs font-black text-base-content/70 uppercase tracking-wider">{{ $t('wizard.source.mikanTokenLabel') }}</label>
-          <a href="https://mikanani.me" target="_blank" class="text-[10px] text-primary hover:underline font-bold">{{ $t('wizardP5.mikanLoginLink') }}</a>
+          <label for="onboarding-mikan-rss" class="text-xs font-black text-[var(--v2-ink-muted)] uppercase tracking-wider">{{ $t('wizard.source.mikanTokenLabel') }}</label>
+          <a href="https://mikanani.me" target="_blank" class="text-[10px] text-[var(--v2-accent)] hover:underline font-bold">{{ $t('wizardP5.mikanLoginLink') }}</a>
         </div>
         <input
+          id="onboarding-mikan-rss"
           :value="mikanRssUrl"
           type="text"
           :placeholder="$t('wizard.source.mikanPlaceholder')"
-          class="v2-input w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50"
+          class="v2-input w-full rounded-2xl font-mono text-xs font-bold bg-[var(--v2-surface-2)]/50"
           @input="emit('update:mikanRssUrl', ($event.target as HTMLInputElement).value)"
         />
-        <p class="text-[10px] text-base-content/40 leading-relaxed">{{ $t('wizard.source.mikanTip') }}</p>
+        <p class="text-[10px] text-[var(--v2-ink-subtle)] leading-relaxed">{{ $t('wizard.source.mikanTip') }}</p>
       </div>
 
-      <div class="space-y-1.5 pt-2 border-t border-base-200/60">
+      <div class="space-y-1.5 pt-2 border-t border-[var(--v2-border)]">
         <div class="flex items-center justify-between">
-          <label class="text-xs font-black text-base-content/70 uppercase tracking-wider">{{ $t('wizard.source.bgmTokenLabel') }}</label>
-          <a href="https://bgm.tv/dev/app" target="_blank" class="text-[10px] text-primary hover:underline font-bold">{{ $t('wizardP5.bgmApplyLink') }}</a>
+          <label for="onboarding-bgm-token" class="text-xs font-black text-[var(--v2-ink-muted)] uppercase tracking-wider">{{ $t('wizard.source.bgmTokenLabel') }}</label>
+          <a href="https://bgm.tv/dev/app" target="_blank" class="text-[10px] text-[var(--v2-accent)] hover:underline font-bold">{{ $t('wizardP5.bgmApplyLink') }}</a>
         </div>
         <input
+          id="onboarding-bgm-token"
           :value="bgmUserToken"
           type="text"
           :placeholder="$t('wizard.source.bgmPlaceholder')"
-          class="v2-input w-full rounded-2xl font-mono text-xs font-bold bg-base-200/50"
+          class="v2-input w-full rounded-2xl font-mono text-xs font-bold bg-[var(--v2-surface-2)]/50"
           @input="emit('update:bgmUserToken', ($event.target as HTMLInputElement).value)"
         />
-        <p class="text-[10px] text-base-content/40 leading-relaxed">{{ $t('wizard.source.bgmTip') }}</p>
+        <p class="text-[10px] text-[var(--v2-ink-subtle)] leading-relaxed">{{ $t('wizard.source.bgmTip') }}</p>
       </div>
     </div>
   </div>

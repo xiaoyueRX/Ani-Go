@@ -143,6 +143,8 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     if (name === '../composables/useSubscriptionCover') return loadSandboxedTs('composables/useSubscriptionCover')
     if (name === './settingsTabs') return loadSandboxedTs('views/settingsTabs')
     if (name === './episodeStatusMeta') return loadSandboxedTs('components/subscription/episodeStatusMeta')
+    if (name === '../composables/useFocusTrap' || name === '../../composables/useFocusTrap') return loadSandboxedTs('composables/useFocusTrap')
+    if (name === './subscription/reviewHelpers') return loadSandboxedTs('components/subscription/reviewHelpers')
     return name.endsWith('.vue') ? {} : require(name)
   }
   const exports = {}

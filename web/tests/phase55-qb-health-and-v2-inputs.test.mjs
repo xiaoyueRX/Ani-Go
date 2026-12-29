@@ -52,7 +52,7 @@ test('Phase 55: line count guardrails and a11y aria-label coverage', () => {
   for (const rel of [
     'src/components/AutoWashWeightsCard.vue',
     'src/components/settings/SettingsBackupTab.vue',
-    'src/components/downloads/DownloadTaskRow.vue',
+    'src/components/downloads/DownloadTaskRowActions.vue',
     'src/components/subscription/SubscriptionsListView.vue',
     'src/components/settings/SettingsAiTab.vue',
     'src/components/AlertCenterDrawer.vue',

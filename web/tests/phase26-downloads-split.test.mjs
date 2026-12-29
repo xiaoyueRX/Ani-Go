@@ -79,7 +79,7 @@ test('Phase 26: 拆出的子组件零硬编码中文且保留 tabular-nums 与 3
   const telemetry = readSrc('components/downloads/DownloadTelemetryBar.vue')
   assert.ok((telemetry.match(/tabular-nums/g) || []).length >= 4, 'DownloadTelemetryBar 应保留 4 处 tabular-nums')
 
-  const taskList = readSrc('components/downloads/DownloadTaskList.vue') + '\n' + readSrc('components/downloads/DownloadTaskRow.vue')
+  const taskList = readSrc('components/downloads/DownloadTaskList.vue') + '\n' + readSrc('components/downloads/DownloadTaskRow.vue') + '\n' + readSrc('components/downloads/DownloadTaskRowActions.vue')
   const hitTargets = taskList.match(/w-9 h-9 min-w-\[36px\] min-h-\[36px\]/g) || []
   assert.equal(hitTargets.length, 3, 'DownloadTaskList 应保留恢复/暂停/删除 3 个 36px 触控热区按钮')
 })

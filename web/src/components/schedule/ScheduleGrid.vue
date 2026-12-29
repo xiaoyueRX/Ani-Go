@@ -1,18 +1,7 @@
 <script setup lang="ts">
-import { Check, Image } from 'lucide-vue-next'
+import ScheduleGridItem, { type ScheduleCardItem } from './ScheduleGridItem.vue'
 
-interface ScheduleItem {
-  title: string
-  url: string
-  source: string
-  bangumi_id: string
-  info_hash: string
-  cover_url: string
-  aired_time?: string
-  aired_date?: string
-  total_episodes?: number
-  is_finished?: boolean
-}
+type ScheduleItem = ScheduleCardItem
 
 interface ScheduleDay {
   day_of_week: number
@@ -57,58 +46,19 @@ const emit = defineEmits<{
         </div>
 
         <div class="grid gap-3.5 sm:gap-4 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-          <div
+          <ScheduleGridItem
             v-for="item in day.items"
             :key="item.title"
-            role="button"
-            tabindex="0"
-            class="group relative v2-panel overflow-hidden hover:border-[var(--v2-accent)]/50 transition-all duration-200 cursor-pointer flex flex-col"
-            @click.stop="emit('item-click', item)"
-            @keydown.enter.prevent="emit('item-click', item)"
-            @keydown.space.prevent="emit('item-click', item)"
-          >
-            <div class="relative aspect-[2/3] w-full overflow-hidden bg-[var(--v2-surface-2)]">
-              <div
-                v-if="batchMode"
-                class="absolute top-2.5 left-2.5 z-20 w-6 h-6 rounded-full flex items-center justify-center pointer-events-none"
-                :class="isSelected(item) ? 'bg-[var(--v2-accent)] text-white shadow' : 'bg-black/60 border border-white/30'"
-              >
-                <Check v-if="isSelected(item)" :size="13" />
-              </div>
-
-              <div class="absolute inset-0 flex items-center justify-center text-[var(--v2-ink-subtle)]/40 pointer-events-none">
-                <Image :size="28" />
-              </div>
-
-              <img
-                v-if="getItemCover(item)"
-                :src="getItemCover(item)"
-                :alt="item.title"
-                class="relative z-10 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                loading="lazy"
-                decoding="async"
-                referrerpolicy="no-referrer"
-                @error="(e: Event) => handleCoverError(item, e)"
-              />
-
-              <div class="absolute inset-0 z-10 bg-gradient-to-t from-black/90 via-black/25 to-transparent"></div>
-
-              <div v-if="isItemSubscribed(item)" class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1">
-                <span v-if="getItemStats(item)" class="px-1.5 py-0.5 rounded bg-black/75 font-mono text-[10px] font-bold text-white">
-                  {{ getItemStats(item)?.downloaded }}<span v-if="getItemStats(item)?.total">/{{ getItemStats(item)?.total }}</span>
-                </span>
-                <div class="w-6 h-6 rounded-full bg-[var(--v2-accent)] flex items-center justify-center text-white shadow">
-                  <Check :size="13" />
-                </div>
-              </div>
-
-              <div class="absolute bottom-0 inset-x-0 p-3 z-20">
-                <p class="text-xs font-semibold leading-snug text-white line-clamp-2 group-hover:text-[var(--v2-accent-hover)] transition-colors">
-                  {{ item.title }}
-                </p>
-              </div>
-            </div>
-          </div>
+            :item="item"
+            variant="schedule"
+            :batch-mode="batchMode"
+            :selected="isSelected(item)"
+            :subscribed="isItemSubscribed(item)"
+            :cover="getItemCover(item)"
+            :stats="getItemStats(item)"
+            @select="emit('item-click', $event)"
+            @cover-error="handleCoverError"
+          />
         </div>
       </div>
     </template>
@@ -121,44 +71,16 @@ const emit = defineEmits<{
         </div>
 
         <div class="grid gap-3.5 sm:gap-4 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-          <div
+          <ScheduleGridItem
             v-for="item in items"
             :key="item.title"
-            role="button"
-            tabindex="0"
-            class="group relative v2-panel overflow-hidden hover:border-emerald-500/50 transition-all duration-200 cursor-pointer flex flex-col"
-            @click.stop="emit('item-click', item)"
-            @keydown.enter.prevent="emit('item-click', item)"
-            @keydown.space.prevent="emit('item-click', item)"
-          >
-            <div class="relative aspect-[2/3] w-full overflow-hidden bg-[var(--v2-surface-2)]">
-              <div class="absolute inset-0 flex items-center justify-center text-[var(--v2-ink-subtle)]/40 pointer-events-none">
-                <Image :size="28" />
-              </div>
-              <img
-                v-if="getItemCover(item)"
-                :src="getItemCover(item)"
-                :alt="item.title"
-                class="relative z-10 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                loading="lazy"
-                decoding="async"
-                referrerpolicy="no-referrer"
-                @error="(e: Event) => handleCoverError(item, e)"
-              />
-              <div class="absolute inset-0 z-10 bg-gradient-to-t from-black/90 via-black/25 to-transparent"></div>
-              <div class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1">
-                <span v-if="getItemStats(item)" class="px-1.5 py-0.5 rounded bg-black/75 font-mono text-[10px] font-bold text-white">
-                  {{ getItemStats(item)?.downloaded }}<span v-if="getItemStats(item)?.total">/{{ getItemStats(item)?.total }}</span>
-                </span>
-                <div class="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center text-white shadow">
-                  <Check :size="13" />
-                </div>
-              </div>
-              <div class="absolute bottom-0 inset-x-0 p-3 z-20">
-                <p class="text-xs font-semibold leading-snug text-white line-clamp-2">{{ item.title }}</p>
-              </div>
-            </div>
-          </div>
+            :item="item"
+            variant="mysub"
+            :cover="getItemCover(item)"
+            :stats="getItemStats(item)"
+            @select="emit('item-click', $event)"
+            @cover-error="handleCoverError"
+          />
         </div>
       </div>
     </template>

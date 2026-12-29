@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Palette, X, Sun, Moon, Sparkles, Upload } from 'lucide-vue-next'
 import request from '../../utils/request'
 import { useTheme } from '../../composables/useTheme'
+import { useFocusTrap } from '../../composables/useFocusTrap'
 import ThemePackCard from './ThemePackCard.vue'
 
 const props = defineProps<{
@@ -15,6 +16,7 @@ const emit = defineEmits<{
 }>()
 
 const router = useRouter()
+const panelRef = ref<HTMLElement | null>(null)
 const {
   allThemes,
   activePack,
@@ -26,6 +28,11 @@ const {
   toggleTheme,
   getServerSettingsPayload,
 } = useTheme()
+
+useFocusTrap(panelRef, {
+  active: () => props.open,
+  onEscape: () => emit('close'),
+})
 
 async function persistServerTheme() {
   if (!localStorage.getItem('token')) return
@@ -50,15 +57,6 @@ function goManageThemes() {
   emit('close')
   router.push('/settings?tab=appearance')
 }
-
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.open) {
-    emit('close')
-  }
-}
-
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
@@ -68,6 +66,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         <div class="fixed inset-0 bg-black/60 backdrop-blur-xs" @click="emit('close')"></div>
 
         <aside
+          ref="panelRef"
           role="dialog"
           aria-modal="true"
           :aria-label="$t('themeStudio.title')"

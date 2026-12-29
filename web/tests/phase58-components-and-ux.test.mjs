@@ -42,7 +42,7 @@ test('Phase 58A: 保留关键 data-testid 与语义化交互按钮', () => {
 })
 
 test('Phase 58A: DaisyUI 旧类迁移至 Tailwind v4 + --v2-* token', () => {
-  const plugins = read('src/components/settings/SettingsPluginsTab.vue')
+  const plugins = read('src/components/settings/SettingsPluginsTab.vue') + '\n' + read('src/components/settings/SettingsPluginCard.vue')
   assert.ok(!plugins.includes('badge-warning'), 'SettingsPluginsTab should not use badge-warning')
   assert.ok(!plugins.includes('badge-error'), 'SettingsPluginsTab should not use badge-error')
   assert.ok(plugins.includes('var(--v2-warning)'))

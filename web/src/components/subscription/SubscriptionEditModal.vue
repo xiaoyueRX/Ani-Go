@@ -32,11 +32,20 @@ watch(
 </script>
 
 <template>
-  <dialog ref="editDialog" class="modal" @cancel.prevent="emit('close')" @click.self="emit('close')" @close="emit('close')">
-    <div class="modal-box max-w-2xl max-h-[90vh] overflow-y-auto">
+  <dialog
+    ref="editDialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="subscription-edit-title"
+    class="fixed inset-0 m-auto w-[min(94vw,42rem)] max-h-[90vh] rounded-2xl border border-[var(--v2-border-strong)] bg-[var(--v2-surface)] p-0 text-[var(--v2-ink)] shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-xs"
+    @cancel.prevent="emit('close')"
+    @click.self="emit('close')"
+    @close="emit('close')"
+  >
+    <div class="p-5 sm:p-6 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-6 pb-3 border-b border-[var(--v2-border)]">
         <div>
-          <h3 class="text-lg font-bold text-[var(--v2-ink)]">{{ t('detail.edit.title') }}</h3>
+          <h3 id="subscription-edit-title" class="text-lg font-bold text-[var(--v2-ink)]">{{ t('detail.edit.title') }}</h3>
           <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ t('detail.edit.subtitle') }}</p>
         </div>
         <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm px-2" :aria-label="t('common.close')" @click="emit('close')">

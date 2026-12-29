@@ -28,12 +28,21 @@ watch(() => props.open, open => {
 </script>
 
 <template>
-  <dialog ref="addDialog" class="modal" aria-labelledby="download-add-title" @cancel="adding && $event.preventDefault()" @close="emit('close')">
-    <div class="modal-box max-w-lg max-h-[90vh] overflow-y-auto">
+  <dialog
+    ref="addDialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="download-add-title"
+    class="fixed inset-0 m-auto w-[min(92vw,32rem)] max-h-[90vh] rounded-2xl border border-[var(--v2-border-strong)] bg-[var(--v2-surface)] p-0 text-[var(--v2-ink)] shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-xs"
+    @cancel="adding && $event.preventDefault()"
+    @click.self="!adding && emit('close')"
+    @close="emit('close')"
+  >
+    <div class="p-5 max-h-[90vh] overflow-y-auto">
       <form class="space-y-4" @submit.prevent="emit('submit')">
         <div class="flex items-center justify-between">
           <div>
-            <h3 id="download-add-title" class="text-base font-bold">{{ $t('downloads.action.newDownload') }}</h3>
+            <h3 id="download-add-title" class="text-base font-bold text-[var(--v2-ink)]">{{ $t('downloads.action.newDownload') }}</h3>
             <p class="text-xs text-[var(--v2-ink-muted)]">{{ $t('downloads.action.addDescription') }}</p>
           </div>
           <button type="button" class="p-1 rounded hover:bg-[var(--v2-surface-2)]" :aria-label="$t('common.close')" :disabled="adding" @click="emit('close')"><X :size="14" /></button>
@@ -82,12 +91,11 @@ watch(() => props.open, open => {
         <div class="flex items-center justify-end gap-2 pt-1">
           <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" @click="emit('close')" :disabled="adding">{{ $t('downloads.action.cancel') }}</button>
           <button class="v2-btn v2-btn-primary v2-btn-sm" type="submit" :disabled="adding || !url.trim()">
-            <span v-if="adding" class="loading loading-spinner loading-xs"></span>
+            <span v-if="adding" class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"></span>
             <span v-else>{{ $t('downloads.action.start') }}</span>
           </button>
         </div>
       </form>
     </div>
-    <div class="modal-backdrop" @click="!adding && emit('close')"></div>
   </dialog>
 </template>

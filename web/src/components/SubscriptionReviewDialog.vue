@@ -1,10 +1,5 @@
 <script lang="ts">
-export interface ReviewRelease {
-  title: string
-  source: string
-  bangumi_id?: string
-  cover_url?: string
-}
+export type { ReviewRelease } from './subscription/reviewHelpers'
 </script>
 
 <script setup lang="ts">
@@ -13,18 +8,16 @@ import { useI18n } from 'vue-i18n'
 import { isAxiosError } from 'axios'
 import request from '../utils/request'
 import { bindDialogSession } from '../utils/dialogSession'
-import SubscriptionReviewRowCard, { type ReviewRow } from './subscription/SubscriptionReviewRowCard.vue'
-
-interface ParsedRelease {
-  title: string
-  season: number
-  catalog_season?: number
-  episode: number
-  subgroup: string
-  resolution: string
-  is_batch: boolean
-  is_special: boolean
-}
+import { useFocusTrap } from '../composables/useFocusTrap'
+import type { ReviewRow } from './subscription/SubscriptionReviewRowCard.vue'
+import SubscriptionReviewList from './subscription/SubscriptionReviewList.vue'
+import {
+  buildReviewRow,
+  buildSubscriptionPayload,
+  reviewRowKey,
+  type ParsedRelease,
+  type ReviewRelease,
+} from './subscription/reviewHelpers'
 
 const props = defineProps<{ items: ReviewRelease[] }>()
 const emit = defineEmits<{ close: []; saved: [items: ReviewRelease[], subscriptionId?: number] }>()
@@ -34,15 +27,15 @@ const rows = ref<ReviewRow[]>([])
 const loading = ref(true)
 const sending = ref(false)
 const saved = ref(0)
+const open = ref(true)
 const session = bindDialogSession(localStorage, () => dialog.value?.close())
 const ready = computed(() => !loading.value && !sending.value && rows.value.length > 0 && rows.value.every(row =>
   row.title.trim() && (row.season === '' ? !!row.items[0]?.bangumi_id : Number.isSafeInteger(row.season) && row.season >= 1)))
 
-function key(row: ReviewRow) {
-  const item = row.items[0]
-  if (item?.bangumi_id) return JSON.stringify(['source', item.source, item.bangumi_id])
-  return JSON.stringify(['title', row.title.trim().toLowerCase(), row.season])
-}
+useFocusTrap(dialog, {
+  active: () => open.value,
+  onEscape: () => { if (!sending.value) dialog.value?.close() },
+})
 
 async function prepare() {
   const parsedTitles = new Map<string, ParsedRelease | null>()
@@ -54,22 +47,12 @@ async function prepare() {
       try {
         const { data } = await request.post<ParsedRelease>('/settings/custom-regex/test', { title: item.title }, session.options)
         parsed = data
-      } catch {
-        parsed = null
-      }
+      } catch { parsed = null }
       if (!session.active()) return
       parsedTitles.set(item.title, parsed)
     }
-    const candidate = typeof parsed?.title === 'string' ? parsed.title.trim() : ''
-    const recognized = parsed && (parsed.episode > 0 || parsed.is_batch || parsed.is_special) && candidate !== item.title.trim()
-    const season = item.bangumi_id ? parsed?.catalog_season : parsed?.season
-    const row: ReviewRow = {
-      id: index, items: [item], title: item.bangumi_id ? item.title : recognized ? candidate : '',
-      season: typeof season === 'number' && Number.isSafeInteger(season) && season > 0 ? season : item.bangumi_id ? '' : 1,
-      subgroup: !item.bangumi_id && typeof parsed?.subgroup === 'string' ? parsed.subgroup : '',
-      resolution: !item.bangumi_id && typeof parsed?.resolution === 'string' ? parsed.resolution : '', rss: '', error: '',
-    }
-    const groupKey = row.title ? key(row) : 'release-' + index
+    const row = buildReviewRow(index, item, parsed)
+    const groupKey = row.title ? reviewRowKey(row) : 'release-' + index
     const prior = grouped.get(groupKey)
     if (prior) {
       prior.items.push(item)
@@ -87,11 +70,8 @@ async function submit() {
   let repeated = false
   for (const row of rows.value) {
     row.error = ''
-    if (seen.has(key(row))) {
-      row.error = t('search.review.duplicate')
-      repeated = true
-    }
-    seen.add(key(row))
+    if (seen.has(reviewRowKey(row))) { row.error = t('search.review.duplicate'); repeated = true }
+    seen.add(reviewRowKey(row))
   }
   if (repeated) return
 
@@ -99,20 +79,11 @@ async function submit() {
   const pending: ReviewRow[] = []
   for (const row of rows.value) {
     if (!session.active()) return
-    const item = row.items[0]!
     try {
-      const response = await request.post<{ id?: number }>('/subscriptions', {
-        title_cn: row.title.trim(), season: row.season === '' ? undefined : row.season,
-        bangumi_id: item.source === 'Mikan' ? undefined : item.bangumi_id || undefined,
-        mikan_id: item.source === 'Mikan' ? item.bangumi_id || undefined : undefined,
-        cover_url: item.cover_url || undefined, rss_url: row.rss.trim() || undefined,
-        subgroup_name: row.subgroup.trim() || undefined,
-        filter_json: JSON.stringify({ resolution: row.resolution.trim() || undefined }),
-      }, session.options)
+      const response = await request.post<{ id?: number }>('/subscriptions', buildSubscriptionPayload(row), session.options)
       if (!session.active()) return
       saved.value++
-      const createdId = typeof response?.data?.id === 'number' ? response.data.id : undefined
-      emit('saved', row.items, createdId)
+      emit('saved', row.items, typeof response?.data?.id === 'number' ? response.data.id : undefined)
     } catch (cause) {
       if (!session.active()) return
       row.error = isAxiosError(cause) && typeof cause.response?.data?.error === 'string'
@@ -128,35 +99,15 @@ async function submit() {
   }
 }
 
-onMounted(() => {
-  dialog.value?.showModal()
-  void prepare()
-})
-onUnmounted(session.abort)
+onMounted(() => { dialog.value?.showModal(); void prepare() })
+onUnmounted(() => { open.value = false; session.abort() })
 </script>
 
 <template>
-  <dialog ref="dialog" class="modal" aria-labelledby="review-subscriptions-title" @close="emit('close')" @cancel="sending && $event.preventDefault()">
-    <form class="modal-box flex max-h-[88dvh] flex-col gap-4 p-4 sm:p-6" @submit.prevent="submit">
-      <h2 id="review-subscriptions-title" class="text-lg font-bold">{{ t('search.review.heading') }}</h2>
-      <p v-if="loading" role="status" class="text-sm">{{ t('search.review.preparing') }}</p>
-      <p v-if="saved" role="status" class="text-sm">{{ t('search.action.batchSubscribeSuccess', { count: saved }) }}</p>
-      <div class="min-h-0 space-y-4 overflow-y-auto">
-        <SubscriptionReviewRowCard
-          v-for="row in rows"
-          :key="row.id"
-          :row="row"
-          :sending="sending"
-          :can-skip="rows.length > 1"
-          @skip="rows = rows.filter(r => r.id !== row.id)"
-        />
-      </div>
-      <div class="modal-action mt-0 flex-wrap">
-        <button type="button" :disabled="sending" class="v2-btn v2-btn-ghost" @click="dialog?.close()">{{ t('common.cancel') }}</button>
-        <button type="submit" :disabled="!ready" class="v2-btn v2-btn-primary">
-          <span v-if="sending" class="loading loading-spinner loading-xs"></span>{{ t('search.review.confirm') }}
-        </button>
-      </div>
+  <dialog ref="dialog" role="dialog" aria-modal="true" aria-labelledby="review-subscriptions-title" class="fixed inset-0 m-auto w-[min(92vw,42rem)] max-h-[88dvh] rounded-2xl border border-[var(--v2-border-strong)] bg-[var(--v2-surface)] p-0 text-[var(--v2-ink)] shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-xs" @close="open = false; emit('close')" @cancel="sending && $event.preventDefault()">
+    <form class="flex max-h-[88dvh] flex-col gap-4 p-4 sm:p-6" @submit.prevent="submit">
+      <h2 id="review-subscriptions-title" class="text-lg font-bold text-[var(--v2-ink)]">{{ t('search.review.heading') }}</h2>
+      <SubscriptionReviewList :rows="rows" :loading="loading" :sending="sending" :saved="saved" :ready="ready" @skip="rows = rows.filter(r => r.id !== $event)" @close="dialog?.close()" />
     </form>
   </dialog>
 </template>

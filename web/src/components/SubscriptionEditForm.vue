@@ -75,31 +75,31 @@ function handleSubmit() {
 <template>
   <form @submit.prevent="handleSubmit" class="space-y-4">
     <div class="space-y-1.5">
-      <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.primary') }}</label>
-      <input v-model="titleCN" type="text" class="v2-input" required />
+      <label for="sub-edit-title-cn" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.primary') }}</label>
+      <input id="sub-edit-title-cn" v-model="titleCN" type="text" class="v2-input" required />
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
       <div class="space-y-1.5">
-        <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.aliasEn') }}</label>
-        <input v-model="titleEN" type="text" class="v2-input" />
+        <label for="sub-edit-title-en" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.aliasEn') }}</label>
+        <input id="sub-edit-title-en" v-model="titleEN" type="text" class="v2-input" />
       </div>
       <div class="space-y-1.5">
-        <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.aliasJp') }}</label>
-        <input v-model="titleJP" type="text" class="v2-input" />
+        <label for="sub-edit-title-jp" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.aliasJp') }}</label>
+        <input id="sub-edit-title-jp" v-model="titleJP" type="text" class="v2-input" />
       </div>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
       <div class="space-y-1.5">
-        <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.year') }}</label>
-        <input v-model.number="year" type="number" class="v2-input font-mono" />
+        <label for="sub-edit-year" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.year') }}</label>
+        <input id="sub-edit-year" v-model.number="year" type="number" class="v2-input font-mono" />
       </div>
       <div class="space-y-1.5">
-        <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.season') }}</label>
-        <input v-model.number="season" type="number" class="v2-input font-mono" />
+        <label for="sub-edit-season" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.season') }}</label>
+        <input id="sub-edit-season" v-model.number="season" type="number" class="v2-input font-mono" />
       </div>
       <div class="space-y-1.5">
-        <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.classification') }}</label>
-        <select v-model="animeType" class="v2-input cursor-pointer">
+        <label for="sub-edit-anime-type" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.classification') }}</label>
+        <select id="sub-edit-anime-type" v-model="animeType" class="v2-input cursor-pointer">
           <option value="">{{ t('edit.select') }}</option>
           <option value="TV">{{ t('edit.types.tv') }}</option>
           <option value="剧场版">{{ t('edit.types.movie') }}</option>
@@ -110,35 +110,35 @@ function handleSubmit() {
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
       <div class="space-y-1.5">
-        <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.releaseGroup') }}</label>
-        <input v-model="subgroupName" type="text" list="edit-subgroup-suggestions" class="v2-input" />
+        <label for="sub-edit-subgroup" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.releaseGroup') }}</label>
+        <input id="sub-edit-subgroup" v-model="subgroupName" type="text" list="edit-subgroup-suggestions" class="v2-input" />
         <datalist id="edit-subgroup-suggestions"><option v-for="sg in subgroupSuggestions" :key="sg" :value="sg" /></datalist>
       </div>
       <div class="space-y-1.5">
-        <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.bangumiRef') }}</label>
-        <input v-model="bangumiId" type="text" class="v2-input font-mono" placeholder="ID: 123456" />
+        <label for="sub-edit-bangumi-id" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.bangumiRef') }}</label>
+        <input id="sub-edit-bangumi-id" v-model="bangumiId" type="text" class="v2-input font-mono" placeholder="ID: 123456" />
       </div>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
       <div class="space-y-1.5">
-        <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.totalEpisodes') }}</label>
-        <input v-model.number="totalEpisodes" type="number" class="v2-input font-mono" />
+        <label for="sub-edit-total-episodes" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.totalEpisodes') }}</label>
+        <input id="sub-edit-total-episodes" v-model.number="totalEpisodes" type="number" class="v2-input font-mono" />
       </div>
       <div class="space-y-1.5">
-        <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.stallTimeoutHours') }}</label>
-        <input v-model.number="stallTimeoutHours" type="number" class="v2-input font-mono" :placeholder="t('edit.label.stallTimeoutPlaceholder')" />
+        <label for="sub-edit-stall-timeout" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.stallTimeoutHours') }}</label>
+        <input id="sub-edit-stall-timeout" v-model.number="stallTimeoutHours" type="number" class="v2-input font-mono" :placeholder="t('edit.label.stallTimeoutPlaceholder')" />
       </div>
     </div>
     <div class="space-y-1.5">
-      <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.rssUrl') }}</label>
-      <input v-model="rssUrl" type="url" class="v2-input font-mono text-xs" :placeholder="t('edit.label.rssPlaceholder')" />
+      <label for="sub-edit-rss-url" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.rssUrl') }}</label>
+      <input id="sub-edit-rss-url" v-model="rssUrl" type="url" class="v2-input font-mono text-xs" :placeholder="t('edit.label.rssPlaceholder')" />
     </div>
     <div class="space-y-1.5">
       <label for="subscription-download-directory" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.pathOverride') }}</label>
       <input id="subscription-download-directory" v-model="customPath" type="text" class="v2-input font-mono text-xs" :placeholder="t('edit.label.defaultDownloadDirectory')" />
     </div>
     <div class="space-y-1.5">
-      <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.rulesSection') }}</label>
+      <span class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.rulesSection') }}</span>
       <SubscriptionRuleEditor v-model:filter-json="filterJson" v-model:excluded-keywords="excludedKeywords" v-model:allowed-subgroups="allowedSubgroups" :subgroup-suggestions="subgroupSuggestions" />
     </div>
     <SubscriptionWashOverrideForm

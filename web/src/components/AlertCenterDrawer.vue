@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { Bell, RefreshCw, X } from 'lucide-vue-next'
 import AlertListItem from './notification/AlertListItem.vue'
 import AlertCenterFilterBar from './notification/AlertCenterFilterBar.vue'
 import { useAlertCenter, type NotificationAlertItem } from '../composables/useAlertCenter'
+import { useFocusTrap } from '../composables/useFocusTrap'
 
 export type { NotificationAlertItem }
 
@@ -17,6 +19,12 @@ const emit = defineEmits<{
 
 const router = useRouter()
 const { t } = useI18n()
+const panelRef = ref<HTMLElement | null>(null)
+
+useFocusTrap(panelRef, {
+  active: () => props.open,
+  onEscape: () => emit('close'),
+})
 
 const {
   loading, alerts, unreadCount, unreadOnly, markingAll,
@@ -46,6 +54,7 @@ function goNotificationSettings() {
         ></button>
 
         <aside
+          ref="panelRef"
           role="dialog"
           aria-modal="true"
           :aria-label="t('notifyCenter.drawer.title')"

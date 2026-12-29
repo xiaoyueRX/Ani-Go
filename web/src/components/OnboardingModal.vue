@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { ref } from "vue"
 import { useOnboardingWizard } from "../composables/useOnboardingWizard"
+import { useFocusTrap } from "../composables/useFocusTrap"
 import OnboardingSecurityStep from "./onboarding/OnboardingSecurityStep.vue"
 import OnboardingStorageStep from "./onboarding/OnboardingStorageStep.vue"
 import OnboardingDownloaderStep from "./onboarding/OnboardingDownloaderStep.vue"
 import OnboardingSourceSummaryStep from "./onboarding/OnboardingSourceSummaryStep.vue"
 import { Sparkles, ChevronRight, ChevronLeft, RefreshCw } from "lucide-vue-next"
 
+const modalRef = ref<HTMLElement | null>(null)
 const {
   show,
   currentStep,
@@ -35,18 +38,23 @@ const {
   prevStep,
   finishSetup,
 } = useOnboardingWizard()
+
+useFocusTrap(modalRef, {
+  active: () => show.value,
+  onEscape: () => { if (!saving.value) skipWizard() },
+})
 </script>
 
 <template>
   <div v-if="show" class="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-6">
     <button type="button" class="absolute inset-0 w-full h-full border-0 bg-black/75 backdrop-blur-md transition-opacity cursor-default" :aria-label="$t('wizard.skipBtn')" @click="skipWizard"></button>
-    <div class="relative w-full max-w-2xl v2-panel shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in duration-300">
+    <div ref="modalRef" role="dialog" aria-modal="true" aria-labelledby="onboarding-modal-title" class="relative w-full max-w-2xl v2-panel shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in duration-300">
       <div class="px-6 sm:px-8 pt-6 pb-4 border-b border-[var(--v2-border)] bg-[var(--v2-surface-2)]/70">
         <div class="flex items-center justify-between mb-4">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-[var(--v2-accent)] text-[var(--v2-accent-ink)] flex items-center justify-center shadow-sm"><Sparkles :size="20" /></div>
             <div>
-              <h2 class="text-lg font-bold tracking-tight text-[var(--v2-ink)]">{{ $t("wizard.title") }}</h2>
+              <h2 id="onboarding-modal-title" class="text-lg font-bold tracking-tight text-[var(--v2-ink)]">{{ $t("wizard.title") }}</h2>
               <p class="text-xs text-[var(--v2-ink-muted)]">{{ $t("wizard.subtitle") }}</p>
             </div>
           </div>

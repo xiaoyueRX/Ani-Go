@@ -74,7 +74,7 @@ async function mount(request, plugin = official) {
 }
 
 test('只有运行中的声明式插件挂载通用面板，挂起显示依赖缺失', () => {
-  const source = readFileSync(new URL('../src/components/settings/SettingsPluginsTab.vue', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/components/settings/SettingsPluginsTab.vue', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../src/components/settings/SettingsPluginCard.vue', import.meta.url), 'utf8')
   assert.match(source, /<PluginPanel\b[^>]*v-if="plugin.panel"/)
   assert.doesNotMatch(source, /Cloud115Panel/)
   const { component } = view('views/SettingsPage', {})

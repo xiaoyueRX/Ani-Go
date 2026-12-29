@@ -106,7 +106,7 @@ test('Phase 60A: 9 处高优先级非按钮 @click 语义化与键盘可访问�
   const keyboardContainers = [
     ['src/components/SubscriptionCard.vue', 1],
     ['src/components/subscription/SubscriptionsListView.vue', 1],
-    ['src/components/schedule/ScheduleGrid.vue', 2],
+    ['src/components/schedule/ScheduleGridItem.vue', 1],
   ]
 
   for (const [rel, expectedCount] of keyboardContainers) {

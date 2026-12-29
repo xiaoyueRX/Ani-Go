@@ -73,7 +73,7 @@ const emit = defineEmits<{
           >
             <input
               type="checkbox"
-              class="checkbox checkbox-sm checkbox-primary shrink-0"
+              class="h-4 w-4 rounded border border-[var(--v2-border-strong)] accent-[var(--v2-accent)] cursor-pointer shrink-0"
               :checked="modalSelectedSubgroups.has(g.name)"
               :disabled="modalSubscribing"
               @change="emit('toggleSubgroup', g.name)"
@@ -111,7 +111,7 @@ const emit = defineEmits<{
         >
           <input
             type="checkbox"
-            class="checkbox checkbox-xs checkbox-primary shrink-0"
+            class="h-3.5 w-3.5 rounded border border-[var(--v2-border-strong)] accent-[var(--v2-accent)] cursor-pointer shrink-0"
             :checked="modalSelectedSubgroups.has(grp)"
             :disabled="modalSubscribing"
             @change="emit('toggleSubgroup', grp)"
