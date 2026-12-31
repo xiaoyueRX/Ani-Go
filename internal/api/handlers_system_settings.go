@@ -76,6 +76,10 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
 		return
 	}
+	if err := validateCustomRegexSettings(req.Settings); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+		return
+	}
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	var cfg config.DownloadersConfig
@@ -120,7 +124,13 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 热重载自定义正则规则
-	loadCustomPatternsFromDB()
+	if err := loadCustomPatternsFromDB(); err != nil {
+		if hasCustomRegexKey(req.Settings) {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "自定义正则重载失败: " + err.Error()})
+			return
+		}
+		log.Printf("⚠️  自定义正则重载失败: %v", err)
+	}
 
 	_, cronChanged := req.Settings["BACKUP_CRON"]
 	_, keepChanged := req.Settings["BACKUP_KEEP_COUNT"]
@@ -128,6 +138,12 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		if err := s.backupManager.ReloadSchedule(); err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, errorResponse{Error: "设置已保存，定时备份重载失败"})
 			return
+		}
+	}
+
+	if mikanDomain, mikanDomainUpdated := req.Settings["MIKAN_DOMAIN"]; mikanDomainUpdated && s.mikanSrc != nil {
+		if trimmed := strings.TrimSpace(mikanDomain); trimmed != "" {
+			s.mikanSrc.SetDomain(trimmed)
 		}
 	}
 
@@ -159,6 +175,10 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleGetLogs 读取系统日志尾部，默认返回最近 100 行。
+// 响应字段说明：
+//   - lines: 最近至多 limit 行日志内容；
+//   - total: 本次尾部扫描窗口内的总行数（truncated 为 false 时等于文件真实总行数，truncated 为 true 时仅为已读取尾部窗口内的行数，并非全文件总行数）；
+//   - truncated: 若未读到文件开头（pos > 0），为 true，表示存在更早的未扫描日志。
 // GET /api/logs?lines=50
 func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 	linesStr := r.URL.Query().Get("lines")
@@ -172,33 +192,41 @@ func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 	f, err := os.Open(s.logPath)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"lines": []string{},
-			"total": 0,
+			"lines":     []string{},
+			"total":     0,
+			"truncated": false,
 		})
 		return
 	}
 	defer f.Close()
 
-	recent, total := readLogTail(f, lines)
+	recent, total, truncated := readLogTail(f, lines)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"lines": recent,
-		"total": total,
+		"lines":     recent,
+		"total":     total,
+		"truncated": truncated,
 	})
 }
 
-func readLogTail(f *os.File, limit int) ([]string, int) {
+// readLogTail 从文件末尾按 4KB 分块倒序读取至多 limit 行日志。
+// 返回值：
+//   - lines: 尾部至多 limit 行日志；
+//   - total: 本次已扫描尾部块内的行数（truncated == false 时为完整文件行数）；
+//   - truncated: 是否因达到 limit 提前停止而未读到文件开头（pos > 0）。
+func readLogTail(f *os.File, limit int) ([]string, int, bool) {
 	info, err := f.Stat()
 	if err != nil {
-		return []string{}, 0
+		return []string{}, 0, false
 	}
 	var buf [4096]byte
 	var chunks []string
 	breaks := 0
-	for pos := info.Size(); pos > 0 && breaks < limit; {
+	pos := info.Size()
+	for pos > 0 && breaks < limit {
 		n := min(pos, int64(len(buf)))
 		pos -= n
 		if _, err := f.ReadAt(buf[:n], pos); err != nil {
-			return []string{}, 0
+			return []string{}, 0, false
 		}
 		// 每个块保留独立内容，只统计本块的换行，最后一次合并。
 		chunk := string(buf[:n])
@@ -211,12 +239,13 @@ func readLogTail(f *os.File, limit int) ([]string, int) {
 		chunks = append(chunks, chunk)
 		breaks += strings.Count(chunk, "\n")
 	}
+	truncated := pos > 0
 	if len(chunks) == 0 {
-		return []string{}, 0
+		return []string{}, 0, truncated
 	}
 	slices.Reverse(chunks)
 	all := strings.Split(strings.Join(chunks, ""), "\n")
-	return all[max(0, len(all)-limit):], len(all)
+	return all[max(0, len(all)-limit):], len(all), truncated
 }
 
 func getSettingValue(key string) string {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -115,13 +116,12 @@ func loadCloud115StrmConfig() cloud115.StrmConfig {
 	}
 	var row database.Setting
 	if err := database.DB.Where("key = ?", cloud115.SettingKeyStrmConfig).First(&row).Error; err == nil && strings.TrimSpace(row.Value) != "" {
-		var parsed cloud115.StrmConfig
-		if json.Unmarshal([]byte(row.Value), &parsed) == nil {
-			if norm, nerr := cloud115.NormalizeAndValidateStrmConfig(parsed); nerr == nil {
-				return norm
-			}
-			return parsed
+		norm, perr := cloud115.ParseAndValidateStrmConfigJSON(row.Value)
+		if perr != nil {
+			log.Printf("⚠️ [115 .strm] %v，已安全降级为默认配置", perr)
+			return cfg
 		}
+		return norm
 	}
 	return cfg
 }
@@ -244,9 +244,8 @@ func (s *Server) handleCloud115StrmExport(w http.ResponseWriter, r *http.Request
 
 	// 若未直接传 file_id，则按 info_hash 在 115 云端任务列表中定位已完成的任务文件 ID
 	if req.FileID == "" {
-		const maxScanPages = 5
 		found := false
-		for page := 1; page <= maxScanPages; page++ {
+		for page := 1; page <= cloud115.MaxTaskScanPages; page++ {
 			list, lerr := client.List(r.Context(), token, page)
 			if lerr != nil {
 				writeCloud115UpstreamError(w, lerr)

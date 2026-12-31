@@ -12,23 +12,62 @@ import (
 )
 
 func loadCustomRegexSettingsMap() map[string]string {
+	result, _ := loadCustomRegexSettingsMapWithErr()
+	return result
+}
+
+func loadCustomRegexSettingsMapWithErr() (map[string]string, error) {
 	result := make(map[string]string, 10)
 	if database.DB == nil {
-		return result
+		return result, nil
 	}
 	var rows []database.Setting
 	if err := database.DB.Select("key", "value").Where("key LIKE ?", "custom_regex_%").Find(&rows).Error; err != nil {
-		return result
+		return result, fmt.Errorf("读取自定义正则配置失败: %w", err)
 	}
 	for _, r := range rows {
 		result[r.Key] = r.Value
 	}
-	return result
+	return result, nil
 }
 
-func loadCustomPatternsFromDB() {
-	m := loadCustomRegexSettingsMap()
-	source.LoadCustomPatternsFromSettings(func(key string) (string, bool) {
+func hasCustomRegexKey(updates map[string]string) bool {
+	for i := 0; i < 10; i++ {
+		if _, ok := updates[fmt.Sprintf("custom_regex_%d", i)]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// validateCustomRegexSettings 在写库前校验合并后的 custom_regex_0~9 槽位，避免非法正则写入数据库或静默生效。
+func validateCustomRegexSettings(updates map[string]string) error {
+	if !hasCustomRegexKey(updates) {
+		return nil
+	}
+	merged, err := loadCustomRegexSettingsMapWithErr()
+	if err != nil {
+		return err
+	}
+	for i := 0; i < 10; i++ {
+		key := fmt.Sprintf("custom_regex_%d", i)
+		if val, ok := updates[key]; ok {
+			merged[key] = val
+		}
+	}
+	patterns := make([]string, 10)
+	for i := 0; i < 10; i++ {
+		patterns[i] = strings.TrimSpace(merged[fmt.Sprintf("custom_regex_%d", i)])
+	}
+	return parser.ValidateCustomRegexSlots(patterns)
+}
+
+func loadCustomPatternsFromDB() error {
+	m, err := loadCustomRegexSettingsMapWithErr()
+	if err != nil {
+		return err
+	}
+	return source.LoadCustomPatternsFromSettings(func(key string) (string, bool) {
 		v, ok := m[key]
 		return v, ok
 	})
@@ -56,7 +95,10 @@ func (s *Server) handleReloadCustomRegex(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusMethodNotAllowed, errorResponse{Error: "仅支持 POST"})
 		return
 	}
-	loadCustomPatternsFromDB()
+	if err := loadCustomPatternsFromDB(); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "自定义正则重载失败: " + err.Error()})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"message":  "自定义正则已重新加载",
 		"compiled": source.GetCustomRegexPatterns(),

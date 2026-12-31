@@ -53,7 +53,9 @@ export function useSettingsPageState(opts: UseSettingsPageStateOptions) {
     if (tab === 'logs') fetchLogs()
     else if (tab === 'customRegex') fetchCustomRegex()
     else if (tab === 'backup') fetchBackupList()
-    else if (tab === 'notify') {
+    else if (tab === 'mikan' || tab === 'bangumi') {
+      core.syncSelectedMirror?.(tab)
+    } else if (tab === 'notify') {
       fetchNotifyLogs()
       fetchNotifyStats()
     }

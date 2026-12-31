@@ -430,7 +430,7 @@ func TestPhase31_PollMediaSyncSeedCleanupWashRelayAndDedupHelpers(t *testing.T) 
 	if got := s.cloud115StrmInterval(); got != time.Duration(cloud115.DefaultAutoExportIntervalMinutes)*time.Minute {
 		t.Fatalf("default cloud115StrmInterval=%v", got)
 	}
-	rawSmall, _ := json.Marshal(cloud115.StrmConfig{Enabled: true, AutoExportIntervalMinutes: 1})
+	rawSmall, _ := json.Marshal(cloud115.StrmConfig{Enabled: true, Preset: cloud115.StrmPresetOpenList, BasePrefix: "https://alist.example/d/115", AutoExportIntervalMinutes: 1})
 	upsertSetting(t, cloud115.SettingKeyStrmConfig, string(rawSmall))
 	if got := s.cloud115StrmInterval(); got != time.Duration(cloud115.MinAutoExportIntervalMinutes)*time.Minute {
 		t.Fatalf("clamped cloud115StrmInterval=%v", got)

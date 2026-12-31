@@ -10,7 +10,9 @@ defineProps<{ ctx: any }>()
             <div>
               <h3 class="text-sm font-bold flex items-center gap-2 text-[var(--v2-ink)]">
                 <span>{{ $t('settings.logs.consoleTitle') }}</span>
-                <span class="v2-pill font-mono text-[10px]">{{ ctx.filteredLogs.length }} / {{ ctx.logs.length }}</span>
+                <span class="v2-pill font-mono text-[10px]">
+                  {{ ctx.filteredLogs.length }} / {{ ctx.logs.length }}<template v-if="ctx.logsTotal > ctx.logs.length"> ({{ $t('settings.logs.totalLines', { total: ctx.logsTotal }) }})</template>
+                </span>
               </h3>
               <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.logs.consoleDesc') }}</p>
             </div>
@@ -42,6 +44,14 @@ defineProps<{ ctx: any }>()
             >
               {{ lvl.label }}
             </button>
+          </div>
+
+          <div
+            v-if="ctx.logsTruncated"
+            data-testid="logs-truncated-notice"
+            class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
+          >
+            {{ $t('settings.logs.truncatedNotice', { shown: ctx.logs.length, total: ctx.logsTotal }) }}
           </div>
 
           <div :ref="(el) => { ctx.logContainerRef = el as HTMLElement | null }" class="bg-[#09090b] text-zinc-300 rounded-xl p-4 font-mono text-[11px] leading-relaxed max-h-[540px] overflow-y-auto space-y-1 border border-[var(--v2-border)]">

@@ -26,7 +26,7 @@ const sharedBatchProcessing = ref(false)
 let exitBatchModeBridge = () => {}
 
 const {
-  query, results, loading, error, rawError, hasSearched, lastSearchTime, searchDuration,
+  query, results, loading, error, rawError, sourceWarnings, hasSearched, lastSearchTime, searchDuration,
   smartSearch, expandedQueries, usedAI, aiError, aiConfigured, extraSources, sourceEnabled,
   sourceToggling, selectedSource, inResultFilter, sortBy, selectedSubgroup, searchHistory,
   pluginTargets, pluginSelection, availableSources, extractedSubgroups, filteredResults,
@@ -102,7 +102,7 @@ void usedAI; void subscribedIdMap; void saveSubscription
       :loading="loading" :extra-sources="extraSources" :source-enabled="sourceEnabled" :source-toggling="sourceToggling"
       :ai-configured="aiConfigured" :ai-error="aiError" :expanded-queries="expandedQueries"
       :last-search-time="lastSearchTime" :search-duration="searchDuration" :results-count="results.length"
-      :error="error" :raw-error="rawError"
+      :error="error" :raw-error="rawError" :source-warnings="sourceWarnings"
       @search="handleSearch" @clear="clearQuery" @toggle-source="toggleSource" @clear-error="error = ''; rawError = ''"
     />
 

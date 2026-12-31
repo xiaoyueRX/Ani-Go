@@ -228,8 +228,21 @@ func (ms *MultiSource) FetchRSS(ctx context.Context, url string) ([]core.Torrent
 	return nil, nil
 }
 
+// SourceWarning 描述多源聚合搜索中单个失败或处于冷却熔断状态的资源站信息。
+type SourceWarning struct {
+	Source string `json:"source"`
+	Status string `json:"status"` // "cooldown" | "timeout" | "error"
+	Error  string `json:"error"`
+}
+
 func (ms *MultiSource) SearchAnime(ctx context.Context, title string) ([]core.TorrentItem, error) {
-	return ms.searchAll(ctx, func(s core.Source) ([]core.TorrentItem, error) {
+	items, _, err := ms.SearchAnimeWithWarnings(ctx, title)
+	return items, err
+}
+
+// SearchAnimeWithWarnings 在所有可用资源站上并发执行搜索，并返回失败或熔断冷却中的资源站告警。
+func (ms *MultiSource) SearchAnimeWithWarnings(ctx context.Context, title string) ([]core.TorrentItem, []SourceWarning, error) {
+	return ms.searchAllWithWarnings(ctx, func(s core.Source) ([]core.TorrentItem, error) {
 		return s.SearchAnime(ctx, title)
 	}, title)
 }
@@ -242,12 +255,18 @@ func (ms *MultiSource) FetchHistory(ctx context.Context, bangumiID string, filte
 
 // searchAll 在所有可用资源站上并发执行搜索，合并结果
 func (ms *MultiSource) searchAll(ctx context.Context, search func(core.Source) ([]core.TorrentItem, error), query string) ([]core.TorrentItem, error) {
+	items, _, err := ms.searchAllWithWarnings(ctx, search, query)
+	return items, err
+}
+
+// searchAllWithWarnings 并发执行搜索并返回结果与部分源失败/熔断告警。
+func (ms *MultiSource) searchAllWithWarnings(ctx context.Context, search func(core.Source) ([]core.TorrentItem, error), query string) ([]core.TorrentItem, []SourceWarning, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sources := ms.getActiveSources()
 	if len(sources) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	type sourceResult struct {
@@ -285,16 +304,31 @@ startSources:
 
 	allItems := make([]core.TorrentItem, 0)
 	seen := make(map[string]bool)
+	var warnings []SourceWarning
 	var lastErr error
 
 	for res := range resChan {
 		if res.err != nil {
 			if errors.Is(res.err, ErrSourceInCooldown) {
+				warnings = append(warnings, SourceWarning{
+					Source: res.name,
+					Status: "cooldown",
+					Error:  res.err.Error(),
+				})
 				if lastErr == nil {
 					lastErr = res.err
 				}
 				continue
 			}
+			status := "error"
+			if errors.Is(res.err, context.DeadlineExceeded) || errors.Is(res.err, context.Canceled) {
+				status = "timeout"
+			}
+			warnings = append(warnings, SourceWarning{
+				Source: res.name,
+				Status: status,
+				Error:  res.err.Error(),
+			})
 			ms.logSearchFailure(res.name, res.err)
 			lastErr = res.err
 			continue
@@ -315,13 +349,13 @@ startSources:
 
 	if len(allItems) == 0 {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, warnings, err
 		}
 		if lastErr != nil {
-			return nil, lastErr
+			return nil, warnings, lastErr
 		}
 	}
-	return allItems, nil
+	return allItems, warnings, nil
 }
 
 func (ms *MultiSource) logSearchFailure(sourceName string, err error) {

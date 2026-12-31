@@ -74,6 +74,8 @@ const availablePluginEvents = [
 
 // 日志管理
 const logs = ref<string[]>([])
+const logsTotal = ref(0)
+const logsTruncated = ref(false)
 const logLoading = ref(false)
 const logFilter = ref('')
 const autoRefreshLogs = ref(false)
@@ -676,9 +678,22 @@ async function fetchLogs() {
   logLoading.value = true
   try {
     const { data } = await request.get('/logs?lines=300')
-    if (data && Array.isArray(data.lines)) logs.value = data.lines
-    else if (Array.isArray(data)) logs.value = data
-    else logs.value = []
+    if (data && Array.isArray(data.lines)) {
+      logs.value = data.lines
+      const total = typeof data.total === 'number' && Number.isFinite(data.total) ? data.total : data.lines.length
+      logsTotal.value = total
+      logsTruncated.value = typeof data.truncated === 'boolean'
+        ? data.truncated
+        : total > data.lines.length
+    } else if (Array.isArray(data)) {
+      logs.value = data
+      logsTotal.value = data.length
+      logsTruncated.value = false
+    } else {
+      logs.value = []
+      logsTotal.value = 0
+      logsTruncated.value = false
+    }
     if (autoScrollBottom.value) {
       setTimeout(() => {
         if (logContainerRef.value) logContainerRef.value.scrollTop = logContainerRef.value.scrollHeight
@@ -759,6 +774,8 @@ watch(() => activeTab.value === 'logs' && autoRefreshLogs.value, (val) => {
     logs,
     logLoading,
     logFilter,
+    logsTotal,
+    logsTruncated,
     autoRefreshLogs,
     autoScrollBottom,
     logContainerRef,

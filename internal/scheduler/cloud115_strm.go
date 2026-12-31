@@ -2,7 +2,6 @@ package scheduler
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
 	"strings"
@@ -35,13 +34,12 @@ func loadCloud115StrmConfig() cloud115.StrmConfig {
 		return cfg
 	}
 	if raw, ok, err := database.GetSettingOptional(database.DB, cloud115.SettingKeyStrmConfig); err == nil && ok && strings.TrimSpace(raw) != "" {
-		var parsed cloud115.StrmConfig
-		if json.Unmarshal([]byte(raw), &parsed) == nil {
-			if norm, nerr := cloud115.NormalizeAndValidateStrmConfig(parsed); nerr == nil {
-				return norm
-			}
-			return parsed
+		norm, perr := cloud115.ParseAndValidateStrmConfigJSON(raw)
+		if perr != nil {
+			log.Printf("⚠️ [115 .strm 自动导出] %v，已安全降级为默认配置", perr)
+			return cfg
 		}
+		return norm
 	}
 	return cfg
 }
@@ -145,8 +143,7 @@ func (s *Scheduler) pollCloud115Strm(ctx context.Context) {
 	scanned := 0
 	newGenerated := 0
 
-	const maxScanPages = 3
-	for page := 1; page <= maxScanPages; page++ {
+	for page := 1; page <= cloud115.MaxTaskScanPages; page++ {
 		if runCtx.Err() != nil {
 			break
 		}

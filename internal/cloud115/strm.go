@@ -2,6 +2,7 @@ package cloud115
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -21,6 +22,8 @@ const (
 	DefaultAutoExportIntervalMinutes = 15
 	MinAutoExportIntervalMinutes     = 5
 	MaxAutoExportRetries             = 3
+	// MaxTaskScanPages 统一手动导出定位与自动导出轮询扫描的 115 云端任务最大页数，避免自动导出漏扫。
+	MaxTaskScanPages = 5
 
 	StrmPresetLocalMount = "local_mount"
 	StrmPresetOpenList   = "openlist"
@@ -53,6 +56,24 @@ func DefaultStrmConfig() StrmConfig {
 		AutoExportIntervalMinutes: DefaultAutoExportIntervalMinutes,
 		RefreshMediaLibrary:       false,
 	}
+}
+
+// ParseAndValidateStrmConfigJSON 解析并校验持久化的 .strm 配置 JSON；
+// 若反序列化或校验失败，返回安全默认配置与具体错误，避免透传异常配置。
+func ParseAndValidateStrmConfigJSON(raw string) (StrmConfig, error) {
+	cfg := DefaultStrmConfig()
+	if strings.TrimSpace(raw) == "" {
+		return cfg, nil
+	}
+	var parsed StrmConfig
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		return cfg, fmt.Errorf("解析 .strm 配置 JSON 失败: %w", err)
+	}
+	norm, err := NormalizeAndValidateStrmConfig(parsed)
+	if err != nil {
+		return cfg, fmt.Errorf("校验 .strm 配置失败: %w", err)
+	}
+	return norm, nil
 }
 
 // NormalizeAndValidateStrmConfig 规范化并校验 .strm 输出配置。

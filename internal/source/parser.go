@@ -3,7 +3,6 @@
 package source
 
 import (
-	"fmt"
 	"log"
 	"regexp"
 	"strings"
@@ -105,19 +104,13 @@ func GetCustomRegexPatterns() []string {
 
 // LoadCustomPatternsFromSettings 从数据库 settings 表加载自定义正则
 // 格式：custom_regex_0, custom_regex_1, ...
-func LoadCustomPatternsFromSettings(getSetting func(key string) (string, bool)) {
-	var patterns []string
-	for i := 0; i < 10; i++ {
-		key := fmt.Sprintf("custom_regex_%d", i)
-		val, ok := getSetting(key)
-		if !ok || strings.TrimSpace(val) == "" {
-			continue
-		}
-		patterns = append(patterns, strings.TrimSpace(val))
-	}
-	if err := SetCustomRegexPatterns(patterns); err != nil {
+// 保留原始槽位编号（0~9），若任一槽位编译失败则返回包含槽位号与原因的错误。
+func LoadCustomPatternsFromSettings(getSetting func(key string) (string, bool)) error {
+	if err := parser.LoadCustomRegexSlots(getSetting); err != nil {
 		log.Printf("⚠️  加载自定义正则失败: %v", err)
+		return err
 	}
+	return nil
 }
 
 // ParseMikanTitle 从 Mikan 种子标题中提取结构化信息

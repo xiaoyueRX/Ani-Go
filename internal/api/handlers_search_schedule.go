@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -20,6 +21,31 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/source"
 )
 
+// encodeSourceWarningsHeader 将告警列表序列化为纯 ASCII JSON（非 ASCII 字符转义为 \uXXXX），
+// 可直接被前端 JSON.parse(res.headers.get("X-Source-Warnings")) 解析且满足 HTTP 响应头安全要求。
+func encodeSourceWarningsHeader(warnings []source.SourceWarning) (string, error) {
+	raw, err := json.Marshal(warnings)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	b.Grow(len(raw))
+	for _, r := range string(raw) {
+		if r < 0x20 || r == 0x7f || r > 0x7f {
+			if r <= 0xffff {
+				fmt.Fprintf(&b, `\u%04x`, r)
+			} else {
+				// 代理对编码
+				r1, r2 := r-0x10000, r-0x10000
+				fmt.Fprintf(&b, `\u%04x\u%04x`, 0xd800+(r1>>10), 0xdc00+(r2&0x3ff))
+			}
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String(), nil
+}
+
 func (s *Server) handleSearchAnime(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if q == "" {
@@ -32,7 +58,24 @@ func (s *Server) handleSearchAnime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	items, err := s.multiSrc.SearchAnime(r.Context(), q)
+	type searchWithWarningsSource interface {
+		SearchAnimeWithWarnings(ctx context.Context, title string) ([]core.TorrentItem, []source.SourceWarning, error)
+	}
+	var (
+		items    []core.TorrentItem
+		warnings []source.SourceWarning
+		err      error
+	)
+	if sw, ok := s.multiSrc.(searchWithWarningsSource); ok {
+		items, warnings, err = sw.SearchAnimeWithWarnings(r.Context(), q)
+	} else {
+		items, err = s.multiSrc.SearchAnime(r.Context(), q)
+	}
+	if len(warnings) > 0 {
+		if encoded, merr := encodeSourceWarningsHeader(warnings); merr == nil {
+			w.Header().Set("X-Source-Warnings", encoded)
+		}
+	}
 	if err != nil {
 		log.Printf("⚠️  搜索失败 [%s]: %v", q, err)
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "搜索失败: " + err.Error()})

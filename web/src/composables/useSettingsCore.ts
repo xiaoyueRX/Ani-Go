@@ -24,10 +24,30 @@ export function useSettingsCore(options: UseSettingsCoreOptions) {
   const saved = ref(false)
   const showPasswords = ref<Set<string>>(new Set())
 
-const mirrorTesting = ref(false)
-const mirrorResults = ref<{ domain: string; latency_ms: number; ok: boolean }[]>([])
-const selectedMirror = ref('')
+type MirrorDomainTab = 'mikan' | 'bangumi'
+type MirrorResult = { domain: string; latency_ms: number; ok: boolean }
+const mirrorDomainKey = (tab = activeTab.value): MirrorDomainTab => tab === 'bangumi' ? 'bangumi' : 'mikan'
+const mirrorTestingByTab = ref<Record<MirrorDomainTab, boolean>>({ mikan: false, bangumi: false })
+const mirrorResultsByTab = ref<Record<MirrorDomainTab, MirrorResult[]>>({ mikan: [], bangumi: [] })
+const selectedMirrorByTab = ref<Record<MirrorDomainTab, string>>({ mikan: '', bangumi: '' })
+const mirrorTesting = computed(() => mirrorTestingByTab.value[mirrorDomainKey()])
+const mirrorResults = computed<MirrorResult[]>({
+  get: () => mirrorResultsByTab.value[mirrorDomainKey()],
+  set: (val) => { mirrorResultsByTab.value[mirrorDomainKey()] = val },
+})
+const selectedMirror = computed<string>({
+  get: () => selectedMirrorByTab.value[mirrorDomainKey()],
+  set: (val) => { selectedMirrorByTab.value[mirrorDomainKey()] = val },
+})
 const bgmGuardRefreshTick = ref(0)
+
+function syncSelectedMirror(tab: string) {
+  const bucket = mirrorDomainKey(tab)
+  if (!selectedMirrorByTab.value[bucket]) {
+    const key = bucket === 'bangumi' ? 'BGMTV_DOMAIN' : 'MIKAN_DOMAIN'
+    selectedMirrorByTab.value[bucket] = getVal(key)
+  }
+}
 
 // 管理员头像上传与校验
 const avatarUploading = ref(false)
@@ -547,6 +567,18 @@ function rememberSavedRegex(changes: Record<string, string>) {
   savedRegexVersion.value++
 }
 
+function extractRegexError(payload: any): string {
+  if (!payload || typeof payload !== 'object') return ''
+  const base = typeof payload.error === 'string' && payload.error.trim()
+    ? payload.error.trim()
+    : (typeof payload.message === 'string' && payload.message.trim() ? payload.message.trim() : '')
+  if (Array.isArray(payload.invalid_slots) && payload.invalid_slots.length > 0) {
+    const slots = payload.invalid_slots.join(', ')
+    return base ? `${base} (${slots})` : t('settings.p10.saveRegexFailed') + ` (${slots})`
+  }
+  return base
+}
+
 async function saveCustomRegex() {
   if (savingSettings.value || customRegexLoading.value) return
   ++regexRead
@@ -556,17 +588,32 @@ async function saveCustomRegex() {
   try {
     const updates = changedRegexSettings()
     if (Object.keys(updates).length) {
-      await request.put('/settings', { settings: updates })
+      const putRes = await request.put('/settings', { settings: updates })
+      if (putRes?.data?.error || putRes?.data?.success === false) {
+        const msg = extractRegexError(putRes.data) || t('settings.p10.saveRegexFailed')
+        error.value = msg
+        window.showToast?.(msg, 'error')
+        return
+      }
       rememberSavedRegex(updates)
     }
     const { data } = await request.post('/settings/custom-regex/reload')
-    if (data.compiled && Array.isArray(data.compiled)) {
+    if (data?.error || data?.success === false) {
+      const msg = extractRegexError(data) || t('settings.p10.saveRegexFailed')
+      error.value = msg
+      window.showToast?.(msg, 'error')
+      return
+    }
+    if (data?.compiled && Array.isArray(data.compiled)) {
       customRegexCompiled.value = data.compiled
     }
     customRegexSaved.value = true
     setTimeout(() => { customRegexSaved.value = false }, 3000)
   } catch (e: any) {
-    error.value = e.response?.data?.error || t('settings.p10.saveRegexFailed')
+    customRegexSaved.value = false
+    const msg = extractRegexError(e?.response?.data) || t('settings.p10.saveRegexFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   } finally {
     customRegexLoading.value = false
   }
@@ -688,29 +735,32 @@ async function saveAll() {
 
 
 async function testMirrors() {
-  mirrorTesting.value = true
-  mirrorResults.value = []
+  const bucket = mirrorDomainKey()
+  mirrorTestingByTab.value[bucket] = true
+  mirrorResultsByTab.value[bucket] = []
   try {
-    const endpoint = activeTab.value === 'bangumi' ? '/bgm/test-mirrors' : '/mikan/test-mirrors'
+    const endpoint = bucket === 'bangumi' ? '/bgm/test-mirrors' : '/mikan/test-mirrors'
     const { data } = await request.post(endpoint, {}, { timeout: 15000 })
-    mirrorResults.value = data || []
+    mirrorResultsByTab.value[bucket] = Array.isArray(data) ? data : []
   } catch (e: any) {
     const msg = e?.response?.data?.error || t('settings.p10.speedTestFailed')
     error.value = msg
     window.showToast?.(msg, 'error')
   } finally {
-    mirrorTesting.value = false
+    mirrorTestingByTab.value[bucket] = false
   }
 }
 
 async function selectMirror(domain: string) {
+  const bucket = mirrorDomainKey()
   try {
-    const isBgm = activeTab.value === 'bangumi'
+    const isBgm = bucket === 'bangumi'
     const endpoint = isBgm ? '/bgm/select-mirror' : '/mikan/select-mirror'
     const key = isBgm ? 'BGMTV_DOMAIN' : 'MIKAN_DOMAIN'
     await request.post(endpoint, { domain })
     setVal(key, domain)
-    selectedMirror.value = domain
+    savedSettings[key] = domain
+    selectedMirrorByTab.value[bucket] = domain
     window.showToast?.(t('settings.p10.switchedMirror', { domain }), 'success')
   } catch (e: any) {
     const msg = e?.response?.data?.error || t('settings.p10.switchMirrorFailed')
@@ -892,6 +942,10 @@ function toggleAutoCheckUpdate() {
     mirrorTesting,
     mirrorResults,
     selectedMirror,
+    mirrorTestingByTab,
+    mirrorResultsByTab,
+    selectedMirrorByTab,
+    syncSelectedMirror,
     bgmGuardRefreshTick,
     avatarUploading,
     avatarFileInput,

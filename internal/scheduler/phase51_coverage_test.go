@@ -151,7 +151,7 @@ func TestPhase51Cloud115StrmConfigAndGuards(t *testing.T) {
 	_ = loadCloud115StrmAutoState()
 
 	if err := database.DB.Model(&database.Setting{}).Where("key = ?", cloud115.SettingKeyStrmConfig).
-		Update("value", `{"enabled":true,"auto_export":true,"auto_export_interval_minutes":1}`).Error; err != nil {
+		Update("value", `{"enabled":true,"preset":"openlist","base_prefix":"https://alist.example/d/115","auto_export":true,"auto_export_interval_minutes":1}`).Error; err != nil {
 		t.Fatal(err)
 	}
 	if d := s.cloud115StrmInterval(); d != time.Duration(cloud115.MinAutoExportIntervalMinutes)*time.Minute {

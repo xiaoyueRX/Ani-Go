@@ -24,6 +24,7 @@ defineProps<{
   resultsCount: number
   error: string
   rawError: string
+  sourceWarnings?: string[]
 }>()
 
 const emit = defineEmits<{
@@ -94,6 +95,19 @@ defineExpose({
         @toggle-source="emit('toggle-source', $event)"
       />
     </section>
+
+    <!-- 部分资源站降级提示 -->
+    <div
+      v-if="sourceWarnings && sourceWarnings.length > 0"
+      data-testid="search-source-warnings"
+      class="v2-panel border-amber-500/30 bg-amber-500/10 text-amber-400 px-4 py-2.5 flex items-start gap-2.5 text-xs font-medium"
+    >
+      <AlertTriangle :size="15" class="shrink-0 mt-0.5" />
+      <div class="min-w-0 space-y-0.5">
+        <span>{{ $t('search.sourceDegraded', { count: sourceWarnings.length }) }}</span>
+        <span class="block text-[11px] font-mono text-amber-300/90 break-all">{{ sourceWarnings.join(' · ') }}</span>
+      </div>
+    </div>
 
     <!-- AI 降级提示 -->
     <div v-if="smartSearch && aiError" class="v2-panel border-amber-500/30 bg-amber-500/10 text-amber-400 px-4 py-3 flex items-center gap-2.5 text-xs font-medium">

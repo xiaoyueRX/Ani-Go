@@ -35,12 +35,63 @@ export interface UseSearchEngineOptions {
 const FILTER_PREF_KEY = 'anigo_search_filter_pref'
 const SEARCH_HISTORY_KEY = 'anigo_search_history'
 
+export function parseSourceWarnings(headers?: Record<string, any> | Headers | null): string[] {
+  if (!headers) return []
+  try {
+    let raw: unknown
+    if (typeof (headers as any).get === 'function') {
+      raw = (headers as any).get('x-source-warnings') ?? (headers as any).get('X-Source-Warnings')
+    } else {
+      raw = (headers as Record<string, any>)['x-source-warnings'] ?? (headers as Record<string, any>)['X-Source-Warnings']
+      if (raw === undefined) {
+        const key = Object.keys(headers).find(k => k.toLowerCase() === 'x-source-warnings')
+        if (key) raw = (headers as Record<string, any>)[key]
+      }
+    }
+    if (!raw || typeof raw !== 'string') return []
+    const trimmed = raw.trim()
+    if (!trimmed) return []
+    const candidates = [trimmed]
+    try {
+      const decoded = decodeURIComponent(trimmed)
+      if (decoded !== trimmed) candidates.push(decoded)
+    } catch {
+      // ignore malformed URI encoding
+    }
+    for (const candidate of candidates) {
+      try {
+        const parsed = JSON.parse(candidate)
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map(item => {
+              if (typeof item === 'string') return item.trim()
+              if (item && typeof item === 'object') {
+                const src = String((item as any).source || (item as any).name || '').trim()
+                const msg = String((item as any).error || (item as any).reason || (item as any).message || '').trim()
+                if (src && msg) return `${src}: ${msg}`
+                return src || msg
+              }
+              return ''
+            })
+            .filter(Boolean)
+        }
+      } catch {
+        // try next candidate
+      }
+    }
+  } catch {
+    // never let warning parsing affect search results
+  }
+  return []
+}
+
 export function useSearchEngine(opts: UseSearchEngineOptions): {
   query: Ref<string>
   results: Ref<TorrentItem[]>
   loading: Ref<boolean>
   error: Ref<string>
   rawError: Ref<string>
+  sourceWarnings: Ref<string[]>
   hasSearched: Ref<boolean>
   lastSearchTime: Ref<string>
   searchDuration: Ref<number>
@@ -88,6 +139,7 @@ export function useSearchEngine(opts: UseSearchEngineOptions): {
   const loading = ref(false)
   const error = ref('')
   const rawError = ref('')
+  const sourceWarnings = ref<string[]>([])
   const hasSearched = ref(false)
   const lastSearchTime = ref('')
   const searchDuration = ref(0)
@@ -263,6 +315,7 @@ export function useSearchEngine(opts: UseSearchEngineOptions): {
     loading.value = true
     error.value = ''
     rawError.value = ''
+    sourceWarnings.value = []
     selectedSource.value = 'all'
     inResultFilter.value = ''
     const start = Date.now()
@@ -279,13 +332,14 @@ export function useSearchEngine(opts: UseSearchEngineOptions): {
         usedAI.value = !!data.used_ai
         aiError.value = data.ai_error || ''
       } else {
-        const { data } = await request.get('/search', {
+        const resp = await request.get('/search', {
           params: { q },
           timeout: 30000,
           signal: current.signal,
         })
         if (current.signal.aborted) return
-        results.value = data || []
+        results.value = resp?.data || []
+        sourceWarnings.value = parseSourceWarnings(resp?.headers)
         expandedQueries.value = [q]
         usedAI.value = false
         aiError.value = ''
@@ -322,6 +376,7 @@ export function useSearchEngine(opts: UseSearchEngineOptions): {
     results.value = []
     error.value = ''
     rawError.value = ''
+    sourceWarnings.value = []
     expandedQueries.value = []
     aiError.value = ''
     usedAI.value = false
@@ -411,6 +466,7 @@ export function useSearchEngine(opts: UseSearchEngineOptions): {
     loading,
     error,
     rawError,
+    sourceWarnings,
     hasSearched,
     lastSearchTime,
     searchDuration,

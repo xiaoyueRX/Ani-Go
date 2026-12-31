@@ -98,29 +98,44 @@ func NewRegexParser() *RegexParser { return &RegexParser{} }
 
 func (p *RegexParser) Name() string { return "regex" }
 
-// SetCustomRegexSlots 批量验证并更新自定义正则槽位（最多 10 条，原子替换避免部分生效）
-func SetCustomRegexSlots(patterns []string) error {
+// compileCustomRegexSlots 校验并编译全部自定义正则槽位（最多 10 条），不会修改当前生效的全局规则。
+func compileCustomRegexSlots(patterns []string) ([maxCustomRegexSlots]*regexp.Regexp, error) {
+	var compiled [maxCustomRegexSlots]*regexp.Regexp
 	if len(patterns) > maxCustomRegexSlots {
-		return fmt.Errorf("自定义正则槽位数量超出上限 (%d)", maxCustomRegexSlots)
+		return compiled, fmt.Errorf("自定义正则槽位数量超出上限 (%d)", maxCustomRegexSlots)
 	}
 
-	var compiled [maxCustomRegexSlots]*regexp.Regexp
 	for i, raw := range patterns {
 		p := strings.TrimSpace(raw)
 		if p == "" {
 			continue
 		}
 		if len(p) > maxCustomRegexLen {
-			return fmt.Errorf("槽位 %d 正则长度超出限制 (%d)", i, maxCustomRegexLen)
+			return compiled, fmt.Errorf("槽位 %d 正则长度超出限制 (%d)", i, maxCustomRegexLen)
 		}
 		re, err := regexp.Compile(p)
 		if err != nil {
-			return fmt.Errorf("槽位 %d 正则编译失败: %w", i, err)
+			return compiled, fmt.Errorf("槽位 %d 正则编译失败: %w", i, err)
 		}
 		if re.NumSubexp() < 1 {
-			return fmt.Errorf("槽位 %d 正则至少需要包含 1 个捕获组用于提取集数", i)
+			return compiled, fmt.Errorf("槽位 %d 正则至少需要包含 1 个捕获组用于提取集数", i)
 		}
 		compiled[i] = re
+	}
+	return compiled, nil
+}
+
+// ValidateCustomRegexSlots 仅验证自定义正则槽位（返回包含槽位号与原因的编译错误），不修改运行时规则。
+func ValidateCustomRegexSlots(patterns []string) error {
+	_, err := compileCustomRegexSlots(patterns)
+	return err
+}
+
+// SetCustomRegexSlots 批量验证并更新自定义正则槽位（最多 10 条，原子替换避免部分生效）
+func SetCustomRegexSlots(patterns []string) error {
+	compiled, err := compileCustomRegexSlots(patterns)
+	if err != nil {
+		return err
 	}
 
 	customSlotMu.Lock()

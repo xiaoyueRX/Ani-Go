@@ -103,7 +103,7 @@ func TestPhase47_Cloud115StrmHelpersAndGuards(t *testing.T) {
 		t.Fatalf("expected default interval, got %v", got)
 	}
 
-	rawLow, _ := json.Marshal(cloud115.StrmConfig{Enabled: true, AutoExport: true, AutoExportIntervalMinutes: 1})
+	rawLow, _ := json.Marshal(cloud115.StrmConfig{Enabled: true, Preset: cloud115.StrmPresetOpenList, BasePrefix: "https://alist.example/d/115", AutoExport: true, AutoExportIntervalMinutes: 1})
 	_ = database.DB.Where("key = ?", cloud115.SettingKeyStrmConfig).Delete(&database.Setting{}).Error
 	_ = database.DB.Create(&database.Setting{Key: cloud115.SettingKeyStrmConfig, Value: string(rawLow)}).Error
 	if got := s.cloud115StrmInterval(); got != time.Duration(cloud115.MinAutoExportIntervalMinutes)*time.Minute {
