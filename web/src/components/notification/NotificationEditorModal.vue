@@ -1,25 +1,26 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Check, X } from 'lucide-vue-next'
+import { useFocusTrap } from '../../composables/useFocusTrap'
 import NotificationChannelFields from './NotificationChannelFields.vue'
 
 const props = defineProps<{ ctx: any }>()
 const { t } = useI18n()
 type ChannelType = 'qqbot' | 'webhook' | 'telegram' | 'wecom' | 'feishu' | 'bark'
 
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.ctx.editorOpen) {
-    props.ctx.closeEditor()
-  }
-}
-
-onMounted(() => {
-  window.addEventListener?.('keydown', handleKeydown)
+const dialogRef = ref<HTMLElement | null>(null)
+const { deactivate } = useFocusTrap(dialogRef, {
+  active: () => Boolean(props.ctx.editorOpen),
+  onEscape: () => {
+    if (!props.ctx.savingChannel) {
+      props.ctx.closeEditor()
+    }
+  },
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener?.('keydown', handleKeydown)
+  deactivate()
 })
 </script>
 
@@ -28,8 +29,10 @@ onBeforeUnmount(() => {
     <div v-if="ctx.editorOpen" class="fixed inset-0 z-[130] flex items-center justify-center p-4">
       <div class="fixed inset-0 bg-black/65 backdrop-blur-xs" @click="ctx.closeEditor"></div>
       <div
+        ref="dialogRef"
         role="dialog"
         aria-modal="true"
+        tabindex="-1"
         class="relative z-10 w-full max-w-xl max-h-[90dvh] overflow-y-auto overscroll-contain v2-panel border border-[var(--v2-border-strong)] p-5 sm:p-6 space-y-4 shadow-2xl"
       >
         <div class="flex items-center justify-between gap-3">

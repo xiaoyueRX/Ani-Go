@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted } from 'vue'
 import NotificationEditorModal from './notification/NotificationEditorModal.vue'
 import NotificationCooldownCard from './notification/NotificationCooldownCard.vue'
 import NotificationCenterItem from './notification/NotificationCenterItem.vue'
@@ -24,11 +24,9 @@ const {
   openCreateModal, openEditModal, onChannelTypeChange, closeEditor,
   toggleEventInForm, selectEventPreset, addHeaderRow, removeHeaderRow,
   buildConfigPayload, submitChannel, toggleChannel, testChannel, removeChannel,
-  handleEditorEscape,
 } = useNotificationCenter()
 
-onMounted(() => { void loadAll(); window.addEventListener?.('keydown', handleEditorEscape) })
-onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEditorEscape) })
+onMounted(() => { void loadAll() })
 onUnmounted(() => { stopQQBindPolling(true) })
 
 defineExpose({

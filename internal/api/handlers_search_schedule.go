@@ -350,7 +350,9 @@ func (s *Server) handleBGMTestMirrors(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, errorResponse{Error: "Bangumi 服务未就绪"})
 		return
 	}
-	results := p.TestLatency(r.Context())
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	results := p.TestLatency(ctx)
 	writeJSON(w, http.StatusOK, results)
 }
 

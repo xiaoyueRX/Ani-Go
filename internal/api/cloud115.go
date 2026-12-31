@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -314,7 +315,7 @@ func (s *Server) handleCloud115StrmExport(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusConflict, errorResponse{Error: err.Error()})
 		return
 	}
-	if !req.DryRun && result.Failed == 0 && (result.Generated > 0 || result.Skipped > 0) {
+	if !req.DryRun {
 		now := time.Now().UTC()
 		var (
 			refreshAttempted bool
@@ -335,27 +336,34 @@ func (s *Server) handleCloud115StrmExport(w http.ResponseWriter, r *http.Request
 				result.MediaLibraryRefreshed = true
 			}
 		}
-		_, _ = cloud115.UpdateStrmAutoState(database.DB, func(st *cloud115.StrmAutoState) {
-			st.RecordExported(cloud115.Task{
+		if (result.Failed > 0 || result.Generated > 0 || result.Skipped > 0) && database.DB != nil {
+			task := cloud115.Task{
 				InfoHash: req.InfoHash,
 				FileID:   req.FileID,
 				Name:     req.TaskName,
 				Status:   "completed",
-			}, result, now)
-			if refreshAttempted {
-				if refreshErr != "" {
-					st.LastRefreshed = false
-					st.LastRefreshError = refreshErr
-				} else if refreshed {
-					st.LastRefreshed = true
-					st.LastRefreshAt = now.Format(time.RFC3339)
-					st.LastRefreshError = ""
-				} else {
-					st.LastRefreshed = false
-					st.LastRefreshError = ""
-				}
 			}
-		})
+			_, _ = cloud115.UpdateStrmAutoState(database.DB, func(st *cloud115.StrmAutoState) {
+				if result.Failed > 0 {
+					st.RecordFailure(task, fmt.Sprintf("部分视频导出失败 (%d/%d)", result.Failed, result.Total), now)
+				} else {
+					st.RecordExported(task, result, now)
+				}
+				if refreshAttempted {
+					if refreshErr != "" {
+						st.LastRefreshed = false
+						st.LastRefreshError = refreshErr
+					} else if refreshed {
+						st.LastRefreshed = true
+						st.LastRefreshAt = now.Format(time.RFC3339)
+						st.LastRefreshError = ""
+					} else {
+						st.LastRefreshed = false
+						st.LastRefreshError = ""
+					}
+				}
+			})
+		}
 	}
 	writeJSON(w, http.StatusOK, result)
 }

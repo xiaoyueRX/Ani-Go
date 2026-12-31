@@ -9,6 +9,7 @@ const props = defineProps<{
   loaded: boolean
   busy: boolean
   error: string
+  notice?: string
   config: StrmConfig
   autoStatus: StrmAutoStatus | null
   placeholder?: string
@@ -24,7 +25,11 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 function patchConfig(partial: Partial<StrmConfig>) {
-  emit('update:config', { ...props.config, ...partial })
+  const next = { ...props.config, ...partial }
+  if (partial.enabled === false) {
+    next.auto_export = false
+  }
+  emit('update:config', next)
 }
 </script>
 
@@ -83,8 +88,10 @@ function patchConfig(partial: Partial<StrmConfig>) {
 
       <Cloud115StrmAutoExportSection :config="config" :busy="busy" :auto-status="autoStatus" @patch="patchConfig" />
 
-      <div>
+      <div class="flex flex-wrap items-center gap-2">
         <button type="submit" class="v2-btn v2-btn-primary v2-btn-sm" :disabled="busy">{{ t('settings.cloud115.strmSave') }}</button>
+        <span v-if="notice" role="status" class="text-[11px] text-emerald-400 break-words">{{ notice }}</span>
+        <span v-if="error" role="alert" class="text-[11px] text-[var(--v2-error)] break-words">{{ error }}</span>
       </div>
     </form>
   </div>

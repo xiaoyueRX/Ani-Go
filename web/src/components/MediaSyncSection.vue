@@ -33,7 +33,7 @@ defineEmits<{
         </h4>
       </div>
       <label class="inline-flex items-center gap-2 text-xs text-[var(--v2-ink-muted)] cursor-pointer select-none">
-        <input v-model="syncForm.sync_enabled" type="checkbox" class="toggle toggle-xs toggle-primary" />
+        <input v-model="syncForm.sync_enabled" type="checkbox" class="w-3.5 h-3.5 rounded border border-[var(--v2-border)] accent-[var(--v2-accent)] cursor-pointer" />
         <span>{{ $t('settings.syncCleanup.syncEnabled') }}</span>
       </label>
     </div>

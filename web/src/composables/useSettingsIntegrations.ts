@@ -8,6 +8,7 @@ import {
 
 export interface UseSettingsIntegrationsOptions {
   t: (key: string, params?: Record<string, any>) => string
+  locale?: Ref<string>
   settings: Ref<Record<string, string>>
   activeTab: Ref<string>
   error: Ref<string>
@@ -17,7 +18,7 @@ export interface UseSettingsIntegrationsOptions {
 }
 
 export function useSettingsIntegrations(options: UseSettingsIntegrationsOptions) {
-  const { t, settings, activeTab, error, saved, getVal, setVal } = options
+  const { t, locale, settings, activeTab, error, saved, getVal, setVal } = options
 
 // AI 模型列表
 const modelLoading = ref(false)
@@ -83,13 +84,13 @@ const autoScrollBottom = ref(true)
 const logContainerRef = ref<HTMLElement | null>(null)
 let logTimer: any = null
 
-const logLevels = [
+const logLevels = computed(() => [
   { key: 'all', label: t('settings.p10.logLevelAll') },
   { key: 'error', label: t('settings.p10.logLevelError') },
   { key: 'warn', label: t('settings.p10.logLevelWarn') },
   { key: 'info', label: t('settings.p10.logLevelInfo') },
   { key: 'plugin', label: t('settings.p10.logLevelPlugin') }
-]
+])
 const currentLogLevel = ref('all')
 
 
@@ -370,7 +371,9 @@ async function reloadPlugins() {
     window.showToast?.(t('settings.p10.pluginsReloaded'), 'success')
     setTimeout(() => { saved.value = false }, 2500)
   } catch (e: any) {
-    error.value = e.response?.data?.error || t('settings.plugins.reloadFailed')
+    const msg = e.response?.data?.error || t('settings.plugins.reloadFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   } finally {
     pluginLoading.value = false
   }
@@ -386,9 +389,12 @@ async function togglePlugin(p: { id: string; enabled: boolean; status?: string; 
     p.error = data.error
     if (!await fetchPlugins(true)) return
     saved.value = true
+    window.showToast?.(t('settings.plugins.toggleSuccess'), 'success')
     setTimeout(() => { saved.value = false }, 2000)
   } catch (e: any) {
-    error.value = e.response?.data?.error || t('settings.plugins.toggleFailed')
+    const msg = e.response?.data?.error || t('settings.plugins.toggleFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   } finally {
     pendingPlugins.value.delete(p.id)
   }
@@ -401,9 +407,12 @@ async function deletePlugin(id: string) {
     await request.delete(`/plugins/${encodeURIComponent(id)}`)
     if (!await fetchPlugins(true)) return
     saved.value = true
+    window.showToast?.(t('settings.plugins.deleteSuccess'), 'success')
     setTimeout(() => { saved.value = false }, 2000)
   } catch (e: any) {
-    error.value = e.response?.data?.error || t('settings.plugins.deleteFailed')
+    const msg = e.response?.data?.error || t('settings.plugins.deleteFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   } finally {
     pendingPlugins.value.delete(id)
   }
@@ -595,7 +604,9 @@ async function createBackup() {
     setTimeout(() => { saved.value = false }, 2500)
     await fetchBackupList()
   } catch (e: any) {
-    error.value = e.response?.data?.error || t('settings.p10.createBackupFailed')
+    const msg = e.response?.data?.error || t('settings.p10.createBackupFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   } finally {
     creatingBackup.value = false
   }
@@ -624,9 +635,12 @@ async function deleteBackup(name: string) {
   deletingBackup.value = name
   try {
     await request.delete(`/backup/${encodeURIComponent(name)}`)
+    window.showToast?.(t('common.success'), 'success')
     await fetchBackupList()
   } catch (e: any) {
-    error.value = e.response?.data?.error || t('settings.p10.deleteBackupFailed')
+    const msg = e.response?.data?.error || t('settings.p10.deleteBackupFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   } finally {
     deletingBackup.value = null
   }
@@ -656,7 +670,9 @@ async function downloadBackup(name: string) {
         // ignore non-JSON blob error payload
       }
     }
-    error.value = errMsg || e?.message || t('settings.p10.downloadBackupFailed')
+    const msg = errMsg || e?.message || t('settings.p10.downloadBackupFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   }
 }
 
@@ -667,7 +683,7 @@ function formatBackupSize(bytes: number): string {
 }
 
 function formatBackupTime(timeStr: string): string {
-  return new Date(timeStr).toLocaleString('zh-CN', {
+  return new Date(timeStr).toLocaleString(locale?.value, {
     year: 'numeric', month: 'short', day: 'numeric',
     hour: '2-digit', minute: '2-digit'
   })

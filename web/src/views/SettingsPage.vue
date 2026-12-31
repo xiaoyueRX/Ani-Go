@@ -24,7 +24,7 @@ import { useSettingsCore } from '../composables/useSettingsCore'
 import { useSettingsIntegrations } from '../composables/useSettingsIntegrations'
 import { useSettingsPageState } from '../composables/useSettingsPageState'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const route = useRoute()
 
@@ -44,7 +44,7 @@ const core = useSettingsCore({
   t, router, settings, activeTab, isPluginActive: (id: string) => isPluginActiveRef(id), defaultMediaPaths,
 })
 const integrations = useSettingsIntegrations({
-  t, settings, activeTab, error: core.error, saved: core.saved, getVal: core.getVal, setVal: core.setVal,
+  t, locale, settings, activeTab, error: core.error, saved: core.saved, getVal: core.getVal, setVal: core.setVal,
 })
 isPluginActiveRef = integrations.isPluginActive
 

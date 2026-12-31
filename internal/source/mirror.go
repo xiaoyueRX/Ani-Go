@@ -83,13 +83,40 @@ func (m *MikanSource) TestLatency(ctx context.Context) []MirrorLatency {
 				client = httpx.New(8 * time.Second)
 			}
 			resp, err := client.Do(req)
-			elapsed := time.Since(start).Milliseconds()
 			if err != nil {
-				results[idx] = MirrorLatency{Domain: d, Latency: elapsed, OK: false}
+				results[idx] = MirrorLatency{Domain: d, Latency: time.Since(start).Milliseconds(), OK: false}
 				return
 			}
+			statusCode := resp.StatusCode
 			resp.Body.Close()
-			results[idx] = MirrorLatency{Domain: d, Latency: elapsed, OK: true}
+			if statusCode == http.StatusMethodNotAllowed {
+				getReq, gerr := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+				if gerr != nil {
+					results[idx] = MirrorLatency{Domain: d, Latency: time.Since(start).Milliseconds(), OK: false}
+					return
+				}
+				getReq.Header.Set("User-Agent", "Mozilla/5.0")
+				getResp, gerr := client.Do(getReq)
+				elapsed := time.Since(start).Milliseconds()
+				if gerr != nil {
+					results[idx] = MirrorLatency{Domain: d, Latency: elapsed, OK: false}
+					return
+				}
+				statusCode = getResp.StatusCode
+				getResp.Body.Close()
+				results[idx] = MirrorLatency{
+					Domain:  d,
+					Latency: elapsed,
+					OK:      statusCode >= 200 && statusCode < 400,
+				}
+				return
+			}
+			elapsed := time.Since(start).Milliseconds()
+			results[idx] = MirrorLatency{
+				Domain:  d,
+				Latency: elapsed,
+				OK:      statusCode >= 200 && statusCode < 400,
+			}
 		}(i, domain)
 	}
 	wg.Wait()

@@ -183,7 +183,9 @@ func buildMirrorURL(domain, path string) string {
 	return base + path
 }
 
-// TestLatency 测试所有 BGM 镜像延迟
+const bgmLatencyProbeTimeout = 5 * time.Second
+
+// TestLatency 并发测试所有 BGM 镜像延迟（每个镜像使用独立短超时）
 func (p *BGMTVProvider) TestLatency(ctx context.Context) []LatencyResult {
 	if ctx == nil {
 		ctx = context.Background()
@@ -192,35 +194,44 @@ func (p *BGMTVProvider) TestLatency(ctx context.Context) []LatencyResult {
 	domains := append([]string(nil), p.mirrorDomains...)
 	p.mu.RUnlock()
 
-	results := make([]LatencyResult, 0, len(domains))
-	for _, domain := range domains {
-		start := time.Now()
-		fullURL := buildMirrorURL(domain, "/v0/subjects/1")
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
-		if err != nil {
-			results = append(results, LatencyResult{
-				Domain:    domain,
-				LatencyMS: 0,
-				OK:        false,
-			})
-			continue
-		}
-		req.Header.Set("User-Agent", "Ani-Go/1.0")
+	results := make([]LatencyResult, len(domains))
+	var wg sync.WaitGroup
+	for i, domain := range domains {
+		wg.Add(1)
+		go func(idx int, d string) {
+			defer wg.Done()
+			probeCtx, cancel := context.WithTimeout(ctx, bgmLatencyProbeTimeout)
+			defer cancel()
 
-		resp, err := p.httpClient.Do(req)
-		latency := time.Since(start).Milliseconds()
+			start := time.Now()
+			fullURL := buildMirrorURL(d, "/v0/subjects/1")
+			req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, fullURL, nil)
+			if err != nil {
+				results[idx] = LatencyResult{
+					Domain:    d,
+					LatencyMS: 0,
+					OK:        false,
+				}
+				return
+			}
+			req.Header.Set("User-Agent", "Ani-Go/1.0")
 
-		ok := err == nil && resp != nil && resp.StatusCode == http.StatusOK
-		if resp != nil {
-			resp.Body.Close()
-		}
+			resp, err := p.httpClient.Do(req)
+			latency := time.Since(start).Milliseconds()
 
-		results = append(results, LatencyResult{
-			Domain:    domain,
-			LatencyMS: latency,
-			OK:        ok,
-		})
+			ok := err == nil && resp != nil && resp.StatusCode == http.StatusOK
+			if resp != nil {
+				resp.Body.Close()
+			}
+
+			results[idx] = LatencyResult{
+				Domain:    d,
+				LatencyMS: latency,
+				OK:        ok,
+			}
+		}(i, domain)
 	}
+	wg.Wait()
 	return results
 }
 

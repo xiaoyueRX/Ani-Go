@@ -608,6 +608,7 @@ async function saveCustomRegex() {
       customRegexCompiled.value = data.compiled
     }
     customRegexSaved.value = true
+    window.showToast?.(t('settings.updateSuccess'), 'success')
     setTimeout(() => { customRegexSaved.value = false }, 3000)
   } catch (e: any) {
     customRegexSaved.value = false
@@ -632,7 +633,9 @@ async function runRegexTest() {
     })
     regexTestResult.value = data
   } catch (e: any) {
-    error.value = e.response?.data?.error || t('settings.p10.testParseFailed')
+    const msg = e.response?.data?.error || t('settings.p10.testParseFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   } finally {
     regexTesting.value = false
   }

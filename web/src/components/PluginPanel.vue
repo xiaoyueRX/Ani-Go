@@ -44,6 +44,7 @@ const {
         :open="strmOpen"
         :loaded="strmLoaded"
         :busy="strmBusy"
+        :notice="strmNotice"
         :error="strmError"
         :config="strmConfig"
         :auto-status="strmAutoStatus"

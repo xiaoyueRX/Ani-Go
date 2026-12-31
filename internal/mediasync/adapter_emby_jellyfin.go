@@ -379,6 +379,7 @@ func (a *embyLikeAdapter) findEpisodeItemID(ctx context.Context, baseURL, userID
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&page); err != nil {
 		return ""
 	}
+	wantTitle := strings.TrimSpace(target.SeriesTitle)
 	wantSeason := target.Season
 	if wantSeason <= 0 {
 		wantSeason = 1
@@ -388,7 +389,7 @@ func (a *embyLikeAdapter) findEpisodeItemID(ctx context.Context, baseURL, userID
 		if s <= 0 {
 			s = 1
 		}
-		if s == wantSeason && it.IndexNumber == target.Episode {
+		if s == wantSeason && it.IndexNumber == target.Episode && strings.EqualFold(strings.TrimSpace(it.SeriesName), wantTitle) {
 			return it.ID
 		}
 	}
