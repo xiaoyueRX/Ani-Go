@@ -5,7 +5,7 @@ defineProps<{ ctx: any }>()
 
 <template>
         <!-- 通知投递监控面板与未启用提示 -->
-        <div v-if="ctx.activeTab === 'notify' && ctx.isPluginActive('extended-notifiers')" class="v2-panel p-5 sm:p-6 space-y-5">
+        <div v-if="ctx.activeTab === 'notify'" class="v2-panel p-5 sm:p-6 space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 rounded-xl bg-[var(--v2-accent)]/12 text-[var(--v2-accent)] flex items-center justify-center shrink-0">
@@ -78,6 +78,9 @@ defineProps<{ ctx: any }>()
                 <option value="Email">{{ $t('settings.p10.channelEmail') }}</option>
                 <option value="Pushover">Pushover</option>
                 <option value="Matrix">Matrix</option>
+                <option value="qqbot">{{ $t('settings.p10.channelQQBot') }}</option>
+                <option value="webhook">{{ $t('settings.p10.channelWebhook') }}</option>
+                <option value="wecom">{{ $t('settings.p10.channelWeCom') }}</option>
               </select>
             </div>
             <div class="flex items-center gap-2 text-xs">

@@ -73,14 +73,50 @@ func (s *Server) fetchModelsFromProvider(protocol, endpoint, apiKey string) ([]s
 	}
 }
 
+// normalizeOpenAIModelsEndpoint 规范化 OpenAI 兼容端点为 .../v1/models（剥离 /v1 后的尾部路径，避免拼出 .../v1/chat/completions/models）
+func normalizeOpenAIModelsEndpoint(endpoint string) string {
+	raw := strings.TrimSpace(endpoint)
+	if raw == "" {
+		return ""
+	}
+	if u, err := url.Parse(raw); err == nil && u.Scheme != "" && u.Host != "" {
+		p := strings.TrimRight(u.Path, "/")
+		if idx := strings.Index(p, "/v1/"); idx >= 0 {
+			p = p[:idx+3]
+		} else if !strings.HasSuffix(p, "/v1") {
+			for _, suffix := range []string{"/chat/completions", "/completions", "/responses", "/models"} {
+				if strings.HasSuffix(p, suffix) {
+					p = strings.TrimSuffix(p, suffix)
+					break
+				}
+			}
+			p = strings.TrimRight(p, "/") + "/v1"
+		}
+		u.Path = p + "/models"
+		u.RawQuery = ""
+		u.Fragment = ""
+		return u.String()
+	}
+
+	modelsEndpoint := strings.TrimRight(raw, "/")
+	if idx := strings.Index(modelsEndpoint, "/v1/"); idx >= 0 {
+		modelsEndpoint = modelsEndpoint[:idx+3]
+	} else if !strings.HasSuffix(modelsEndpoint, "/v1") {
+		for _, suffix := range []string{"/chat/completions", "/completions", "/responses", "/models"} {
+			if strings.HasSuffix(modelsEndpoint, suffix) {
+				modelsEndpoint = strings.TrimSuffix(modelsEndpoint, suffix)
+				break
+			}
+		}
+		modelsEndpoint = strings.TrimRight(modelsEndpoint, "/") + "/v1"
+	}
+	return modelsEndpoint + "/models"
+}
+
 // fetchOpenAIModels 获取 OpenAI 兼容格式的模型列表
 func (s *Server) fetchOpenAIModels(ctx context.Context, endpoint, apiKey string) ([]string, error) {
 	// 规范化端点：确保以 /v1/models 结尾
-	modelsEndpoint := strings.TrimSuffix(endpoint, "/")
-	if !strings.Contains(modelsEndpoint, "/v1") {
-		modelsEndpoint = modelsEndpoint + "/v1"
-	}
-	modelsEndpoint = modelsEndpoint + "/models"
+	modelsEndpoint := normalizeOpenAIModelsEndpoint(endpoint)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, modelsEndpoint, nil)
 	if err != nil {

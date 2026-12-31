@@ -5,18 +5,31 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/httpx"
 )
 
+const (
+	defaultARMPrimaryEndpoint  = "https://arm.haglund.dev/api/v2/ids?source=bangumi&id=%s"
+	defaultARMFallbackEndpoint = "https://api.arm.moe/api/v1/relations/bgm/%s"
+	defaultARMWarnFoldWindow   = 60 * time.Second
+)
+
 // Mapper 提供 Bangumi ID 到 TMDB/IMDB 及统一系列的自动映射
 type Mapper struct {
-	httpClient *http.Client
-	tmdb       *TMDBProvider
+	httpClient   *http.Client
+	tmdb         *TMDBProvider
+	armEndpoints []string
+
+	armWarnMu     sync.Mutex
+	armWarnLastAt map[string]time.Time
+	armWarnHidden map[string]int
 }
 
 // NewMapper 创建外部元数据映射器
@@ -24,6 +37,12 @@ func NewMapper(tmdb *TMDBProvider) *Mapper {
 	return &Mapper{
 		httpClient: httpx.New(15 * time.Second),
 		tmdb:       tmdb,
+		armEndpoints: []string{
+			defaultARMPrimaryEndpoint,
+			defaultARMFallbackEndpoint,
+		},
+		armWarnLastAt: make(map[string]time.Time),
+		armWarnHidden: make(map[string]int),
 	}
 }
 
@@ -88,35 +107,102 @@ func (m *Mapper) MapBangumiToExternalWithSeries(ctx context.Context, bgmID strin
 	return tmdbID, imdbID, seriesID
 }
 
+func (m *Mapper) armEndpointTemplates() []string {
+	if len(m.armEndpoints) > 0 {
+		return m.armEndpoints
+	}
+	return []string{defaultARMPrimaryEndpoint, defaultARMFallbackEndpoint}
+}
+
+func (m *Mapper) logARMWarnFolded(endpointKey string, format string, args ...any) {
+	m.armWarnMu.Lock()
+	if m.armWarnLastAt == nil {
+		m.armWarnLastAt = make(map[string]time.Time)
+	}
+	if m.armWarnHidden == nil {
+		m.armWarnHidden = make(map[string]int)
+	}
+	now := time.Now()
+	last := m.armWarnLastAt[endpointKey]
+	if !last.IsZero() && now.Sub(last) < defaultARMWarnFoldWindow {
+		m.armWarnHidden[endpointKey]++
+		m.armWarnMu.Unlock()
+		return
+	}
+	suppressed := m.armWarnHidden[endpointKey]
+	m.armWarnLastAt[endpointKey] = now
+	m.armWarnHidden[endpointKey] = 0
+	m.armWarnMu.Unlock()
+
+	msg := fmt.Sprintf(format, args...)
+	if suppressed > 0 {
+		log.Printf("⚠️ [Metadata] %s (过去 %s 内已折叠 %d 条同类告警)", msg, defaultARMWarnFoldWindow, suppressed)
+		return
+	}
+	log.Printf("⚠️ [Metadata] %s", msg)
+}
+
 func (m *Mapper) queryARM(ctx context.Context, bgmID string) (tmdbID, imdbID string) {
 	cleanID := strings.TrimSpace(bgmID)
 	if cleanID == "" {
 		return "", ""
 	}
-	armURL := fmt.Sprintf("https://api.arm.moe/api/v1/relations/bgm/%s", url.PathEscape(cleanID))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, armURL, nil)
-	if err != nil {
-		return "", ""
-	}
-	resp, err := m.httpClient.Do(req)
-	if err != nil {
-		return "", ""
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", ""
-	}
-
-	var result struct {
-		TMDBID int    `json:"tmdb_id"`
-		IMDBID string `json:"imdb_id"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err == nil {
-		if result.TMDBID > 0 {
-			tmdbID = fmt.Sprintf("tv/%d", result.TMDBID)
+	escapedID := url.PathEscape(cleanID)
+	for _, tmpl := range m.armEndpointTemplates() {
+		armURL := fmt.Sprintf(tmpl, escapedID)
+		hostKey := armURL
+		if parsed, err := url.Parse(armURL); err == nil && parsed.Host != "" {
+			hostKey = parsed.Host
 		}
-		imdbID = result.IMDBID
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, armURL, nil)
+		if err != nil {
+			m.logARMWarnFolded(hostKey, "ARM 映射请求构建失败 (%s, bgm=%s): %v", hostKey, cleanID, err)
+			continue
+		}
+		resp, err := m.httpClient.Do(req)
+		if err != nil {
+			m.logARMWarnFolded(hostKey, "ARM 映射上游请求失败 (%s, bgm=%s): %v", hostKey, cleanID, err)
+			continue
+		}
+
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusNotFound {
+				m.logARMWarnFolded(hostKey, "ARM 映射上游返回异常状态码 (%s, bgm=%s): HTTP %d", hostKey, cleanID, resp.StatusCode)
+			}
+			continue
+		}
+
+		var result struct {
+			TheMovieDB *int   `json:"themoviedb"`
+			TMDBID     *int   `json:"tmdb_id"`
+			IMDB       string `json:"imdb"`
+			IMDBID     string `json:"imdb_id"`
+		}
+		decErr := json.NewDecoder(resp.Body).Decode(&result)
+		resp.Body.Close()
+		if decErr != nil {
+			m.logARMWarnFolded(hostKey, "ARM 映射响应解析失败 (%s, bgm=%s): %v", hostKey, cleanID, decErr)
+			continue
+		}
+
+		var resolvedTMDB int
+		if result.TheMovieDB != nil && *result.TheMovieDB > 0 {
+			resolvedTMDB = *result.TheMovieDB
+		} else if result.TMDBID != nil && *result.TMDBID > 0 {
+			resolvedTMDB = *result.TMDBID
+		}
+		if resolvedTMDB > 0 {
+			tmdbID = fmt.Sprintf("tv/%d", resolvedTMDB)
+		}
+		if s := strings.TrimSpace(result.IMDB); s != "" {
+			imdbID = s
+		} else if s := strings.TrimSpace(result.IMDBID); s != "" {
+			imdbID = s
+		}
+		if tmdbID != "" || imdbID != "" {
+			return tmdbID, imdbID
+		}
 	}
-	return tmdbID, imdbID
+	return "", ""
 }

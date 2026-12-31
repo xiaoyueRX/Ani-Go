@@ -118,7 +118,8 @@ function goManageThemes() {
               :pack="pack"
               :active-pack-id="activePackId"
               :active-style-id="activeStyleId"
-              @pick-style="handlePickStyle"
+              :show-actions="false"
+              @select-style="handlePickStyle"
             />
           </div>
 

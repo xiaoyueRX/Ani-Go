@@ -301,6 +301,12 @@ async function fetchAIModels() {
 }
 
 async function connectBangumi() {
+  if (!getVal('BGMTV_CLIENT_ID').trim()) {
+    const msg = t('settings.p10.bgmClientIdRequired')
+    if (window.showToast) window.showToast(msg, 'error')
+    error.value = msg
+    return
+  }
   const newTab = window.open('', '_blank')
   try {
     const { data } = await request.get('/bangumi/auth/link')
@@ -600,7 +606,7 @@ async function deleteBackup(name: string) {
   if (!confirm(t('settings.p10.confirmDeleteBackup', { name }))) return
   deletingBackup.value = name
   try {
-    await request.delete(`/backup/${name}`)
+    await request.delete(`/backup/${encodeURIComponent(name)}`)
     await fetchBackupList()
   } catch (e: any) {
     error.value = e.response?.data?.error || t('settings.p10.deleteBackupFailed')
@@ -622,7 +628,18 @@ async function downloadBackup(name: string) {
     a.click()
     window.URL.revokeObjectURL(url)
   } catch (e: any) {
-    error.value = e?.response?.data?.error || e?.message || t('settings.p10.downloadBackupFailed')
+    let errMsg = e?.response?.data?.error
+    const errData = e?.response?.data
+    if (!errMsg && (errData instanceof Blob || typeof errData?.text === 'function')) {
+      try {
+        const text = await errData.text()
+        const parsed = JSON.parse(text)
+        errMsg = parsed?.error || parsed?.message
+      } catch {
+        // ignore non-JSON blob error payload
+      }
+    }
+    error.value = errMsg || e?.message || t('settings.p10.downloadBackupFailed')
   }
 }
 

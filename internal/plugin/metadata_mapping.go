@@ -238,6 +238,9 @@ func (p *MetadataMappingPlugin) mapOne(parentCtx context.Context, subID uint, pc
 		log.Printf("🔗 [插件] 正在寻找 [%s] 的外部 ID 映射...", sub.TitleCN)
 		mapper := metadata.NewMapper(tmdbProvider)
 		tmdb, imdb = mapper.MapBangumiToExternal(ctx, sub.BGMSubjectID(), sub.TitleCN, sub.Year)
+		if tmdb == "" && imdb == "" && tmdbProvider == nil {
+			log.Printf("⚠️ [插件] 外部 ID 映射失败 [%s] (bgm=%s): ARM 在线映射返回空且未配置 TMDB_API_KEY，无法执行 TMDB 搜索兜底", sub.TitleCN, sub.BGMSubjectID())
+		}
 	}
 
 	if !p.isActive(parentCtx) {

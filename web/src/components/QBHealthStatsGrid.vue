@@ -19,67 +19,62 @@ const props = defineProps<{
   hasCriticalAlert: boolean
 }>()
 
+const isListDegraded = computed(() => Boolean(props.health.list_degraded) || (props.health.cooldown_remaining_sec ?? 0) > 0)
+const cooldownSec = computed(() => Math.max(0, Math.round(props.health.cooldown_remaining_sec ?? 0)))
+
 const tiles = computed(() => [
   {
-    key: 'active',
-    label: t('downloads.health.stats.active'),
-    value: props.healthStats.active,
-    subtext: `/ ${props.healthStats.total}`,
-    valueClass: props.healthStats.active > 0 ? 'text-emerald-400' : 'text-[var(--v2-ink)]',
+    key: 'active', label: t('downloads.health.stats.active'),
+    value: isListDegraded.value ? '--' : props.healthStats.active,
+    subtext: isListDegraded.value ? '' : `/ ${props.healthStats.total}`,
+    valueClass: !isListDegraded.value && props.healthStats.active > 0 ? 'text-emerald-400' : 'text-[var(--v2-ink)]',
   },
   {
-    key: 'stalled',
-    label: t('downloads.health.stats.stalled'),
-    value: props.healthStats.stalled,
-    subtext: props.stalledDLCount > 0 ? `stalledDL ${props.stalledDLCount}` : '',
-    cardClass: props.healthStats.stalled > 0 ? 'border-amber-500/40 bg-amber-500/12 text-amber-400' : '',
-    labelClass: props.healthStats.stalled > 0 ? 'text-amber-400 font-semibold' : '',
-    valueClass: props.healthStats.stalled > 0 ? 'text-amber-400' : 'text-[var(--v2-ink)]',
+    key: 'stalled', label: t('downloads.health.stats.stalled'),
+    value: isListDegraded.value ? '--' : props.healthStats.stalled, subtext: !isListDegraded.value && props.stalledDLCount > 0 ? `stalledDL ${props.stalledDLCount}` : '',
+    cardClass: !isListDegraded.value && props.healthStats.stalled > 0 ? 'border-amber-500/40 bg-amber-500/12 text-amber-400' : '',
+    labelClass: !isListDegraded.value && props.healthStats.stalled > 0 ? 'text-amber-400 font-semibold' : '',
+    valueClass: !isListDegraded.value && props.healthStats.stalled > 0 ? 'text-amber-400' : 'text-[var(--v2-ink)]',
     subtextClass: 'font-semibold text-amber-400',
   },
   {
-    key: 'missing',
-    label: t('downloads.health.stats.missingFiles'),
-    value: props.healthStats.missing_files,
-    subtext: props.healthStats.missing_files > 0 ? 'missingFiles' : '',
-    cardClass: props.healthStats.missing_files > 0 ? 'border-red-500/50 bg-red-500/15 text-red-400' : '',
-    labelClass: props.healthStats.missing_files > 0 ? 'text-red-400 font-semibold' : '',
-    valueClass: props.healthStats.missing_files > 0 ? 'text-red-400' : 'text-[var(--v2-ink)]',
+    key: 'missing', label: t('downloads.health.stats.missingFiles'),
+    value: isListDegraded.value ? '--' : props.healthStats.missing_files, subtext: !isListDegraded.value && props.healthStats.missing_files > 0 ? 'missingFiles' : '',
+    cardClass: !isListDegraded.value && props.healthStats.missing_files > 0 ? 'border-red-500/50 bg-red-500/15 text-red-400' : '',
+    labelClass: !isListDegraded.value && props.healthStats.missing_files > 0 ? 'text-red-400 font-semibold' : '',
+    valueClass: !isListDegraded.value && props.healthStats.missing_files > 0 ? 'text-red-400' : 'text-[var(--v2-ink)]',
     subtextClass: 'font-semibold text-red-400',
   },
   {
-    key: 'error',
-    label: t('downloads.health.stats.clientError'),
-    value: props.clientErrorCount,
-    subtext: props.healthStats.checking > 0 ? `${t('downloads.status.checking')} ${props.healthStats.checking}` : '',
-    cardClass: props.clientErrorCount > 0 ? 'border-red-500/45 bg-red-500/12 text-red-400' : '',
-    labelClass: props.clientErrorCount > 0 ? 'text-red-400 font-semibold' : '',
-    valueClass: props.clientErrorCount > 0 ? 'text-red-400' : 'text-[var(--v2-ink)]',
+    key: 'error', label: t('downloads.health.stats.clientError'),
+    value: isListDegraded.value ? '--' : props.clientErrorCount,
+    subtext: !isListDegraded.value && props.healthStats.checking > 0 ? `${t('downloads.status.checking')} ${props.healthStats.checking}` : '',
+    cardClass: !isListDegraded.value && props.clientErrorCount > 0 ? 'border-red-500/45 bg-red-500/12 text-red-400' : '',
+    labelClass: !isListDegraded.value && props.clientErrorCount > 0 ? 'text-red-400 font-semibold' : '',
+    valueClass: !isListDegraded.value && props.clientErrorCount > 0 ? 'text-red-400' : 'text-[var(--v2-ink)]',
     subtextClass: 'text-sky-400',
   },
   {
-    key: 'paused',
-    label: t('downloads.health.stats.paused'),
-    value: props.healthStats.paused,
-    subtext: props.healthStats.stalled_upload > 0 ? `stalledUP ${props.healthStats.stalled_upload}` : '',
+    key: 'paused', label: t('downloads.health.stats.paused'), value: isListDegraded.value ? '--' : props.healthStats.paused,
+    subtext: !isListDegraded.value && props.healthStats.stalled_upload > 0 ? `stalledUP ${props.healthStats.stalled_upload}` : '',
   },
   {
-    key: 'disk',
-    label: t('downloads.health.stats.diskFree'),
+    key: 'disk', label: t('downloads.health.stats.diskFree'),
     value: props.health.disk?.source && props.health.disk.source !== 'none' ? `${props.health.disk.free_gb.toFixed(1)} GB` : '--',
     subtext: props.health.disk?.used_percent ? `${Math.round(props.health.disk.used_percent)}%` : '',
-    cardClass: props.diskBadgeClass,
-    labelClass: '',
-    valueClass: '',
-    subtextClass: 'opacity-80 shrink-0',
-    title: props.health.disk?.message || props.health.disk?.path || '',
-    icon: HardDrive,
+    cardClass: props.diskBadgeClass, labelClass: '', valueClass: '', subtextClass: 'opacity-80 shrink-0',
+    title: props.health.disk?.message || props.health.disk?.path || '', icon: HardDrive,
   },
 ])
 </script>
 
 <template>
   <div class="px-3.5 sm:px-5 pb-3.5 pt-2.5 border-t border-[var(--v2-border)] space-y-2.5">
+    <div v-if="isListDegraded" role="status" data-testid="qb-list-degraded-banner" class="rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-400 px-3 py-2 text-xs flex items-center gap-2">
+      <AlertTriangle :size="14" class="shrink-0" />
+      <span>{{ cooldownSec > 0 ? $t('downloads.health.listDegradedWithCooldown', { sec: cooldownSec }) : $t('downloads.health.listDegraded') }}</span>
+    </div>
+
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
       <QBHealthMetricTile
         v-for="tile in tiles"

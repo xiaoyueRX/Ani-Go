@@ -33,6 +33,7 @@ const (
 	defaultQBListMaxCooldown      = 2 * time.Minute
 	defaultQBListRefusedCooldown  = 2 * time.Minute
 	defaultQBListRefusedMaxCooldown = 5 * time.Minute
+	defaultQBListCacheTTL         = 3 * time.Second
 	defaultQBLoginAttemptTimeout  = 7 * time.Second
 	defaultQBLoginFailThreshold   = 3
 	defaultQBLoginBaseCooldown    = 30 * time.Second
@@ -73,6 +74,10 @@ type QBittorrent struct {
 	listConsecTimeouts   int
 	listCooldownUntil    time.Time
 	listCooldownSkip     uint64
+	listCacheTTL         time.Duration
+	listCacheTasks       []core.DownloadTask
+	listCacheExpiresAt   time.Time
+	listInflight         *qbListFlight
 	loginAttemptTimeout  time.Duration
 	loginFailThreshold   int
 	loginBaseCooldown    time.Duration
@@ -582,6 +587,7 @@ func (q *QBittorrent) addWithRetry(ctx context.Context, item core.TorrentItem, s
 
 	// qBittorrent API: 200 OK = 成功；201 Created = 成功；202 Accepted = 已接受（待处理）；204 No Content = 成功（无返回体）；403/401 = 未认证；409 = 已存在（幂等）；其他均视为需重试
 	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusCreated || resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusNoContent {
+		q.invalidateListCache()
 		log.Printf("📥 已添加下载: %s", item.Title)
 		return nil
 	}
@@ -670,10 +676,84 @@ func isQBListTimeoutError(err error) bool {
 	return strings.Contains(msg, "timeout") || strings.Contains(msg, "deadline exceeded")
 }
 
-func (q *QBittorrent) checkListCooldown() error {
+type qbListFlight struct {
+	done  chan struct{}
+	tasks []core.DownloadTask
+	err   error
+}
+
+type qbCooldownError struct {
+	base      error
+	remaining time.Duration
+	msg       string
+}
+
+func (e *qbCooldownError) Error() string { return e.msg }
+func (e *qbCooldownError) Unwrap() error { return e.base }
+
+// ListCooldownRemaining 返回当前列表熔断剩余时间（未处于熔断时返回 0）
+func (q *QBittorrent) ListCooldownRemaining() time.Duration {
 	q.listMu.Lock()
 	defer q.listMu.Unlock()
+	if q.listCooldownUntil.IsZero() {
+		return 0
+	}
+	now := q.listNow()
+	if !now.Before(q.listCooldownUntil) {
+		return 0
+	}
+	return q.listCooldownUntil.Sub(now)
+}
 
+// CooldownRemainingSeconds 从错误或下载器实例中提取冷却熔断剩余秒数（向上取整）
+func CooldownRemainingSeconds(err error, dl core.Downloader) int {
+	var ce *qbCooldownError
+	if errors.As(err, &ce) && ce.remaining > 0 {
+		secs := int((ce.remaining + time.Second - 1) / time.Second)
+		if secs < 1 {
+			return 1
+		}
+		return secs
+	}
+	if dyn, ok := dl.(*DynamicDownloader); ok {
+		dl = dyn.GetCurrent()
+	}
+	if qb, ok := dl.(*QBittorrent); ok {
+		if rem := qb.ListCooldownRemaining(); rem > 0 {
+			secs := int((rem + time.Second - 1) / time.Second)
+			if secs < 1 {
+				return 1
+			}
+			return secs
+		}
+	}
+	return 0
+}
+
+func (q *QBittorrent) listCacheTTLDuration() time.Duration {
+	if q.listCacheTTL > 0 {
+		return q.listCacheTTL
+	}
+	return defaultQBListCacheTTL
+}
+
+func (q *QBittorrent) invalidateListCache() {
+	q.listMu.Lock()
+	q.listCacheExpiresAt = time.Time{}
+	q.listCacheTasks = nil
+	q.listMu.Unlock()
+}
+
+func cloneDownloadTasks(src []core.DownloadTask) []core.DownloadTask {
+	if src == nil {
+		return nil
+	}
+	dst := make([]core.DownloadTask, len(src))
+	copy(dst, src)
+	return dst
+}
+
+func (q *QBittorrent) checkListCooldownLocked() error {
 	if q.listCooldownUntil.IsZero() {
 		return nil
 	}
@@ -683,7 +763,11 @@ func (q *QBittorrent) checkListCooldown() error {
 		rem := q.listCooldownUntil.Sub(now)
 		return &qbStageError{
 			stage: "list",
-			err:   fmt.Errorf("%w (stage=list, 剩余 %s, 已跳过 %d 次)", ErrQBListCooldown, rem.Round(time.Second), q.listCooldownSkip),
+			err: &qbCooldownError{
+				base:      ErrQBListCooldown,
+				remaining: rem,
+				msg:       fmt.Sprintf("%s (stage=list, 剩余 %s, 已跳过 %d 次)", ErrQBListCooldown.Error(), rem.Round(time.Second), q.listCooldownSkip),
+			},
 		}
 	}
 	if q.listCooldownSkip > 0 {
@@ -692,6 +776,12 @@ func (q *QBittorrent) checkListCooldown() error {
 	q.listCooldownUntil = time.Time{}
 	q.listCooldownSkip = 0
 	return nil
+}
+
+func (q *QBittorrent) checkListCooldown() error {
+	q.listMu.Lock()
+	defer q.listMu.Unlock()
+	return q.checkListCooldownLocked()
 }
 
 func (q *QBittorrent) recordListTimeout(err error) bool {
@@ -744,16 +834,61 @@ func (q *QBittorrent) recordListSuccess() {
 	q.listCooldownSkip = 0
 }
 
-// List 获取所有下载任务列表（单次尝试独立超时上限 + 遇到瞬时网络抖动时退避重试与连续超时冷却熔断）
+// List 获取所有下载任务列表（短 TTL 缓存 + 并发 singleflight 合并 + 单次尝试独立超时上限 + 瞬时网络抖动退避重试与连续超时冷却熔断）
 func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
-	if err := q.checkListCooldown(); err != nil {
-		return nil, fmt.Errorf("查询下载列表失败 (stage=list): %w", err)
-	}
-	const maxAttempts = 2
 	parentCtx := ctx
 	if parentCtx == nil {
 		parentCtx = context.Background()
 	}
+
+	q.listMu.Lock()
+	if err := q.checkListCooldownLocked(); err != nil {
+		q.listMu.Unlock()
+		return nil, fmt.Errorf("查询下载列表失败 (stage=list): %w", err)
+	}
+	now := q.listNow()
+	if !q.listCacheExpiresAt.IsZero() && now.Before(q.listCacheExpiresAt) {
+		cached := cloneDownloadTasks(q.listCacheTasks)
+		q.listMu.Unlock()
+		return cached, nil
+	}
+	if flight := q.listInflight; flight != nil {
+		q.listMu.Unlock()
+		select {
+		case <-flight.done:
+			if flight.err != nil {
+				return nil, flight.err
+			}
+			return cloneDownloadTasks(flight.tasks), nil
+		case <-parentCtx.Done():
+			return nil, fmt.Errorf("查询下载列表失败 (stage=list): %w", parentCtx.Err())
+		}
+	}
+	flight := &qbListFlight{done: make(chan struct{})}
+	q.listInflight = flight
+	q.listMu.Unlock()
+
+	tasks, err := q.fetchListUncached(parentCtx)
+
+	q.listMu.Lock()
+	flight.tasks = tasks
+	flight.err = err
+	if err == nil {
+		q.listCacheTasks = cloneDownloadTasks(tasks)
+		q.listCacheExpiresAt = q.listNow().Add(q.listCacheTTLDuration())
+	}
+	q.listInflight = nil
+	close(flight.done)
+	q.listMu.Unlock()
+
+	if err != nil {
+		return nil, err
+	}
+	return cloneDownloadTasks(tasks), nil
+}
+
+func (q *QBittorrent) fetchListUncached(parentCtx context.Context) ([]core.DownloadTask, error) {
+	const maxAttempts = 2
 	attemptTimeout := q.listAttemptTimeoutDuration()
 	retryBackoff := q.listRetryBackoffDuration()
 	var lastErr error
@@ -787,13 +922,24 @@ func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 			}
 			if enteredCooldown {
 				cooldownErr := ErrQBListCooldown
+				rem := time.Duration(0)
 				if lastStage == "login" {
 					cooldownErr = ErrQBLoginCooldown
+				} else {
+					rem = q.ListCooldownRemaining()
+				}
+				var wrapped error = cooldownErr
+				if rem > 0 {
+					wrapped = &qbCooldownError{
+						base:      cooldownErr,
+						remaining: rem,
+						msg:       fmt.Sprintf("%s (stage=%s, 剩余 %s)", cooldownErr.Error(), lastStage, rem.Round(time.Second)),
+					}
 				}
 				if attempt > 1 {
-					return nil, fmt.Errorf("查询下载列表失败 (stage=%s，已重试 %d 次): %w: %w", lastStage, attempt-1, cooldownErr, lastErr)
+					return nil, fmt.Errorf("查询下载列表失败 (stage=%s，已重试 %d 次): %w: %w", lastStage, attempt-1, wrapped, lastErr)
 				}
-				return nil, fmt.Errorf("查询下载列表失败 (stage=%s): %w: %w", lastStage, cooldownErr, lastErr)
+				return nil, fmt.Errorf("查询下载列表失败 (stage=%s): %w: %w", lastStage, wrapped, lastErr)
 			}
 			if attempt > 1 {
 				return nil, fmt.Errorf("查询下载列表失败 (stage=%s，已重试 %d 次): %w", lastStage, attempt-1, lastErr)
@@ -883,6 +1029,7 @@ func (q *QBittorrent) Delete(ctx context.Context, hash string, deleteFiles bool)
 		return fmt.Errorf("删除种子失败 (状态码 %d): %s", resp.StatusCode, string(body))
 	}
 
+	q.invalidateListCache()
 	log.Printf("🗑️  已删除下载任务: %s", hash)
 	return nil
 }
@@ -908,6 +1055,7 @@ func (q *QBittorrent) Pause(ctx context.Context, hash string) error {
 
 		if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNoContent {
 			resp.Body.Close()
+			q.invalidateListCache()
 			log.Printf("⏸️ [qBittorrent] 已暂停任务 (%s): %s", ep, cleanHash)
 			return nil
 		}
@@ -947,6 +1095,7 @@ func (q *QBittorrent) Resume(ctx context.Context, hash string) error {
 
 		if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusNoContent {
 			resp.Body.Close()
+			q.invalidateListCache()
 			log.Printf("▶️ [qBittorrent] 已恢复任务 (%s): %s", ep, cleanHash)
 			return nil
 		}
@@ -986,13 +1135,21 @@ func (q *QBittorrent) AddTags(ctx context.Context, hash string, tags string) err
 		body, _ := io.ReadAll(resp.Body)
 		return fmt.Errorf("添加标签失败 (状态码 %d): %s", resp.StatusCode, string(body))
 	}
+	q.invalidateListCache()
 	return nil
 }
 
 // GetTorrentHashByURL 通过种子 URL 在下载列表中查找 hash
 // qBittorrent Web API 不直接暴露种子来源 URL，因此通过 tag "ani-go" 过滤并返回最新添加的任务
 func (q *QBittorrent) GetTorrentHashByURL(ctx context.Context, torrentURL string) (string, error) {
-	tasks, err := q.List(ctx)
+	if err := q.checkListCooldown(); err != nil {
+		return "", fmt.Errorf("查询下载列表失败 (stage=list): %w", err)
+	}
+	parentCtx := ctx
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	tasks, err := q.fetchListUncached(parentCtx)
 	if err != nil {
 		return "", err
 	}

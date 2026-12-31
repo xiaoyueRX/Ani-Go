@@ -167,15 +167,27 @@ func InspectQBHealth(ctx context.Context, dl core.Downloader, diskPath string) c
 
 	tasks, listErr := dl.List(ctx)
 	if listErr != nil {
-		report.Connected = false
-		if !hasSnap {
+		report.ListDegraded = true
+		report.CooldownRemainingSec = CooldownRemainingSeconds(listErr, dl)
+		if hasSnap {
+			// GetTransferSnapshot 成功说明 qBittorrent WebUI 连通正常，仅列表查询降级，避免返回 connected:false + connection_status:"connected" 的矛盾语义
+			report.Connected = true
+		} else {
+			report.Connected = false
 			report.ConnectionStatus = "unreachable"
 		}
 		report.Error = sanitizeDiagError(listErr)
 		if report.Error == "" {
 			report.Error = "无法获取下载任务列表"
 		}
-		report.Warnings = append(report.Warnings, "下载器任务列表获取失败")
+		warnMsg := "下载器任务列表获取失败"
+		if hasSnap {
+			warnMsg = "下载器任务列表获取失败（传输状态正常，列表统计已降级）"
+		}
+		if report.CooldownRemainingSec > 0 {
+			warnMsg = fmt.Sprintf("%s，预计 %d 秒后恢复重试", warnMsg, report.CooldownRemainingSec)
+		}
+		report.Warnings = append(report.Warnings, warnMsg)
 		report.Disk = evaluateDiskHealth(diskPath, nil, snap.FreeSpaceBytes)
 		if report.Disk.Warning {
 			report.Warnings = append(report.Warnings, report.Disk.Message)

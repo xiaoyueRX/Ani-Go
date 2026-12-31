@@ -31,7 +31,12 @@ func (s *Server) handleListDownloads(w http.ResponseWriter, r *http.Request) {
 	tasks, err := s.downloader.List(r.Context())
 	if err != nil {
 		log.Printf("⚠️  获取下载列表失败 (下载器可能未启动或连接断开): %v", err)
-		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "无法取得下载任务，请检查下载器连接"})
+		msg := "无法取得下载任务，请检查下载器连接"
+		if cooldownSec := downloader.CooldownRemainingSeconds(err, s.downloader); cooldownSec > 0 {
+			w.Header().Set("Retry-After", fmt.Sprintf("%d", cooldownSec))
+			msg = fmt.Sprintf("无法取得下载任务，下载器冷却熔断中，请 %d 秒后重试", cooldownSec)
+		}
+		writeJSON(w, http.StatusBadGateway, errorResponse{Error: msg})
 		return
 	}
 	if !strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("scope")), "all") {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
+	"github.com/xiaoyueRX/Ani-Go/internal/downloader"
 	"github.com/xiaoyueRX/Ani-Go/internal/mediasync"
 	"github.com/xiaoyueRX/Ani-Go/internal/metadata"
 	"github.com/xiaoyueRX/Ani-Go/internal/notify"
@@ -422,10 +423,36 @@ func (s *Server) handlePreviewSeedCleanup(w http.ResponseWriter, r *http.Request
 
 	report, err := seedcleanup.Run(ctx, database.DB, s.downloader, opts)
 	if err != nil {
+		if isSeedCleanupDownloaderError(err) {
+			if cooldownSec := downloader.CooldownRemainingSeconds(err, s.downloader); cooldownSec > 0 {
+				w.Header().Set("Retry-After", strconv.Itoa(cooldownSec))
+			}
+			writeJSON(w, http.StatusBadGateway, errorResponse{Error: err.Error()})
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
+}
+
+func isSeedCleanupDownloaderError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, downloader.ErrQBListCooldown) ||
+		errors.Is(err, downloader.ErrQBLoginCooldown) ||
+		errors.Is(err, downloader.ErrDownloaderDisconnected) ||
+		errors.Is(err, downloader.ErrDownloaderUnavailable) ||
+		errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "获取 qbittorrent 任务列表失败") ||
+		strings.Contains(msg, "冷却熔断") ||
+		strings.Contains(msg, "connection refused") ||
+		strings.Contains(msg, "deadline exceeded") ||
+		strings.Contains(msg, "timeout")
 }
 
 // handleRunSeedCleanup 执行清旧种（默认 dry_run=true；仅显式 dry_run=false 时实删，并受路径防线硬保护）

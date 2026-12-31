@@ -52,18 +52,20 @@ type DiskHealthStatus struct {
 
 // QBHealthReport qBittorrent 健康诊断面板响应结构
 type QBHealthReport struct {
-	Downloader       string           `json:"downloader"`
-	Connected        bool             `json:"connected"`
-	ConnectionStatus string           `json:"connection_status"`
-	Version          string           `json:"version,omitempty"`
-	CheckedAt        time.Time        `json:"checked_at"`
-	DownloadSpeed    int64            `json:"download_speed"`
-	UploadSpeed      int64            `json:"upload_speed"`
-	DHTNodes         int              `json:"dht_nodes"`
-	Stats            TorrentStats     `json:"stats"`
-	Disk             DiskHealthStatus `json:"disk"`
-	Warnings         []string         `json:"warnings"`
-	Error            string           `json:"error,omitempty"`
+	Downloader           string           `json:"downloader"`
+	Connected            bool             `json:"connected"`
+	ConnectionStatus     string           `json:"connection_status"`
+	ListDegraded         bool             `json:"list_degraded,omitempty"`
+	CooldownRemainingSec int              `json:"cooldown_remaining_sec,omitempty"`
+	Version              string           `json:"version,omitempty"`
+	CheckedAt            time.Time        `json:"checked_at"`
+	DownloadSpeed        int64            `json:"download_speed"`
+	UploadSpeed          int64            `json:"upload_speed"`
+	DHTNodes             int              `json:"dht_nodes"`
+	Stats                TorrentStats     `json:"stats"`
+	Disk                 DiskHealthStatus `json:"disk"`
+	Warnings             []string         `json:"warnings"`
+	Error                string           `json:"error,omitempty"`
 }
 
 // OrphanTorrent 表示检测到的单个孤儿种子

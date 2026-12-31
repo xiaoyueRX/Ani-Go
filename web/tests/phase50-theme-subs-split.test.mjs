@@ -26,7 +26,7 @@ test('Phase 50A: ThemeStudioDrawer 与 ThemePackCard 拆分瘦身 (<160L) 及 i1
   assert.match(drawer, /:aria-label="\$t\('common\.close'\)"/)
   assert.doesNotMatch(drawer, /aria-label="Theme Studio"/)
   assert.doesNotMatch(drawer, /aria-label="Close"/)
-  assert.match(card, /emit\('pick-style',/)
+  assert.match(card, /emit\('select-style',/)
   assert.match(card, /grid-cols-2 sm:grid-cols-4/)
 
   for (const [rel, src] of [[drawerRel, drawer], [cardRel, card]]) {

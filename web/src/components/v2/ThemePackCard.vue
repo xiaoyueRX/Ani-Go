@@ -1,21 +1,26 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Check } from 'lucide-vue-next'
+import { Check, Download, Trash2 } from 'lucide-vue-next'
 import type { ThemePack } from '../../composables/useTheme'
 
 const props = defineProps<{
   pack: ThemePack
   activePackId: string
   activeStyleId: string
+  activeStyleColors?: ThemePack['styles'][number]['colors']
+  showActions?: boolean
 }>()
 
 const emit = defineEmits<{
-  (e: 'pick-style', packId: string, styleId: string): void
+  (e: 'select-style', packId: string, styleId: string): void
+  (e: 'export', pack: ThemePack): void
+  (e: 'remove', pack: ThemePack): void
 }>()
 
 const isActivePack = computed(() => props.activePackId === props.pack.id)
 
 const previewColors = computed(() => {
+  if (props.activeStyleColors) return props.activeStyleColors
   if (isActivePack.value) {
     const matched = props.pack.styles.find((s) => s.id === props.activeStyleId)
     if (matched) return matched.colors
@@ -47,9 +52,31 @@ const previewColors = computed(() => {
           {{ pack.descKey ? $t(pack.descKey) : pack.description }}
         </p>
       </div>
-      <span class="text-[10px] font-mono text-[var(--v2-ink-subtle)] shrink-0">
-        {{ pack.styles.length }} {{ $t('themeStudio.stylesUnit') }}
-      </span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span class="text-[10px] font-mono text-[var(--v2-ink-subtle)]">
+          {{ pack.styles.length }} {{ $t('themeStudio.stylesUnit') }}
+        </span>
+        <button
+          v-if="!pack.builtin && showActions !== false"
+          type="button"
+          class="v2-btn v2-btn-sm px-1.5 py-1 text-[10px]"
+          :title="$t('themePanel.exportJson')"
+          :aria-label="$t('themePanel.exportJson')"
+          @click="emit('export', pack)"
+        >
+          <Download :size="12" />
+        </button>
+        <button
+          v-if="!pack.builtin && showActions !== false"
+          type="button"
+          class="v2-btn v2-btn-sm px-1.5 py-1 text-[10px] text-red-400 hover:bg-red-500/12 border-red-500/30"
+          :title="$t('themePanel.deleteBtn')"
+          :aria-label="$t('themePanel.deleteBtn')"
+          @click="emit('remove', pack)"
+        >
+          <Trash2 :size="12" />
+        </button>
+      </div>
     </div>
 
     <!-- 微缩 UI 结构预览条（直接展示圆角、质感与配色） -->
@@ -104,7 +131,7 @@ const previewColors = computed(() => {
         v-for="styleItem in pack.styles"
         :key="styleItem.id"
         type="button"
-        @click="emit('pick-style', pack.id, styleItem.id)"
+        @click="emit('select-style', pack.id, styleItem.id)"
         class="px-2.5 py-2 rounded-lg border text-left flex items-center justify-between gap-2 min-w-0 transition-all cursor-pointer"
         :class="isActivePack && activeStyleId === styleItem.id
           ? 'bg-[var(--v2-surface)] border-[var(--v2-accent)] shadow-xs'

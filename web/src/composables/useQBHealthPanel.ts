@@ -56,6 +56,8 @@ export interface QBHealthReport {
   disk: DiskHealthStatus
   warnings: string[]
   error?: string
+  list_degraded?: boolean
+  cooldown_remaining_sec?: number
 }
 
 export interface OrphanTorrent {
@@ -314,6 +316,8 @@ export function useQBHealthPanel(options: UseQBHealthPanelOptions) {
       healthStats.value.stalled > 0 ||
       h.connection_status === 'firewalled' ||
       Boolean(h.disk?.warning) ||
+      Boolean(h.list_degraded) ||
+      (h.cooldown_remaining_sec ?? 0) > 0 ||
       healthWarnings.value.length > 0
     )
   })
