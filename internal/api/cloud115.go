@@ -338,7 +338,7 @@ func (s *Server) handleCloud115StrmExport(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusConflict, errorResponse{Error: err.Error()})
 		return
 	}
-	if !req.DryRun && result.Failed == 0 && result.Generated > 0 {
+	if !req.DryRun && result.Failed == 0 && (result.Generated > 0 || result.Skipped > 0) {
 		st := loadCloud115StrmAutoState()
 		now := time.Now().UTC()
 		st.RecordExported(cloud115.Task{
@@ -347,7 +347,7 @@ func (s *Server) handleCloud115StrmExport(w http.ResponseWriter, r *http.Request
 			Name:     req.TaskName,
 			Status:   "completed",
 		}, result, now)
-		if cfg.RefreshMediaLibrary && database.DB != nil {
+		if result.Generated > 0 && cfg.RefreshMediaLibrary && database.DB != nil {
 			msCfg := mediasync.LoadConfig(database.DB)
 			refreshCtx, rcancel := context.WithTimeout(r.Context(), 15*time.Second)
 			refreshed, rerr := mediasync.TriggerLibraryRefresh(refreshCtx, msCfg, nil)

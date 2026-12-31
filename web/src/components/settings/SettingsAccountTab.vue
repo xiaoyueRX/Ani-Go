@@ -25,7 +25,7 @@ defineProps<{ ctx: any }>()
           <div class="flex items-center gap-2.5 flex-wrap">
             <input
               id="settings-avatar-file"
-              ref="avatarFileInput"
+              :ref="(el) => { ctx.avatarFileInput = el as HTMLInputElement | null }"
               type="file"
               accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
               :aria-label="$t('settings.account.upload')"

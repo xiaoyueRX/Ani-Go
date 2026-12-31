@@ -225,6 +225,7 @@ export default {
         copyBtn: 'Copy',
         loadingLogs: 'Loading logs...',
         noLogsYet: 'No runtime logs yet',
+        fetchLogsFailed: 'Failed to fetch system logs',
       },
       title: 'Settings',
       subtitle: 'Global System Parameters, Integrations, Downloader & Automation',
@@ -499,6 +500,7 @@ export default {
         bgmCheckValidToast: 'Bangumi token verified successfully',
         bgmCheckExpiredToast: 'Bangumi token expired (401). Please renew or re-authorize.',
         bgmCheckUnconfiguredToast: 'Bangumi Access Token is not configured',
+        bgmCheckUnknownToast: 'Bangumi token check returned unexpected status ({status})',
         bgmGuideTitle: 'Your Bangumi Token has expired. Follow these steps to recover:',
         bgmGuideStep1: 'Re-authorize or generate a new personal access token in the Bangumi Auth section above.',
         bgmGuideStep2: 'Save the new token configuration (no raw token is ever exposed in the UI).',
@@ -1109,6 +1111,8 @@ export default {
         timeout: 'Schedule request timed out',
         failed: 'Failed to load schedule',
         offlineMode: 'Offline Mode - Showing public cached data only',
+        subscriptionsLoadFailed: 'Failed to refresh subscriptions. Keeping cached status.',
+        pluginCheckFailed: 'Failed to check schedule plugin status',
       },
       offlineMode: 'Offline Mode - Public data only',
       modal: {
@@ -1814,6 +1818,8 @@ export default {
       sourceEnabledToast: 'Enabled {label} search source',
       sourceDisabledToast: 'Disabled {label} search source',
       sourceToggleFailed: 'Failed to toggle {label}',
+      sourceSettingsLoadFailed: 'Failed to load search source toggles. Please refresh.',
+      subscriptionsLoadFailed: 'Failed to refresh subscriptions. Keeping cached status.',
       popularTags: {
         frieren: 'Frieren',
         oshiNoKo: 'Oshi no Ko',

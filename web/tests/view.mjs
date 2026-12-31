@@ -35,6 +35,13 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
       isOfflineMode: vue.ref(false),
       initAuth: async () => {},
       checkAuth: async () => {},
+      setToken(newToken) {
+        if (newToken) storage.set('token', newToken)
+        else storage.delete('token')
+      },
+      logout() {
+        storage.delete('token')
+      },
     }),
   }
   const defaultSubgroupsRef = vue.ref([])
@@ -79,6 +86,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
     './useVersion': { currentVersion: vue.ref(''), useVersion: () => ({}) },
     '../composables/useAuth': authStub,
     './composables/useAuth': authStub,
+    './useAuth': authStub,
     '../composables/useDefaultSubgroups': defaultSubgroupsStub,
     './composables/useDefaultSubgroups': defaultSubgroupsStub,
     '../composables/useTheme': themeStub,

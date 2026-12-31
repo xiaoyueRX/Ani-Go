@@ -126,7 +126,10 @@ export function useSearchEngine(opts: UseSearchEngineOptions): {
         NYAA_ENABLED: data?.NYAA_ENABLED === 'true',
         ANIMETOSHO_ENABLED: data?.ANIMETOSHO_ENABLED === 'true',
       }
-    } catch {}
+    } catch (e: any) {
+      console.warn('Failed to load search source settings:', e)
+      window.showToast?.(e?.response?.data?.error || t('search.sourceSettingsLoadFailed'), 'error')
+    }
   }
 
   async function toggleSource(src: SourceToggleDef) {

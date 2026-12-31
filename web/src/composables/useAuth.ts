@@ -76,16 +76,27 @@ async function initAuth(): Promise<void> {
   }
 }
 
-function logout() {
+function logout(router?: ReturnType<typeof useRouter> | null) {
   setToken(null)
-  const router = useRouter()
-  router.push('/login')
+  if (router && typeof router.push === 'function') {
+    void router.push('/login')
+    return
+  }
+  if (typeof window !== 'undefined' && window.location) {
+    window.location.replace('/login')
+  }
 }
 
 // 兜底模式：隐私模式/离线模式/token过期时仍可浏览公开数据
 const isOfflineMode = computed(() => !isAuthenticated.value && !isLoading.value)
 
 export function useAuth() {
+  let router: ReturnType<typeof useRouter> | null = null
+  try {
+    router = useRouter()
+  } catch {
+    router = null
+  }
   return {
     isAuthenticated: computed(() => isAuthenticated.value),
     isLoading: computed(() => isLoading.value),
@@ -94,7 +105,7 @@ export function useAuth() {
     initAuth,
     checkAuth,
     setToken,
-    logout,
+    logout: () => logout(router),
     getToken
   }
 }

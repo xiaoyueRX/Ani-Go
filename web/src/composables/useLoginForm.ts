@@ -5,6 +5,7 @@ import { Search, FolderCheck, Sparkles } from 'lucide-vue-next'
 import request from '../utils/request'
 import { loginDestination } from '../utils/loginRedirect'
 import { setAppLocale } from '../i18n'
+import { useAuth } from './useAuth'
 
 export const loginHighlights = [
   { icon: Search, titleKey: 'loginP6.h1Title', descKey: 'loginP6.h1Desc' },
@@ -16,6 +17,7 @@ export function useLoginForm() {
   const router = useRouter()
   const route = useRoute()
   const { t, locale } = useI18n()
+  const { setToken } = useAuth()
 
   const username = ref(localStorage.getItem('remembered_username') || '')
   const password = ref('')
@@ -40,7 +42,11 @@ export function useLoginForm() {
         username: username.value,
         password: password.value,
       })
-      localStorage.setItem('token', data.token)
+      if (!data?.token) {
+        error.value = t('login.errorFailed')
+        return
+      }
+      setToken(data.token)
       if (remember.value) {
         localStorage.setItem('remembered_username', username.value)
       } else {

@@ -167,20 +167,29 @@ func TestPhase50_SettingsAndMirrorsBranches(t *testing.T) {
 		t.Fatalf("expected no-store header")
 	}
 
-	// handleSelectMirror & handleBGMSelectMirror: invalid + valid
-	for name, h := range map[string]http.HandlerFunc{
-		"mikan": srv.handleSelectMirror,
-		"bgm":   srv.handleBGMSelectMirror,
+	// handleSelectMirror & handleBGMSelectMirror: invalid + disallowed + valid
+	for _, tc := range []struct {
+		name   string
+		h      http.HandlerFunc
+		domain string
+	}{
+		{name: "mikan", h: srv.handleSelectMirror, domain: "mikanime.tv"},
+		{name: "bgm", h: srv.handleBGMSelectMirror, domain: "api.bangumi.tv"},
 	} {
 		rec = httptest.NewRecorder()
-		h(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{}`)))
+		tc.h(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{}`)))
 		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("%s expected 400 for empty domain, got %d", name, rec.Code)
+			t.Fatalf("%s expected 400 for empty domain, got %d", tc.name, rec.Code)
 		}
 		rec = httptest.NewRecorder()
-		h(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"domain":"example.test"}`)))
+		tc.h(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"domain":"example.test"}`)))
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s expected 400 for disallowed domain, got %d", tc.name, rec.Code)
+		}
+		rec = httptest.NewRecorder()
+		tc.h(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"domain":"`+tc.domain+`"}`)))
 		if rec.Code != http.StatusOK {
-			t.Fatalf("%s expected 200 for valid domain, got %d", name, rec.Code)
+			t.Fatalf("%s expected 200 for valid domain, got %d", tc.name, rec.Code)
 		}
 	}
 

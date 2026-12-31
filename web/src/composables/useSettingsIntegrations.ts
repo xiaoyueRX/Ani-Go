@@ -611,11 +611,10 @@ async function deleteBackup(name: string) {
 
 async function downloadBackup(name: string) {
   try {
-    const response = await fetch(`/api/backup/download/${name}`, {
-      headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+    const response = await request.get(`/backup/download/${encodeURIComponent(name)}`, {
+      responseType: 'blob',
     })
-    if (!response.ok) throw new Error(t('settings.p10.downloadFailed'))
-    const blob = await response.blob()
+    const blob = response.data instanceof Blob ? response.data : new Blob([response.data])
     const url = window.URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -623,7 +622,7 @@ async function downloadBackup(name: string) {
     a.click()
     window.URL.revokeObjectURL(url)
   } catch (e: any) {
-    error.value = e.message || t('settings.p10.downloadBackupFailed')
+    error.value = e?.response?.data?.error || e?.message || t('settings.p10.downloadBackupFailed')
   }
 }
 
@@ -653,8 +652,9 @@ async function fetchLogs() {
         if (logContainerRef.value) logContainerRef.value.scrollTop = logContainerRef.value.scrollHeight
       }, 50)
     }
-  } catch (e) {
+  } catch (e: any) {
     console.error('获取系统日志失败:', e)
+    window.showToast?.(e?.response?.data?.error || t('settings.p10.fetchLogsFailed'), 'error')
   } finally {
     logLoading.value = false
   }

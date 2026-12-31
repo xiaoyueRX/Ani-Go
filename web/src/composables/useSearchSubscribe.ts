@@ -110,7 +110,10 @@ export function useSearchSubscribe(opts: UseSearchSubscribeOptions): {
           registerSubscribedId(s?.id, [s?.mikan_id, s?.bangumi_id, s?.metadata_id, s?.title_cn])
         }
       }
-    } catch {}
+    } catch (e: any) {
+      console.warn('Failed to load subscriptions:', e)
+      window.showToast?.(e?.response?.data?.error || t('search.subscriptionsLoadFailed'), 'info')
+    }
   }
 
   const filteredSubgroups = computed(() => {

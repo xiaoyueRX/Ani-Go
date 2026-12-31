@@ -225,6 +225,7 @@ export default {
         copyBtn: '复制',
         loadingLogs: '正在加载日志...',
         noLogsYet: '暂无运行日志',
+        fetchLogsFailed: '获取系统日志失败',
       },
       title: '系统设置',
       subtitle: '配置全局运行参数、数据源联动、下载客户端及自动化扩展',
@@ -499,6 +500,7 @@ export default {
         bgmCheckValidToast: 'Bangumi Token 校验通过',
         bgmCheckExpiredToast: 'Bangumi Token 已失效 (401)，请更新令牌或重新授权',
         bgmCheckUnconfiguredToast: '尚未配置 Bangumi Access Token',
+        bgmCheckUnknownToast: 'Bangumi Token 校验返回未知状态（{status}），请检查网络或配置',
         bgmGuideTitle: 'Bangumi Token 已失效，请按以下步骤恢复：',
         bgmGuideStep1: '在上方「Bangumi 授权」区域点击重新授权或重新生成个人访问令牌。',
         bgmGuideStep2: '保存新的令牌配置（界面不会明文展示或泄露任何真实 Token）。',
@@ -1109,6 +1111,8 @@ export default {
         timeout: '获取时间表超时',
         failed: '获取时间表失败',
         offlineMode: '离线模式 - 仅显示公开数据',
+        subscriptionsLoadFailed: '刷新订阅状态失败，已保留当前缓存',
+        pluginCheckFailed: '检查时间表插件状态失败',
       },
       offlineMode: '离线模式 - 仅显示公开数据',
       modal: {
@@ -1814,6 +1818,8 @@ export default {
       sourceEnabledToast: '已开启 {label} 搜索源',
       sourceDisabledToast: '已关闭 {label} 搜索源',
       sourceToggleFailed: '切换 {label} 失败',
+      sourceSettingsLoadFailed: '加载搜索源开关失败，请刷新重试',
+      subscriptionsLoadFailed: '刷新已订阅状态失败，已保留当前缓存',
       popularTags: {
         frieren: '葬送的芙莉莲',
         oshiNoKo: '我推的孩子',

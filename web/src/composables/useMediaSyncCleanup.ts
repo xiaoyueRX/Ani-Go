@@ -457,12 +457,15 @@ export function useMediaSyncCleanup(bgmRefreshTick?: () => number | undefined) {
       const { data } = await request.post('/bgm/token/check', {})
       bgmStatus.value = data
       emitBgmStatusUpdated(data?.status, data)
-      if (data.status === 'valid') {
+      if (data?.status === 'valid') {
         window.showToast?.(t('settings.syncCleanup.bgmCheckValidToast'), 'success')
-      } else if (data.status === 'expired') {
+      } else if (data?.status === 'expired') {
         window.showToast?.(t('settings.syncCleanup.bgmCheckExpiredToast'), 'error')
-      } else {
+      } else if (data?.status === 'unconfigured') {
         window.showToast?.(t('settings.syncCleanup.bgmCheckUnconfiguredToast'), 'info')
+      } else {
+        const msg = data?.message || data?.error || t('settings.syncCleanup.bgmCheckUnknownToast', { status: data?.status || 'unknown' })
+        window.showToast?.(msg, 'error')
       }
     } catch (err: any) {
       const msg = extractErrMsg(err, 'settings.syncCleanup.bgmCheckFailed')

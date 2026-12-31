@@ -320,30 +320,125 @@ func (s *Server) handleTestMirrors(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, results)
 }
 
-// handleSelectMirror 选择镜像域名（保存到数据库）
+var (
+	defaultMikanMirrors = []string{"mikanani.me", "mikanime.tv", "mikanani.kas.pub"}
+	defaultBGMMirrors   = []string{"api.bgm.tv", "api.bangumi.tv", "api.chii.in"}
+)
+
+func allowedMirrorDomains(defaults, runtimeDomains []string, dbSettingKey string) (map[string]struct{}, []string) {
+	allowed := make(map[string]struct{}, len(defaults)+len(runtimeDomains))
+	ordered := make([]string, 0, len(defaults)+len(runtimeDomains))
+	add := func(raw string) {
+		d := strings.ToLower(strings.TrimSpace(raw))
+		if d == "" {
+			return
+		}
+		if _, ok := allowed[d]; ok {
+			return
+		}
+		allowed[d] = struct{}{}
+		ordered = append(ordered, d)
+	}
+	for _, d := range defaults {
+		add(d)
+	}
+	for _, d := range runtimeDomains {
+		add(d)
+	}
+	if database.DB != nil && dbSettingKey != "" {
+		var setting database.Setting
+		if err := database.DB.Where("key = ?", dbSettingKey).First(&setting).Error; err == nil && setting.Value != "" {
+			for _, part := range strings.Split(setting.Value, ",") {
+				add(part)
+			}
+		}
+	}
+	return allowed, ordered
+}
+
+// handleSelectMirror 选择镜像域名（校验白名单、保存到数据库并热更新运行时 Provider）
 // POST /api/mikan/select-mirror  body: {"domain": "mikanime.tv"}
 func (s *Server) handleSelectMirror(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Domain string `json:"domain"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Domain == "" {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "domain 不能为空"})
 		return
 	}
-	database.DB.Save(&database.Setting{Key: "MIKAN_DOMAIN", Value: req.Domain})
-	writeJSON(w, http.StatusOK, map[string]string{"domain": req.Domain})
+	domain := strings.ToLower(strings.TrimSpace(req.Domain))
+	if domain == "" {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "domain 不能为空"})
+		return
+	}
+	var runtimeMirrors []string
+	if s.mikanSrc != nil {
+		runtimeMirrors = s.mikanSrc.MirrorDomains()
+	}
+	allowed, _ := allowedMirrorDomains(defaultMikanMirrors, runtimeMirrors, "MIKAN_MIRROR_DOMAINS")
+	if _, ok := allowed[domain]; !ok {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "不支持的 Mikan 镜像域名，仅允许已配置的已知镜像"})
+		return
+	}
+	if database.DB == nil {
+		writeJSON(w, http.StatusServiceUnavailable, errorResponse{Error: "数据库不可用"})
+		return
+	}
+	if err := database.DB.Save(&database.Setting{Key: "MIKAN_DOMAIN", Value: domain}).Error; err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "保存 Mikan 镜像配置失败"})
+		return
+	}
+	if s.mikanSrc != nil {
+		s.mikanSrc.SetDomain(domain)
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"domain": domain})
 }
 
 func (s *Server) handleBGMSelectMirror(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Domain string `json:"domain"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Domain == "" {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "domain 不能为空"})
 		return
 	}
-	database.DB.Save(&database.Setting{Key: "BGMTV_DOMAIN", Value: req.Domain})
-	writeJSON(w, http.StatusOK, map[string]string{"domain": req.Domain})
+	domain := strings.ToLower(strings.TrimSpace(req.Domain))
+	if domain == "" {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "domain 不能为空"})
+		return
+	}
+	var bgmProvider *metadata.BGMTVProvider
+	var runtimeMirrors []string
+	if s.md != nil {
+		if p, ok := s.md.(*metadata.BGMTVProvider); ok {
+			bgmProvider = p
+			runtimeMirrors = p.MirrorDomains()
+		}
+	}
+	allowed, ordered := allowedMirrorDomains(defaultBGMMirrors, runtimeMirrors, "BGMTV_MIRROR_DOMAINS")
+	if _, ok := allowed[domain]; !ok {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "不支持的 Bangumi 镜像域名，仅允许已配置的已知镜像"})
+		return
+	}
+	if database.DB == nil {
+		writeJSON(w, http.StatusServiceUnavailable, errorResponse{Error: "数据库不可用"})
+		return
+	}
+	if err := database.DB.Save(&database.Setting{Key: "BGMTV_DOMAIN", Value: domain}).Error; err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "保存 Bangumi 镜像配置失败"})
+		return
+	}
+	if bgmProvider != nil {
+		reordered := make([]string, 0, len(ordered))
+		reordered = append(reordered, domain)
+		for _, m := range ordered {
+			if m != domain {
+				reordered = append(reordered, m)
+			}
+		}
+		bgmProvider.SetMirrorDomains(reordered)
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"domain": domain})
 }
 
 // handleProxyImage 代理图片请求（绕过 Bilibili CDN 热链保护，加白名单限制）

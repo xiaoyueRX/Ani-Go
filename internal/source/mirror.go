@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +22,25 @@ type MirrorLatency struct {
 	Domain  string `json:"domain"`
 	Latency int64  `json:"latency_ms"` // 毫秒
 	OK      bool   `json:"ok"`
+}
+
+// MirrorDomains 返回当前主域名与已配置镜像域名的去重副本
+func (m *MikanSource) MirrorDomains() []string {
+	m.mu.RLock()
+	domain := m.domain
+	mirrorDomains := append([]string(nil), m.mirrorDomains...)
+	m.mu.RUnlock()
+
+	out := make([]string, 0, 1+len(mirrorDomains))
+	seen := make(map[string]bool)
+	for _, d := range append([]string{domain}, mirrorDomains...) {
+		trimmed := strings.TrimSpace(d)
+		if trimmed != "" && !seen[trimmed] {
+			seen[trimmed] = true
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 // TestLatency 并发测试所有镜像延迟，返回结果（不改变内部状态）

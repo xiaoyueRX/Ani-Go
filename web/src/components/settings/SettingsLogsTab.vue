@@ -17,7 +17,7 @@ defineProps<{ ctx: any }>()
             <div class="flex flex-wrap items-center gap-2">
               <div class="relative">
                 <Search :size="12" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--v2-ink-subtle)]" />
-                <input v-model="ctx.logFilter" type="text" :placeholder="$t('settings.logs.searchPlaceholder')" class="v2-input pl-7 h-8 w-44 text-xs font-mono" />
+                <input v-model="ctx.logFilter" type="text" :placeholder="$t('settings.logs.searchPlaceholder')" class="v2-input pl-7 h-8 w-44 max-w-full text-xs font-mono" />
               </div>
               <label class="flex items-center gap-1.5 text-xs cursor-pointer border border-[var(--v2-border)] px-2.5 h-8 rounded-lg">
                 <input type="checkbox" v-model="ctx.autoRefreshLogs" class="checkbox" />
@@ -44,7 +44,7 @@ defineProps<{ ctx: any }>()
             </button>
           </div>
 
-          <div ref="logContainerRef" class="bg-[#09090b] text-zinc-300 rounded-xl p-4 font-mono text-[11px] leading-relaxed max-h-[540px] overflow-y-auto space-y-1 border border-[var(--v2-border)]">
+          <div :ref="(el) => { ctx.logContainerRef = el as HTMLElement | null }" class="bg-[#09090b] text-zinc-300 rounded-xl p-4 font-mono text-[11px] leading-relaxed max-h-[540px] overflow-y-auto space-y-1 border border-[var(--v2-border)]">
             <div
               v-for="(line, i) in ctx.filteredLogs"
               :key="i"
@@ -64,4 +64,3 @@ defineProps<{ ctx: any }>()
         </div>
 
 </template>
-/template>

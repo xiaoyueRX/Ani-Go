@@ -131,7 +131,10 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
         }
         subIdByKey.value = next
       }
-    } catch {}
+    } catch (e: any) {
+      console.warn('Failed to load subscriptions map:', e)
+      window.showToast?.(e?.response?.data?.error || t('schedule.error.subscriptionsLoadFailed'), 'info')
+    }
   }
 
   function resolveSubscribedId(item: T | null): string | number | null {
@@ -173,7 +176,10 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
           scheduleSource.value = 'mikan'
         }
       }
-    } catch {}
+    } catch (e: any) {
+      console.warn('Failed to check yuc schedule plugin status:', e)
+      window.showToast?.(e?.response?.data?.error || t('schedule.error.pluginCheckFailed'), 'info')
+    }
   }
 
   const sortedDays = computed(() =>

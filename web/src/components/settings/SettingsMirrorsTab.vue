@@ -28,9 +28,14 @@ defineProps<{ ctx: any }>()
               v-for="m in ctx.mirrorResults"
               :key="m.domain"
               type="button"
-              @click="ctx.selectMirror(m.domain)"
-              class="v2-panel-muted p-3 text-left flex items-center justify-between hover:border-[var(--v2-accent)]/50 transition-colors cursor-pointer"
-              :class="{ 'border-[var(--v2-accent)]': ctx.selectedMirror === m.domain }"
+              :disabled="!m.ok"
+              :title="!m.ok ? $t('settings.p4.mirrorUnreachable') : m.domain"
+              @click="m.ok && ctx.selectMirror(m.domain)"
+              class="v2-panel-muted p-3 text-left flex items-center justify-between transition-colors"
+              :class="[
+                m.ok ? 'hover:border-[var(--v2-accent)]/50 cursor-pointer' : 'opacity-50 cursor-not-allowed',
+                { 'border-[var(--v2-accent)]': m.ok && ctx.selectedMirror === m.domain }
+              ]"
             >
               <span class="text-xs font-mono font-semibold truncate">{{ m.domain }}</span>
               <span class="text-xs font-mono" :class="m.ok ? 'text-emerald-400' : 'text-red-400'">
