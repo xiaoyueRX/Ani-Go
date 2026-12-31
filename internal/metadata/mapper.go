@@ -19,17 +19,30 @@ const (
 	defaultARMPrimaryEndpoint  = "https://arm.haglund.dev/api/v2/ids?source=bangumi&id=%s"
 	defaultARMFallbackEndpoint = "https://api.arm.moe/api/v1/relations/bgm/%s"
 	defaultARMWarnFoldWindow   = 60 * time.Second
+	defaultARMFailThreshold    = 2
+	defaultARMBaseCooldown     = 15 * time.Minute
+	defaultARMBadReqCooldown   = 30 * time.Minute
+	defaultARMMaxCooldown      = 2 * time.Hour
 )
+
+type armEndpointState struct {
+	consecutiveFails int
+	cooldownLevel    int
+	cooldownUntil    time.Time
+}
 
 // Mapper 提供 Bangumi ID 到 TMDB/IMDB 及统一系列的自动映射
 type Mapper struct {
 	httpClient   *http.Client
 	tmdb         *TMDBProvider
 	armEndpoints []string
+	nowFunc      func() time.Time
 
 	armWarnMu     sync.Mutex
 	armWarnLastAt map[string]time.Time
 	armWarnHidden map[string]int
+	armStateMu    sync.Mutex
+	armStates     map[string]*armEndpointState
 }
 
 // NewMapper 创建外部元数据映射器
@@ -41,8 +54,10 @@ func NewMapper(tmdb *TMDBProvider) *Mapper {
 			defaultARMPrimaryEndpoint,
 			defaultARMFallbackEndpoint,
 		},
+		nowFunc:       time.Now,
 		armWarnLastAt: make(map[string]time.Time),
 		armWarnHidden: make(map[string]int),
+		armStates:     make(map[string]*armEndpointState),
 	}
 }
 
@@ -142,6 +157,66 @@ func (m *Mapper) logARMWarnFolded(endpointKey string, format string, args ...any
 	log.Printf("⚠️ [Metadata] %s", msg)
 }
 
+func (m *Mapper) now() time.Time {
+	if m.nowFunc != nil {
+		return m.nowFunc()
+	}
+	return time.Now()
+}
+
+func (m *Mapper) isARMEndpointCoolingDown(endpointKey string) bool {
+	m.armStateMu.Lock()
+	defer m.armStateMu.Unlock()
+	if m.armStates == nil {
+		return false
+	}
+	st, ok := m.armStates[endpointKey]
+	if !ok || st.cooldownUntil.IsZero() {
+		return false
+	}
+	return m.now().Before(st.cooldownUntil)
+}
+
+func (m *Mapper) recordARMSuccess(endpointKey string) {
+	m.armStateMu.Lock()
+	defer m.armStateMu.Unlock()
+	if m.armStates == nil {
+		return
+	}
+	delete(m.armStates, endpointKey)
+}
+
+func (m *Mapper) recordARMFailure(endpointKey string, immediate bool) (tripped bool, cooldown time.Duration) {
+	m.armStateMu.Lock()
+	defer m.armStateMu.Unlock()
+	if m.armStates == nil {
+		m.armStates = make(map[string]*armEndpointState)
+	}
+	st, ok := m.armStates[endpointKey]
+	if !ok {
+		st = &armEndpointState{}
+		m.armStates[endpointKey] = st
+	}
+	st.consecutiveFails++
+	if !immediate && st.consecutiveFails < defaultARMFailThreshold {
+		return false, 0
+	}
+	base := defaultARMBaseCooldown
+	if immediate {
+		base = defaultARMBadReqCooldown
+	}
+	cooldown = base << st.cooldownLevel
+	if cooldown > defaultARMMaxCooldown || cooldown <= 0 {
+		cooldown = defaultARMMaxCooldown
+	}
+	if st.cooldownLevel < 8 {
+		st.cooldownLevel++
+	}
+	st.consecutiveFails = 0
+	st.cooldownUntil = m.now().Add(cooldown)
+	return true, cooldown
+}
+
 func (m *Mapper) queryARM(ctx context.Context, bgmID string) (tmdbID, imdbID string) {
 	cleanID := strings.TrimSpace(bgmID)
 	if cleanID == "" {
@@ -154,6 +229,9 @@ func (m *Mapper) queryARM(ctx context.Context, bgmID string) (tmdbID, imdbID str
 		if parsed, err := url.Parse(armURL); err == nil && parsed.Host != "" {
 			hostKey = parsed.Host
 		}
+		if m.isARMEndpointCoolingDown(hostKey) {
+			continue
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, armURL, nil)
 		if err != nil {
 			m.logARMWarnFolded(hostKey, "ARM 映射请求构建失败 (%s, bgm=%s): %v", hostKey, cleanID, err)
@@ -161,13 +239,24 @@ func (m *Mapper) queryARM(ctx context.Context, bgmID string) (tmdbID, imdbID str
 		}
 		resp, err := m.httpClient.Do(req)
 		if err != nil {
-			m.logARMWarnFolded(hostKey, "ARM 映射上游请求失败 (%s, bgm=%s): %v", hostKey, cleanID, err)
+			if tripped, cd := m.recordARMFailure(hostKey, false); tripped {
+				m.logARMWarnFolded(hostKey, "ARM 映射上游请求失败 (%s, bgm=%s): %v，进入冷却 %s", hostKey, cleanID, err, cd)
+			} else {
+				m.logARMWarnFolded(hostKey, "ARM 映射上游请求失败 (%s, bgm=%s): %v", hostKey, cleanID, err)
+			}
 			continue
 		}
 
 		if resp.StatusCode != http.StatusOK {
 			resp.Body.Close()
-			if resp.StatusCode != http.StatusNotFound {
+			if resp.StatusCode == http.StatusNotFound {
+				m.recordARMSuccess(hostKey)
+				continue
+			}
+			immediate := resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusGone
+			if tripped, cd := m.recordARMFailure(hostKey, immediate); tripped {
+				m.logARMWarnFolded(hostKey, "ARM 映射上游返回异常状态码 (%s, bgm=%s): HTTP %d，进入冷却 %s", hostKey, cleanID, resp.StatusCode, cd)
+			} else {
 				m.logARMWarnFolded(hostKey, "ARM 映射上游返回异常状态码 (%s, bgm=%s): HTTP %d", hostKey, cleanID, resp.StatusCode)
 			}
 			continue
@@ -182,9 +271,14 @@ func (m *Mapper) queryARM(ctx context.Context, bgmID string) (tmdbID, imdbID str
 		decErr := json.NewDecoder(resp.Body).Decode(&result)
 		resp.Body.Close()
 		if decErr != nil {
-			m.logARMWarnFolded(hostKey, "ARM 映射响应解析失败 (%s, bgm=%s): %v", hostKey, cleanID, decErr)
+			if tripped, cd := m.recordARMFailure(hostKey, false); tripped {
+				m.logARMWarnFolded(hostKey, "ARM 映射响应解析失败 (%s, bgm=%s): %v，进入冷却 %s", hostKey, cleanID, decErr, cd)
+			} else {
+				m.logARMWarnFolded(hostKey, "ARM 映射响应解析失败 (%s, bgm=%s): %v", hostKey, cleanID, decErr)
+			}
 			continue
 		}
+		m.recordARMSuccess(hostKey)
 
 		var resolvedTMDB int
 		if result.TheMovieDB != nil && *result.TheMovieDB > 0 {

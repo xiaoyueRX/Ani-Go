@@ -157,7 +157,7 @@ test('Phase 67B P1-2: SettingsNotifyTab 解除插件强绑定并补齐 qqbot/web
   assert.match(tab, /<div v-if="ctx\.activeTab === 'notify'" class="v2-panel p-5 sm:p-6 space-y-5">/)
   assert.match(tab, /<option value="qqbot">\{\{ \$t\('settings\.p10\.channelQQBot'\) \}\}<\/option>/)
   assert.match(tab, /<option value="webhook">\{\{ \$t\('settings\.p10\.channelWebhook'\) \}\}<\/option>/)
-  assert.match(tab, /<option value="wecom">\{\{ \$t\('settings\.p10\.channelWeCom'\) \}\}<\/option>/)
+  assert.match(tab, /<option value="WeCom">\{\{ \$t\('settings\.p10\.channelWeCom'\) \}\}<\/option>/)
 
   for (const key of ['bgmClientIdRequired', 'channelQQBot', 'channelWebhook', 'channelWeCom', 'listDegraded', 'listDegradedWithCooldown']) {
     assert.ok(zh.includes(`${key}:`), `zh.ts missing key ${key}`)

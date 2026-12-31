@@ -78,9 +78,13 @@ defineProps<{ ctx: any }>()
                 <option value="Email">{{ $t('settings.p10.channelEmail') }}</option>
                 <option value="Pushover">Pushover</option>
                 <option value="Matrix">Matrix</option>
+                <option value="OneBot">{{ $t('settings.p10.channelOneBot') }}</option>
+                <option value="LINE">LINE</option>
+                <option value="WhatsApp">WhatsApp</option>
+                <option value="Signal">Signal</option>
                 <option value="qqbot">{{ $t('settings.p10.channelQQBot') }}</option>
                 <option value="webhook">{{ $t('settings.p10.channelWebhook') }}</option>
-                <option value="wecom">{{ $t('settings.p10.channelWeCom') }}</option>
+                <option value="WeCom">{{ $t('settings.p10.channelWeCom') }}</option>
               </select>
             </div>
             <div class="flex items-center gap-2 text-xs">

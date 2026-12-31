@@ -382,6 +382,9 @@ func (s *Server) handleDeleteDownload(w http.ResponseWriter, r *http.Request) {
 
 	deleteFiles := r.URL.Query().Get("delete_files") == "true"
 
+	s.deleteMu.Lock()
+	defer s.deleteMu.Unlock()
+
 	if err := s.downloader.Delete(r.Context(), hash, deleteFiles); err != nil {
 		log.Printf("❌ 删除下载任务失败 [%s]: %v", hash, err)
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: fmt.Sprintf("删除下载任务失败: %v", err)})

@@ -1140,7 +1140,8 @@ func (q *QBittorrent) AddTags(ctx context.Context, hash string, tags string) err
 }
 
 // GetTorrentHashByURL 通过种子 URL 在下载列表中查找 hash
-// qBittorrent Web API 不直接暴露种子来源 URL，因此通过 tag "ani-go" 过滤并返回最新添加的任务
+// qBittorrent Web API 不直接暴露种子来源 URL，因此严格按 tag "ani-go"（及当前 category）过滤并按 AddedAt 倒序取最新项；
+// 若无匹配则返回明确未找到错误，避免误返回无关种子的 hash。
 func (q *QBittorrent) GetTorrentHashByURL(ctx context.Context, torrentURL string) (string, error) {
 	if err := q.checkListCooldown(); err != nil {
 		return "", fmt.Errorf("查询下载列表失败 (stage=list): %w", err)
@@ -1153,13 +1154,52 @@ func (q *QBittorrent) GetTorrentHashByURL(ctx context.Context, torrentURL string
 	if err != nil {
 		return "", err
 	}
-	// 返回列表中最后一个带 hash 的任务（通常最新添加的即为刚投递的种子）
-	for i := len(tasks) - 1; i >= 0; i-- {
-		if tasks[i].Hash != "" {
-			return tasks[i].Hash, nil
+	wantCategory := strings.TrimSpace(q.category)
+	var best *core.DownloadTask
+	for i := range tasks {
+		t := &tasks[i]
+		if t.Hash == "" || !hasQBTorrentTag(t.Tags, "ani-go") {
+			continue
+		}
+		if wantCategory != "" && !strings.EqualFold(strings.TrimSpace(t.Category), wantCategory) {
+			continue
+		}
+		if best == nil || isNewerQBCandidate(t, best) {
+			best = t
 		}
 	}
-	return "", fmt.Errorf("未找到对应种子: %s", torrentURL)
+	if best != nil {
+		return best.Hash, nil
+	}
+	return "", fmt.Errorf("未找到匹配的 ani-go 种子: %s", torrentURL)
+}
+
+func hasQBTorrentTag(tags []string, target string) bool {
+	for _, tag := range tags {
+		if strings.EqualFold(strings.TrimSpace(tag), target) {
+			return true
+		}
+	}
+	return false
+}
+
+func isNewerQBCandidate(candidate, current *core.DownloadTask) bool {
+	switch {
+	case candidate.AddedAt != nil && current.AddedAt != nil:
+		if !candidate.AddedAt.Equal(*current.AddedAt) {
+			return candidate.AddedAt.After(*current.AddedAt)
+		}
+	case candidate.AddedAt != nil && current.AddedAt == nil:
+		return true
+	case candidate.AddedAt == nil && current.AddedAt != nil:
+		return false
+	}
+	candHasTracking := strings.TrimSpace(candidate.TrackingTag) != ""
+	currHasTracking := strings.TrimSpace(current.TrackingTag) != ""
+	if candHasTracking != currHasTracking {
+		return candHasTracking
+	}
+	return true
 }
 
 // IsAvailable 检测 qBittorrent 是否可用

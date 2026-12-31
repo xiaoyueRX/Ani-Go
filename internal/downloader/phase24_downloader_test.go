@@ -112,7 +112,7 @@ func TestQBittorrentGetTorrentHashByURL(t *testing.T) {
 
 	qb := NewQBittorrent(srv.URL, "u", "p", "ani")
 
-	body = `[{"hash":"first","name":"a"},{"hash":"latest","name":"b"}]`
+	body = `[{"hash":"first","name":"a","tags":"ani-go","category":"ani","added_on":1700000100},{"hash":"latest","name":"b","tags":"ani-go","category":"ani","added_on":1700000200}]`
 	h, err := qb.GetTorrentHashByURL(context.Background(), "http://example.invalid/b.torrent")
 	if err != nil || h != "latest" {
 		t.Fatalf("expected latest hash, got %q err=%v", h, err)

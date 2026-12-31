@@ -20,7 +20,7 @@ import { useScheduleData, type ScheduleTorrentItem } from '../composables/useSch
 import { useScheduleModal } from '../composables/useScheduleModal'
 
 const { t } = useI18n()
-const { isAuthenticated, isOfflineMode, initAuth, checkAuth } = useAuth()
+const { isAuthenticated, isOfflineMode, authStatus, authError, initAuth, checkAuth, logout } = useAuth()
 type TorrentItem = ScheduleTorrentItem
 
 const router = useRouter()
@@ -105,6 +105,18 @@ onUnmounted(() => {
         @update:selected-day-filter="selectedDayFilter = $event" @update:schedule-search="scheduleSearch = $event"
       />
     </section>
+
+    <div
+      v-if="authStatus === 'unavailable' || authError"
+      class="v2-panel px-3.5 py-2.5 sm:px-4 sm:py-3 border-amber-500/35 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+      role="status"
+    >
+      <span class="text-amber-300 font-medium">{{ authError ? $t(authError) : $t('auth.serviceUnavailable') }}</span>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" class="v2-btn v2-btn-sm" @click="checkAuth()">{{ $t('auth.retryVerify') }}</button>
+        <button type="button" class="v2-btn v2-btn-sm v2-btn-primary" @click="logout()">{{ $t('auth.reLogin') }}</button>
+      </div>
+    </div>
 
     <ScheduleStatusBanners
       :loading="loading" :fallback-source-notice="fallbackSourceNotice"

@@ -209,7 +209,7 @@ const sectionsByTab = computed<Record<string, SectionDef[]>>(() => ({
       title: t('settings.sections.tmdbMeta'),
       desc: t('settings.sections.tmdbMetaDesc'),
       fields: [
-        { label: t('settings.fields.tmdbApiKey'), key: 'TMDB_API_KEY', placeholder: '32-char API Key / v3 Read Token', type: 'password' },
+        { label: t('settings.fields.tmdbApiKey'), key: 'TMDB_API_KEY', placeholder: '32-char API Key / v3 Read Token', type: 'password', hint: t('settings.p10.hintTmdbApiKeyFallback') },
         { label: t('settings.fields.tmdbMirrors'), key: 'TMDB_MIRROR_DOMAINS', placeholder: 'api.themoviedb.org,api.tmdb.org' },
         { label: t('settings.fields.tmdbLanguage'), key: 'TMDB_LANGUAGE', placeholder: 'zh-CN' },
       ]

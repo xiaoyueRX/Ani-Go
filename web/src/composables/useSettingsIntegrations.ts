@@ -272,10 +272,14 @@ async function sendTestNotify(channel: string) {
       window.showToast?.(t('settings.p10.testNotifySent', { channel }), 'success')
       setTimeout(() => { saved.value = false }, 3000)
     } else {
-      error.value = data.error || t('settings.p10.testSendFailed')
+      const msg = data.error || t('settings.p10.testSendFailed')
+      error.value = msg
+      window.showToast?.(msg, 'error')
     }
   } catch (e: any) {
-    error.value = e.response?.data?.error || t('settings.p10.testRequestFailed')
+    const msg = e.response?.data?.error || t('settings.p10.testRequestFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   }
 }
 
@@ -600,9 +604,14 @@ async function restoreBackup(name: string) {
   restoringBackup.value = true
   try {
     await request.post('/backup/restore', { name })
-    alert(t('settings.p10.restoreSuccessAlert'))
+    saved.value = true
+    window.showToast?.(t('settings.p10.restoreSuccessAlert'), 'success')
+    setTimeout(() => { saved.value = false }, 2500)
+    await fetchBackupList()
   } catch (e: any) {
-    error.value = e.response?.data?.error || t('settings.p10.restoreBackupFailed')
+    const msg = e.response?.data?.error || t('settings.p10.restoreBackupFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   } finally {
     restoringBackup.value = false
   }

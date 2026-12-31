@@ -131,8 +131,15 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 若更新了 Bangumi Token 或镜像配置，立即热更新 BGM 客户端并触发 Token 健康校验
-	if rawTok, bgmTokenUpdated := req.Settings["BGMTV_USER_TOKEN"]; bgmTokenUpdated {
+	_, bgmDomainUpdated := req.Settings["BGMTV_DOMAIN"]
+	_, bgmMirrorsUpdated := req.Settings["BGMTV_MIRROR_DOMAINS"]
+	if bgmDomainUpdated || bgmMirrorsUpdated {
+		// 当更新了 Bangumi 域名/镜像配置时，立即热更新常驻 s.md 实例域名
+		_ = s.resolveLiveBGMProvider("")
+	}
+
+	// 若更新了 Bangumi Token（跳过前端掩码回传的精确空串 ""；纯空白如 "   " 表示显式清空），立即热更新 BGM 客户端并触发 Token 健康校验
+	if rawTok, bgmTokenUpdated := req.Settings["BGMTV_USER_TOKEN"]; bgmTokenUpdated && rawTok != "" {
 		provider := s.resolveLiveBGMProvider("")
 		provider.SetUserToken(strings.TrimSpace(rawTok))
 		checkCtx, cancel := context.WithTimeout(r.Context(), 10*time.Second)

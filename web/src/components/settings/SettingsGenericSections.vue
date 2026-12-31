@@ -125,6 +125,7 @@ defineProps<{ ctx: SettingsContext }>()
                 <Eye v-else :size="14" />
               </button>
             </div>
+            <p v-if="field.hint" class="text-[11px] text-[var(--v2-ink-muted)] leading-relaxed">{{ field.hint }}</p>
           </template>
         </div>
       </div>

@@ -42,17 +42,12 @@ func (s *Server) handleTestNotify(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	// 校验消息通知推送插件状态
-	if s.pluginManager != nil && !s.pluginManager.IsPluginActive("extended-notifiers") {
-		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"success": false,
-			"error":   "消息通知推送插件当前未运行，请在插件管理中检查状态",
-		})
-		return
-	}
-
 	var err error
 	testExtended := func(ctx context.Context) error {
+		// 仅在命中扩展渠道分支时校验扩展通知插件状态，避免停用插件时误阻断内置渠道测试
+		if s.pluginManager != nil && !s.pluginManager.IsPluginActive("extended-notifiers") {
+			return errors.New("消息通知推送插件当前未运行，请在插件管理中检查状态")
+		}
 		return s.testExtendedNotifier(ctx, req.Channel, req.Title, req.Message)
 	}
 	switch {
