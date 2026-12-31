@@ -543,12 +543,13 @@ type smartSearchRequest struct {
 }
 
 type smartSearchResponse struct {
-	Items           []core.TorrentItem `json:"items"`
-	Total           int                `json:"total"`
-	HasMore         bool               `json:"has_more"`
-	ExpandedQueries []string           `json:"expanded_queries"`
-	UsedAI          bool               `json:"used_ai"`
-	AIError         string             `json:"ai_error,omitempty"`
+	Items           []core.TorrentItem     `json:"items"`
+	Total           int                    `json:"total"`
+	HasMore         bool                   `json:"has_more"`
+	ExpandedQueries []string               `json:"expanded_queries"`
+	UsedAI          bool                   `json:"used_ai"`
+	AIError         string                 `json:"ai_error,omitempty"`
+	Warnings        []source.SourceWarning `json:"warnings,omitempty"`
 }
 
 // handleSmartSearch expands the query with optional AI suggestions, but every
@@ -606,7 +607,12 @@ func (s *Server) handleSmartSearch(w http.ResponseWriter, r *http.Request) {
 		usedAI = !queriesCircuitOpen(s.smartExpander)
 	}
 
-	items, err := s.smartAggregator.AggregateSearch(r.Context(), queries, req.Sources)
+	items, warnings, err := s.smartAggregator.AggregateSearchWithWarnings(r.Context(), queries, req.Sources)
+	if len(warnings) > 0 {
+		if encoded, merr := encodeSourceWarningsHeader(warnings); merr == nil {
+			w.Header().Set("X-Source-Warnings", encoded)
+		}
+	}
 	if err != nil && len(items) == 0 {
 		log.Printf("⚠️ 智能搜索失败 [%s]: %v", req.Query, err)
 		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "资源站搜索失败"})
@@ -622,6 +628,7 @@ func (s *Server) handleSmartSearch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, smartSearchResponse{
 		Items: page, Total: total, HasMore: end < total,
 		ExpandedQueries: queries, UsedAI: usedAI, AIError: aiError,
+		Warnings: warnings,
 	})
 }
 

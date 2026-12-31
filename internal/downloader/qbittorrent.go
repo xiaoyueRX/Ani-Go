@@ -963,6 +963,13 @@ func (q *QBittorrent) fetchListUncached(parentCtx context.Context) ([]core.Downl
 			q.recordListSuccess()
 			return []core.DownloadTask{}, nil
 		}
+		if statusCode == http.StatusUnauthorized || statusCode == http.StatusForbidden {
+			log.Printf("⚠️ [qBittorrent] 会话重建重试后仍认证失败 (stage=auth, status=%d)，不计入列表超时冷却", statusCode)
+			return nil, &qbStageError{
+				stage: "auth",
+				err:   fmt.Errorf("查询下载列表认证失败 (stage=auth, status=%d)", statusCode),
+			}
+		}
 		if statusCode != http.StatusOK {
 			return nil, fmt.Errorf("查询下载列表返回状态码: %d", statusCode)
 		}

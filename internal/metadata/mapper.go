@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -217,6 +218,18 @@ func (m *Mapper) recordARMFailure(endpointKey string, immediate bool) (tripped b
 	return true, cooldown
 }
 
+// isARMNoMappingBadRequest recognizes arm.haglund.dev's Fastify schema validation
+// response when a lookup returns null (missing mapping or unsupported source like bangumi).
+// This is a "no mapping" result rather than an upstream outage and must not trip global cooldown.
+func isARMNoMappingBadRequest(statusCode int, body []byte) bool {
+	if statusCode != http.StatusBadRequest || len(body) == 0 {
+		return false
+	}
+	s := string(body)
+	return strings.Contains(s, "FST_ERR_VALIDATION") &&
+		strings.Contains(strings.ToLower(s), "expected object but received null")
+}
+
 func (m *Mapper) queryARM(ctx context.Context, bgmID string) (tmdbID, imdbID string) {
 	cleanID := strings.TrimSpace(bgmID)
 	if cleanID == "" {
@@ -248,9 +261,13 @@ func (m *Mapper) queryARM(ctx context.Context, bgmID string) (tmdbID, imdbID str
 		}
 
 		if resp.StatusCode != http.StatusOK {
+			errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 			resp.Body.Close()
-			if resp.StatusCode == http.StatusNotFound {
+			if resp.StatusCode == http.StatusNotFound || isARMNoMappingBadRequest(resp.StatusCode, errBody) {
 				m.recordARMSuccess(hostKey)
+				if resp.StatusCode == http.StatusBadRequest {
+					m.logARMWarnFolded(hostKey, "ARM 映射无匹配结果或源暂不支持 (%s, bgm=%s): HTTP 400 validation null，跳过不触发冷却", hostKey, cleanID)
+				}
 				continue
 			}
 			immediate := resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusGone

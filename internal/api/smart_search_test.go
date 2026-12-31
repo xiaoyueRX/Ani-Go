@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -126,6 +127,69 @@ func TestSmartSearchHandlerValidation(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &got)
 	if len(got.Items) != 1 {
 		t.Fatalf("clamped limit response=%+v", got)
+	}
+}
+
+type failingStubSource struct {
+	name string
+	err  error
+}
+
+func (f *failingStubSource) Name() string { return f.name }
+func (f *failingStubSource) FetchRSS(ctx context.Context, url string) ([]core.TorrentItem, error) {
+	return nil, f.err
+}
+func (f *failingStubSource) FetchHistory(ctx context.Context, id string, filter core.Filter) ([]core.TorrentItem, error) {
+	return nil, f.err
+}
+func (f *failingStubSource) IsAvailable(ctx context.Context) bool { return true }
+func (f *failingStubSource) SearchAnime(ctx context.Context, title string) ([]core.TorrentItem, error) {
+	return nil, f.err
+}
+
+func TestSmartSearchHandlerPartialSourceWarnings(t *testing.T) {
+	setupTestDB(t)
+	multi := source.NewMultiSource(
+		&stubSource{items: []core.TorrentItem{{Title: "Frieren 01", SourceName: "Stub"}}},
+		&failingStubSource{name: "AnimeTosho", err: errors.New("EOF")},
+	)
+	srv := &Server{
+		multiSrc:        multi,
+		smartAggregator: search.NewAggregator(multi),
+		smartExpander:   search.NewExpander(stubAI{}, true),
+	}
+
+	w := callSmart(t, srv, `{"query":"芙莉莲"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+
+	hdr := w.Header().Get("X-Source-Warnings")
+	if hdr == "" {
+		t.Fatalf("expected X-Source-Warnings header on partial source failure")
+	}
+	for i := 0; i < len(hdr); i++ {
+		if hdr[i] >= 0x80 || hdr[i] < 0x20 {
+			t.Fatalf("X-Source-Warnings header must be pure printable ASCII, got byte 0x%x in %q", hdr[i], hdr)
+		}
+	}
+	var hdrWarnings []source.SourceWarning
+	if err := json.Unmarshal([]byte(hdr), &hdrWarnings); err != nil {
+		t.Fatalf("invalid X-Source-Warnings JSON %q: %v", hdr, err)
+	}
+	if len(hdrWarnings) != 1 || hdrWarnings[0].Source != "AnimeTosho" {
+		t.Fatalf("unexpected header warnings: %+v", hdrWarnings)
+	}
+
+	var got smartSearchResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 {
+		t.Fatalf("expected healthy source items to still return, got %d", len(got.Items))
+	}
+	if len(got.Warnings) != 1 || got.Warnings[0].Source != "AnimeTosho" {
+		t.Fatalf("expected body warnings for AnimeTosho, got %+v", got.Warnings)
 	}
 }
 

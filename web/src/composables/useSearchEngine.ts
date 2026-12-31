@@ -35,6 +35,22 @@ export interface UseSearchEngineOptions {
 const FILTER_PREF_KEY = 'anigo_search_filter_pref'
 const SEARCH_HISTORY_KEY = 'anigo_search_history'
 
+function normalizeSourceWarnings(list: unknown): string[] {
+  if (!Array.isArray(list)) return []
+  return list
+    .map(item => {
+      if (typeof item === 'string') return item.trim()
+      if (item && typeof item === 'object') {
+        const src = String((item as any).source || (item as any).name || '').trim()
+        const msg = String((item as any).error || (item as any).reason || (item as any).message || '').trim()
+        if (src && msg) return `${src}: ${msg}`
+        return src || msg
+      }
+      return ''
+    })
+    .filter(Boolean)
+}
+
 export function parseSourceWarnings(headers?: Record<string, any> | Headers | null): string[] {
   if (!headers) return []
   try {
@@ -62,18 +78,7 @@ export function parseSourceWarnings(headers?: Record<string, any> | Headers | nu
       try {
         const parsed = JSON.parse(candidate)
         if (Array.isArray(parsed)) {
-          return parsed
-            .map(item => {
-              if (typeof item === 'string') return item.trim()
-              if (item && typeof item === 'object') {
-                const src = String((item as any).source || (item as any).name || '').trim()
-                const msg = String((item as any).error || (item as any).reason || (item as any).message || '').trim()
-                if (src && msg) return `${src}: ${msg}`
-                return src || msg
-              }
-              return ''
-            })
-            .filter(Boolean)
+          return normalizeSourceWarnings(parsed)
         }
       } catch {
         // try next candidate
@@ -321,13 +326,17 @@ export function useSearchEngine(opts: UseSearchEngineOptions): {
     const start = Date.now()
     try {
       if (smartSearch.value) {
-        const { data } = await request.post(
+        const resp = await request.post(
           '/search/smart',
           { query: q, limit: 60 },
           { timeout: 45000, signal: current.signal }
         )
         if (current.signal.aborted) return
+        const data = resp?.data || {}
         results.value = data.items || []
+        const bodyWarnings = normalizeSourceWarnings(data.warnings)
+        const headerWarnings = parseSourceWarnings(resp?.headers)
+        sourceWarnings.value = Array.from(new Set([...bodyWarnings, ...headerWarnings]))
         expandedQueries.value = data.expanded_queries || [q]
         usedAI.value = !!data.used_ai
         aiError.value = data.ai_error || ''

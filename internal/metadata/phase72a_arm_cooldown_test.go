@@ -103,3 +103,43 @@ func TestMapperARMCooldownOnConsecutiveNetworkErrors(t *testing.T) {
 		t.Fatalf("expected 2 calls before cooldown skip, got %d", primaryCalls.Load())
 	}
 }
+
+func TestMapperARMNoMappingBadRequestDoesNotCooldown(t *testing.T) {
+	var primaryCalls atomic.Int32
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		primaryCalls.Add(1)
+		w.Header().Set("Content-Type", "application/json;charset=UTF-8")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"message":"Validation error","code":"FST_ERR_VALIDATION","details":{"root":["Invalid type: Expected Object but received null"]},"statusCode":400,"error":"Bad Request"}`))
+	}))
+	defer primary.Close()
+
+	var fallbackCalls atomic.Int32
+	fallback := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fallbackCalls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"themoviedb": 22222, "imdb": "tt0022222"}`))
+	}))
+	defer fallback.Close()
+
+	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	m := NewMapper(nil)
+	m.nowFunc = func() time.Time { return now }
+	m.armEndpoints = []string{
+		primary.URL + "/api/v2/ids?source=bangumi&id=%s",
+		fallback.URL + "/api/v1/relations/bgm/%s",
+	}
+
+	for _, id := range []string{"400602", "400603"} {
+		tmdbID, imdbID := m.queryARM(context.Background(), id)
+		if tmdbID != "tv/22222" || imdbID != "tt0022222" {
+			t.Fatalf("bgm=%s expected fallback result, got (%q, %q)", id, tmdbID, imdbID)
+		}
+	}
+	if primaryCalls.Load() != 2 {
+		t.Fatalf("expected primary NOT to enter 30m cooldown on validation-null 400; got %d calls", primaryCalls.Load())
+	}
+	if fallbackCalls.Load() != 2 {
+		t.Fatalf("expected fallback to be called twice, got %d", fallbackCalls.Load())
+	}
+}

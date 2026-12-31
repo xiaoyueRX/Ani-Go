@@ -29,6 +29,7 @@ const excludedKeywords = ref(props.sub.excluded_keywords || '[]')
 const skipBulkUpdate = ref(props.sub.skip_bulk_update || false)
 const allowedSubgroups = ref(props.sub.allowed_subgroups || '[]')
 const stallTimeoutHours = ref(props.sub.stall_timeout_hours || 0)
+const titleError = ref('')
 const stallTimeoutError = ref('')
 const subgroupSuggestions = ref<string[]>([])
 
@@ -41,31 +42,28 @@ onMounted(async () => {
   try {
     const { data } = await request.get<string[]>('/subgroups')
     if (Array.isArray(data)) subgroupSuggestions.value = data
-  } catch {
-    // fallback to built-in subgroup suggestions offline
-  }
+  } catch { /* fallback to built-in subgroup suggestions offline */ }
 })
 
+const normNum = (v: unknown) => (v === '' || v === null || v === undefined ? 0 : (Number.isFinite(Number(v)) ? Number(v) : 0))
+
 function handleSubmit() {
-  stallTimeoutError.value = ''
-  const stallVal = stallTimeoutHours.value === '' || stallTimeoutHours.value === null || stallTimeoutHours.value === undefined
-    ? 0
-    : Number(stallTimeoutHours.value)
-  if (!Number.isFinite(stallVal) || stallVal < 0) {
-    stallTimeoutError.value = t('edit.error.stallTimeoutNegative')
-    return
-  }
+  titleError.value = ''; stallTimeoutError.value = ''
+  const trimmedTitle = String(titleCN.value ?? '').trim()
+  if (!trimmedTitle) { titleError.value = t('form.error.titleEmpty'); return }
+  const stallVal = normNum(stallTimeoutHours.value)
+  if (stallVal < 0) { stallTimeoutError.value = t('edit.error.stallTimeoutNegative'); return }
   const u: Record<string, any> = {}
-  if (titleCN.value !== props.sub.title_cn) u.title_cn = titleCN.value
+  const yearVal = normNum(year.value), seasonVal = normNum(season.value), totalEpVal = normNum(totalEpisodes.value)
+  if (trimmedTitle !== props.sub.title_cn) u.title_cn = trimmedTitle
   if (titleEN.value !== (props.sub.title_en || '')) u.title_en = titleEN.value
   if (titleJP.value !== (props.sub.title_jp || '')) u.title_jp = titleJP.value
-  const yearVal = year.value === '' || year.value === null || year.value === undefined ? 0 : Number(year.value)
   if (yearVal !== (props.sub.year || 0)) u.year = yearVal
-  if (season.value !== props.sub.season) u.season = season.value
+  if (seasonVal !== (props.sub.season || 0)) u.season = seasonVal
   if (bangumiId.value !== (props.sub.bangumi_id || '')) u.bangumi_id = bangumiId.value
   if (subgroupName.value !== (props.sub.subgroup_name || '')) u.subgroup_name = subgroupName.value
   if (animeType.value !== (props.sub.anime_type || '')) u.anime_type = animeType.value
-  if (totalEpisodes.value !== props.sub.total_episodes) u.total_episodes = totalEpisodes.value
+  if (totalEpVal !== (props.sub.total_episodes || 0)) u.total_episodes = totalEpVal
   if (completed.value !== props.sub.completed) u.completed = completed.value
   if (customPath.value !== (props.sub.custom_path || '')) u.custom_path = customPath.value
   if (rssUrl.value.trim() !== (props.sub.rss_url || '')) u.rss_url = rssUrl.value.trim()
@@ -86,6 +84,7 @@ function handleSubmit() {
     <div class="space-y-1.5">
       <label for="sub-edit-title-cn" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.primary') }}</label>
       <input id="sub-edit-title-cn" v-model="titleCN" type="text" class="v2-input" required />
+      <p v-if="titleError" data-testid="title-error" class="text-xs text-red-400">{{ titleError }}</p>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
       <div class="space-y-1.5">

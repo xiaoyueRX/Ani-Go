@@ -22,16 +22,32 @@ request.interceptors.request.use(config => {
   return config
 })
 
+let redirectingToLogin = false
+
+function readAuthHeader(headers: any): string {
+  if (!headers) return ''
+  if (typeof headers.get === 'function') {
+    const v = headers.get('Authorization') ?? headers.get('authorization')
+    return typeof v === 'string' ? v : ''
+  }
+  const v = headers.Authorization ?? headers.authorization
+  return typeof v === 'string' ? v : ''
+}
+
 request.interceptors.response.use(
   response => response,
   error => {
     if (error.response?.status === 401) {
       const current = localStorage.getItem('token')
-      if (!current || error.config?.headers?.Authorization === `Bearer ${current}`) {
+      const reqAuth = readAuthHeader(error.config?.headers)
+      if (!current || reqAuth === `Bearer ${current}`) {
         localStorage.removeItem('token')
         localStorage.removeItem('username')
         const { pathname, search, hash } = window.location
-        if (pathname !== '/login') {
+        if (pathname === '/login') {
+          redirectingToLogin = false
+        } else if (!redirectingToLogin) {
+          redirectingToLogin = true
           window.location.replace('/login?redirect=' + encodeURIComponent(pathname + search + hash))
         }
       }

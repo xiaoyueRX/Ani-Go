@@ -125,3 +125,58 @@ func TestPhase52_QBSessionRebuildThrottleAndStageLogging(t *testing.T) {
 		t.Fatalf("expected recovery log flushing suppressed count, got: %s", outRec)
 	}
 }
+
+func TestPhase79A_QBList403DoesNotTriggerListCooldown(t *testing.T) {
+	var loginCalls atomic.Int32
+	var listCalls atomic.Int32
+	var always403 atomic.Bool
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/auth/login":
+			loginCalls.Add(1)
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("Ok."))
+		case "/api/v2/torrents/info":
+			n := listCalls.Add(1)
+			if always403.Load() || n == 1 {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`[]`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	qb := NewQBittorrent(srv.URL, "admin", "secret", "anigo")
+	qb.listTimeoutThreshold = 2
+	qb.listCooldownDuration = 30 * time.Second
+
+	// 1. Transient 403 -> rebuild session and succeed; no list cooldown.
+	tasks, err := qb.List(context.Background())
+	if err != nil {
+		t.Fatalf("expected transient 403 to recover via relogin, got: %v", err)
+	}
+	if len(tasks) != 0 {
+		t.Fatalf("expected empty list, got %d", len(tasks))
+	}
+	if qb.ListCooldownRemaining() > 0 {
+		t.Fatalf("expected zero list cooldown after transient 403")
+	}
+
+	// 2. Persistent 403 across multiple polls -> returns stage=auth error, never triggers list cooldown.
+	always403.Store(true)
+	for i := 0; i < 3; i++ {
+		qb.invalidateListCache()
+		_, err := qb.List(context.Background())
+		if err == nil || !strings.Contains(err.Error(), "stage=auth") {
+			t.Fatalf("poll %d: expected stage=auth error on persistent 403, got: %v", i+1, err)
+		}
+		if qb.ListCooldownRemaining() > 0 {
+			t.Fatalf("poll %d: persistent 403 must not trip list cooldown", i+1)
+		}
+	}
+}

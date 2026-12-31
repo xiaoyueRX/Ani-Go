@@ -13,6 +13,7 @@ export interface SearchPluginTarget {
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isAxiosError } from 'axios'
+import { Loader2 } from 'lucide-vue-next'
 import request from '../utils/request'
 import { bindDialogSession } from '../utils/dialogSession'
 

@@ -46,6 +46,7 @@ defineProps<{ ctx: any }>()
       <div v-else class="space-y-1.5">
         <label class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.migrate.pathLabel') }}</label>
         <input v-model="ctx.migratePath" type="text" :placeholder="$t('settings.migrate.pathPlaceholder')" class="v2-input font-mono text-xs" />
+        <p v-if="!ctx.migratePath?.trim()" data-testid="migrate-path-hint" class="text-[11px] text-amber-400">{{ $t('settings.p10.enterSourceDbPath') }}</p>
       </div>
 
       <div class="v2-panel-muted p-3 text-xs text-[var(--v2-ink-muted)] leading-relaxed">{{ $t('settings.migrate.notice') }}</div>
@@ -86,7 +87,7 @@ defineProps<{ ctx: any }>()
           v-if="!ctx.migrateResult"
           type="button"
           @click="ctx.executeMigration"
-          :disabled="ctx.migrating || (ctx.migrateMode === 'upload' && !ctx.migrateFile)"
+          :disabled="ctx.migrating || (ctx.migrateMode === 'upload' && !ctx.migrateFile) || (ctx.migrateMode === 'path' && !ctx.migratePath?.trim())"
           class="v2-btn v2-btn-primary"
         >
           <Loader2 v-if="ctx.migrating" :size="13" class="animate-spin" />
