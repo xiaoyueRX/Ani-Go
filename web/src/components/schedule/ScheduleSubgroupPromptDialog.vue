@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { AlertTriangle } from 'lucide-vue-next'
+import { useFocusTrap } from '../../composables/useFocusTrap'
 
-defineProps<{
+const props = defineProps<{
   mode: 'missing_default' | 'no_selection' | null
   defaultSubgroups: string[]
   modalSubscribing: boolean
@@ -13,28 +15,35 @@ const emit = defineEmits<{
   (e: 'openDefaultEditor'): void
   (e: 'subscribeAny'): void
 }>()
+
+const dialogRef = ref<HTMLElement | null>(null)
+useFocusTrap(dialogRef, {
+  active: () => !!props.mode,
+  onEscape: () => emit('close'),
+})
 </script>
 
 <template>
-  <dialog
+  <div
     v-if="mode"
-    open
-    class="fixed inset-0 z-[1100] m-0 h-full w-full max-h-none max-w-none flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs border-0"
+    class="fixed inset-0 z-[1100] m-0 h-full w-full flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
     data-testid="schedule-subgroup-prompt-modal"
     @click.self="emit('close')"
-    @cancel.prevent="emit('close')"
   >
     <div
+      ref="dialogRef"
       role="dialog"
       aria-modal="true"
-      class="v2-panel w-[calc(100vw-2rem)] sm:w-full max-w-sm max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl border border-[var(--v2-border-strong)]"
+      aria-labelledby="schedule-subgroup-prompt-title"
+      tabindex="-1"
+      class="v2-panel w-[calc(100vw-2rem)] sm:w-full max-w-sm max-h-[90dvh] overflow-y-auto overscroll-contain p-5 space-y-4 shadow-2xl border border-[var(--v2-border-strong)] focus:outline-none"
     >
       <div class="flex items-start gap-3">
         <div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
           <AlertTriangle :size="18" />
         </div>
         <div class="space-y-1 min-w-0">
-          <h3 class="text-base font-bold text-[var(--v2-ink)]">
+          <h3 id="schedule-subgroup-prompt-title" class="text-base font-bold text-[var(--v2-ink)]">
             {{ mode === 'missing_default' ? $t('schedule.modal.missingDefaultTitle') : $t('schedule.modal.noSelectionTitle') }}
           </h3>
           <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">
@@ -67,5 +76,5 @@ const emit = defineEmits<{
         </button>
       </div>
     </div>
-  </dialog>
+  </div>
 </template>

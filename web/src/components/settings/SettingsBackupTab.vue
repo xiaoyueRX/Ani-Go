@@ -43,7 +43,7 @@ defineProps<{ ctx: any }>()
         </div>
       </div>
 
-      <div class="overflow-x-auto border border-[var(--v2-border)] rounded-xl">
+      <div class="overflow-x-auto overscroll-x-contain touch-pan-x border border-[var(--v2-border)] rounded-xl">
         <table class="w-full text-left text-xs">
           <thead>
             <tr class="bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)] border-b border-[var(--v2-border)]">

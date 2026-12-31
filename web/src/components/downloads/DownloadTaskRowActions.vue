@@ -17,22 +17,24 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="flex items-center gap-2 flex-wrap justify-between sm:justify-end sm:shrink-0">
-    <span v-if="task.speed_down > 0 || task.display_status === 'downloading'" class="text-xs font-mono font-semibold text-[var(--v2-accent)] flex items-center gap-0.5 tabular-nums">
-      <ArrowDown :size="12" /> {{ formatSpeed(task.speed_down) }}
-    </span>
-    <span v-if="task.speed_up && task.speed_up > 0" class="text-xs font-mono font-semibold text-emerald-400 flex items-center gap-0.5 tabular-nums">
-      <ArrowUp :size="12" /> {{ formatSpeed(task.speed_up) }}
-    </span>
+  <div class="flex items-center gap-2 flex-wrap justify-between sm:justify-end sm:shrink-0 w-full sm:w-auto min-w-0">
+    <div class="flex items-center gap-1.5 flex-wrap min-w-0 flex-1 sm:flex-initial sm:justify-end">
+      <span v-if="task.speed_down > 0 || task.display_status === 'downloading'" class="text-xs font-mono font-semibold text-[var(--v2-accent)] flex items-center gap-0.5 tabular-nums whitespace-nowrap">
+        <ArrowDown :size="12" class="shrink-0" /> {{ formatSpeed(task.speed_down) }}
+      </span>
+      <span v-if="task.speed_up && task.speed_up > 0" class="text-xs font-mono font-semibold text-emerald-400 flex items-center gap-0.5 tabular-nums whitespace-nowrap">
+        <ArrowUp :size="12" class="shrink-0" /> {{ formatSpeed(task.speed_up) }}
+      </span>
 
-    <span class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full border" :class="statusBadge.cls">
-      {{ statusBadge.label }}
-    </span>
-    <span v-if="pipelineBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full border" :class="pipelineBadge.cls">
-      {{ pipelineBadge.label }}
-    </span>
+      <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap" :class="statusBadge.cls">
+        {{ statusBadge.label }}
+      </span>
+      <span v-if="pipelineBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap" :class="pipelineBadge.cls">
+        {{ pipelineBadge.label }}
+      </span>
+    </div>
 
-    <div class="flex items-center gap-1">
+    <div class="flex items-center gap-1 shrink-0">
       <button
         v-if="task.can_resume"
         type="button"

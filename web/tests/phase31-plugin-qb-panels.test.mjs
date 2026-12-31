@@ -31,7 +31,7 @@ test('Phase 31A: PluginPanel.vue <= 280L 且拆出 useCloud115Strm 与 Cloud115S
 
   const lines = src.split('\n').length
   assert.ok(lines <= 280, `PluginPanel.vue 应 <= 280 行，当前 ${lines} 行`)
-  assert.match(src, /from '\.\.\/composables\/useCloud115Strm'/)
+  assert.match(src + '\n' + read('src/composables/usePluginPanel.ts'), /from '\.(?:\.\/composables)?\/useCloud115Strm'/)
   assert.match(src, /from '\.\/Cloud115StrmConfigCard\.vue'/)
   assert.match(src, /v2-panel-muted animate-pulse/)
   assert.match(combined, /flex-col sm:flex-row sm:items-center/)

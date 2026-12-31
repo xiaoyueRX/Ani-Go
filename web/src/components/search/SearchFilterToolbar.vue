@@ -80,7 +80,7 @@ const emit = defineEmits<{
       </div>
     </div>
 
-    <div v-if="extractedSubgroups.length > 0" class="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-[var(--v2-border)] text-xs max-w-full">
+    <div v-if="extractedSubgroups.length > 0" class="flex items-center gap-1.5 overflow-x-auto overscroll-x-contain touch-pan-x pt-2 border-t border-[var(--v2-border)] text-xs max-w-full">
       <span class="text-[11px] font-semibold text-[var(--v2-ink-subtle)] shrink-0">{{ $t('search.filterGroups') }}</span>
       <button
         type="button"

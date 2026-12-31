@@ -35,7 +35,7 @@ const emit = defineEmits<{
       <span
         v-if="opt.count !== undefined && opt.count !== ''"
         class="inline-flex items-center justify-center px-1.5 py-0.2 rounded text-[11px] font-mono tabular-nums"
-        :class="modelValue === opt.value ? 'bg-primary/15 text-primary' : 'bg-base-content/10 text-base-content/65'"
+        :class="modelValue === opt.value ? 'bg-[var(--v2-accent)]/15 text-[var(--v2-accent)]' : 'bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)]'"
       >
         {{ opt.count }}
       </span>

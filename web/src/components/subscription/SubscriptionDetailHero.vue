@@ -86,36 +86,36 @@ const { t } = useI18n({ useScope: 'global' })
           </div>
         </div>
 
-        <div class="flex flex-wrap gap-2 sm:gap-2.5 pt-1">
-          <button type="button" class="v2-btn v2-btn-primary flex-1 min-w-[44%] sm:flex-none justify-center px-3 sm:px-5 text-xs sm:text-sm whitespace-nowrap" @click="emit('edit')">
-            <Edit3 :size="15" />
-            <span>{{ t('detail.actions.modify') }}</span>
+        <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-2.5 pt-1">
+          <button type="button" class="v2-btn v2-btn-primary w-full sm:w-auto min-w-0 min-h-[38px] justify-center px-2.5 sm:px-5 text-xs sm:text-sm leading-tight text-center" @click="emit('edit')">
+            <Edit3 :size="15" class="shrink-0" />
+            <span class="truncate">{{ t('detail.actions.modify') }}</span>
           </button>
           <button
             type="button"
-            class="v2-btn flex-1 min-w-[44%] sm:flex-none justify-center px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap"
+            class="v2-btn w-full sm:w-auto min-w-0 min-h-[38px] justify-center px-2.5 sm:px-4 text-xs sm:text-sm leading-tight text-center"
             :disabled="supplementing"
             @click="emit('supplement')"
           >
-            <RefreshCw :size="15" :class="{ 'animate-spin': supplementing }" />
-            <span>{{ supplementing ? t('detail.actions.supplementing') : t('detail.actions.supplement') }}</span>
+            <RefreshCw :size="15" class="shrink-0" :class="{ 'animate-spin': supplementing }" />
+            <span class="truncate">{{ supplementing ? t('detail.actions.supplementing') : t('detail.actions.supplement') }}</span>
           </button>
           <button
             type="button"
-            class="v2-btn flex-1 min-w-[44%] sm:flex-none justify-center px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap"
+            class="v2-btn w-full sm:w-auto min-w-0 min-h-[38px] justify-center px-2.5 sm:px-4 text-xs sm:text-sm leading-tight text-center"
             :class="sub.enabled ? 'border-amber-500/35 text-amber-400 hover:bg-amber-500/10' : 'border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/10'"
             @click="emit('toggle-enabled')"
           >
-            <component :is="sub.enabled ? Pause : Play" :size="15" />
-            <span>{{ sub.enabled ? t('detail.actions.suspend') : t('detail.actions.resume') }}</span>
+            <component :is="sub.enabled ? Pause : Play" :size="15" class="shrink-0" />
+            <span class="truncate">{{ sub.enabled ? t('detail.actions.suspend') : t('detail.actions.resume') }}</span>
           </button>
           <button
             type="button"
-            class="v2-btn flex-1 min-w-[44%] sm:flex-none justify-center px-3 sm:px-4 text-xs sm:text-sm whitespace-nowrap border-red-500/35 text-red-400 hover:bg-red-500/10"
+            class="v2-btn w-full sm:w-auto min-w-0 min-h-[38px] justify-center px-2.5 sm:px-4 text-xs sm:text-sm leading-tight text-center border-red-500/35 text-red-400 hover:bg-red-500/10"
             @click="emit('delete')"
           >
-            <Trash2 :size="15" />
-            <span>{{ t('detail.actions.delete') }}</span>
+            <Trash2 :size="15" class="shrink-0" />
+            <span class="truncate">{{ t('detail.actions.delete') }}</span>
           </button>
         </div>
 
@@ -135,10 +135,10 @@ const { t } = useI18n({ useScope: 'global' })
           <span
             v-for="badge in activeRuleBadges"
             :key="badge.kind"
-            class="v2-pill text-[11px] font-mono max-w-xs truncate"
+            class="v2-pill text-[11px] max-w-full sm:max-w-xs truncate"
             :title="`${t('detail.ruleKinds.' + badge.kind)}: ${badge.value}`"
           >
-            {{ t('detail.ruleKinds.' + badge.kind) }}: {{ badge.value }}
+            {{ t('detail.ruleKinds.' + badge.kind) }}: <span class="font-mono">{{ badge.value }}</span>
           </span>
         </div>
       </div>

@@ -49,7 +49,7 @@ const { t } = useI18n()
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="text-sm font-bold text-[var(--v2-ink)] truncate">{{ channel.name }}</span>
-            <span class="v2-pill font-mono text-[10px]">{{ channelTypeLabel(channel.type) }}</span>
+            <span class="v2-pill text-[10px]">{{ channelTypeLabel(channel.type) }}</span>
             <span
               class="text-[10px] font-semibold px-2 py-0.5 rounded-full"
               :class="channel.enabled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-zinc-500/15 text-zinc-400'"

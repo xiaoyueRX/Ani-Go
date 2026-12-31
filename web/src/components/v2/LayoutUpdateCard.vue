@@ -19,7 +19,7 @@ const { t } = useI18n()
 
 <template>
   <!-- 新版本提示浮窗（挂载在共享堆叠容器内，避免 375px 下与 Toast 重叠） -->
-  <div class="pointer-events-auto v2-panel border border-[var(--v2-accent)]/35 shadow-2xl p-4 flex flex-col gap-3 w-[calc(100vw-2rem)] sm:w-auto sm:min-w-[280px] max-w-sm">
+  <div class="pointer-events-auto v2-panel border border-[var(--v2-accent)]/35 shadow-2xl p-4 flex flex-col gap-3 w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] sm:w-auto sm:min-w-[280px] sm:max-w-sm">
     <div class="flex items-start justify-between gap-3">
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-9 h-9 rounded-lg bg-[var(--v2-accent)]/15 text-[var(--v2-accent)] flex items-center justify-center shrink-0">

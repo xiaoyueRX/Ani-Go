@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { ChevronLeft, RefreshCw, AlertTriangle } from 'lucide-vue-next'
+import { ChevronLeft, RefreshCw, AlertTriangle, X } from 'lucide-vue-next'
 
 defineProps<{
   loading: boolean
@@ -11,6 +11,7 @@ defineProps<{
 const emit = defineEmits<{
   (e: 'back'): void
   (e: 'refresh'): void
+  (e: 'dismiss-action-error'): void
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -29,8 +30,19 @@ const { t } = useI18n({ useScope: 'global' })
     </div>
   </div>
 
-  <div v-if="actionError" role="alert" class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 px-4 py-3 text-xs font-medium break-words">
-    {{ actionError }}
+  <div v-if="actionError" role="alert" class="v2-panel border-red-500/35 bg-red-500/10 text-red-400 px-4 py-3 flex items-start justify-between gap-3 text-xs font-medium break-words">
+    <div class="flex items-start gap-2 min-w-0 flex-1">
+      <AlertTriangle :size="15" class="shrink-0 mt-0.5" />
+      <span class="min-w-0 break-words">{{ actionError }}</span>
+    </div>
+    <button
+      type="button"
+      class="p-1 -m-1 rounded hover:bg-red-500/20 transition-colors shrink-0"
+      :aria-label="t('common.close')"
+      @click="emit('dismiss-action-error')"
+    >
+      <X :size="14" />
+    </button>
   </div>
 
   <div v-if="error" role="alert" class="max-w-3xl mx-auto">

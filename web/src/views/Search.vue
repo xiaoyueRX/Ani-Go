@@ -78,12 +78,12 @@ void usedAI; void subscribedIdMap; void saveSubscription
 </script>
 
 <template>
-  <div class="space-y-5 pb-16">
+  <div class="space-y-5">
     <header class="app-page-header v2-panel p-4 sm:p-5">
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2.5 flex-wrap">
           <h1 class="app-page-title">{{ $t('search.title') }}</h1>
-          <span v-if="results.length > 0" class="v2-pill font-mono text-xs">{{ $t('search.resultsCount', { count: results.length }) }}</span>
+          <span v-if="results.length > 0" class="v2-pill tabular-nums text-xs">{{ $t('search.resultsCount', { count: results.length }) }}</span>
         </div>
         <p class="app-page-subtitle">{{ $t('search.subtitle') }}</p>
       </div>

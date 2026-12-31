@@ -47,7 +47,7 @@ function onModeChange(value: 'all_stalled' | 'mark_failed') {
     @click.self="!submitting && emit('close')"
   >
     <div class="fixed inset-0 bg-black/60 backdrop-blur-xs" @click="!submitting && emit('close')"></div>
-    <div class="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--v2-border-strong)] bg-[var(--v2-surface)] p-5 text-[var(--v2-ink)] shadow-2xl space-y-4">
+    <div class="relative z-10 w-full max-w-lg max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl border border-[var(--v2-border-strong)] bg-[var(--v2-surface)] p-5 text-[var(--v2-ink)] shadow-2xl space-y-4">
       <div class="space-y-1">
         <h3 id="stalled-cleanup-title" class="text-base font-bold text-[var(--v2-ink)]">{{ t('detail.stalledCleanup.title') }}</h3>
         <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">{{ t('detail.stalledCleanup.desc') }}</p>
@@ -92,7 +92,7 @@ function onModeChange(value: 'all_stalled' | 'mark_failed') {
       <div v-else-if="items.length === 0" class="py-4 text-center text-xs text-[var(--v2-ink-muted)]">
         {{ t('detail.stalledCleanup.empty') }}
       </div>
-      <div v-else class="max-h-52 overflow-y-auto rounded-xl border border-[var(--v2-border)] divide-y divide-[var(--v2-border)]">
+      <div v-else class="max-h-52 overflow-y-auto overscroll-contain rounded-xl border border-[var(--v2-border)] divide-y divide-[var(--v2-border)]">
         <div v-for="item in items" :key="item.id" class="px-3 py-2 flex items-center justify-between gap-2 text-xs">
           <div class="min-w-0 truncate">
             <span class="font-mono text-[var(--v2-accent)] mr-1.5">S{{ item.season || 1 }}E{{ item.number }}</span>

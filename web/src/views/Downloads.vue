@@ -67,7 +67,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5 pb-16">
+  <div class="space-y-3 sm:space-y-4 pb-2">
     <DownloadsHeaderBar
       :task-count="tasks.length" v-model:auto-refresh="autoRefresh" :busy="activeReads > 0"
       :can-pause-all="tasks.some(task => task.can_pause)" :can-resume-all="tasks.some(task => task.can_resume)"

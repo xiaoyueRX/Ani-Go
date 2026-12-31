@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Check, Pause, Play, AlertTriangle, Trash2, User, History } from 'lucide-vue-next'
+import { Check, Loader2, Pause, Play, AlertTriangle, Trash2, User, History } from 'lucide-vue-next'
 import { useSubscriptionCover, type SubscriptionCoverTarget } from '../composables/useSubscriptionCover'
 import SubscriptionCardPoster from './subscription/SubscriptionCardPoster.vue'
 
@@ -115,7 +115,7 @@ const progressBarColor = computed(() => {
           type="button"
           class="w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-red-500 hover:border-red-500 shadow transition-colors cursor-pointer"
           :aria-label="$t('common.delete')" :disabled="deleting || pending" @click="emit('delete')"
-        ><span v-if="deleting" class="loading loading-spinner loading-xs"></span><Trash2 v-else :size="13" /></button>
+        ><Loader2 v-if="deleting" :size="13" class="animate-spin" /><Trash2 v-else :size="13" /></button>
       </div>
 
       <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0 mt-auto">

@@ -2,7 +2,7 @@
 import { useSubscriptionFormState } from '../composables/useSubscriptionFormState'
 import SubscriptionRssPreviewPanel from '../components/subscription/SubscriptionRssPreviewPanel.vue'
 import SubscriptionFormFields from '../components/subscription/SubscriptionFormFields.vue'
-import { ChevronLeft, Plus, AlertTriangle, X, Rss, FolderOutput, FileEdit } from 'lucide-vue-next'
+import { ChevronLeft, Loader2, Plus, AlertTriangle, X, Rss, FolderOutput, FileEdit } from 'lucide-vue-next'
 
 const {
   router, mode, titleCN, season, animeType, subgroupName, bangumiId,
@@ -14,7 +14,7 @@ const {
 </script>
 
 <template>
-  <div class="max-w-3xl mx-auto space-y-5 pb-16">
+  <div class="max-w-3xl mx-auto space-y-5">
     <section class="v2-panel p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div class="min-w-0">
         <h1 class="text-lg sm:text-xl font-bold tracking-tight text-[var(--v2-ink)]">{{ $t('form.title') }}</h1>
@@ -88,7 +88,7 @@ const {
         <div class="pt-2 flex justify-end gap-2">
           <button type="button" class="v2-btn v2-btn-ghost" @click="router.push('/subscriptions')">{{ $t('common.cancel') }}</button>
           <button type="submit" class="v2-btn v2-btn-primary px-6" :disabled="loading">
-            <span v-if="loading" class="loading loading-spinner loading-xs"></span>
+            <Loader2 v-if="loading" :size="15" class="animate-spin" />
             <template v-else><Plus :size="15" /><span>{{ $t('form.submit') }}</span></template>
           </button>
         </div>

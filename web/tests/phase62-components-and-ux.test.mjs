@@ -115,6 +115,7 @@ test('Phase 62A: Top 4 表单控件无障碍标签完整且 zh.ts / en.ts 100% �
     'src/components/RemoteRelayTransferModeFields.vue',
     'src/components/subscription/SubscriptionFormFields.vue',
     'src/components/settings/SettingsAccountTab.vue',
+    'src/components/settings/SettingsPasswordForm.vue',
   ]
   let labeledCount = 0
   for (const rel of formFiles) {

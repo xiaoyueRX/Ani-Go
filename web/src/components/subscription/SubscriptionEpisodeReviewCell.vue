@@ -106,7 +106,7 @@ const { t } = useI18n({ useScope: 'global' })
   <span v-else-if="episodeTaskState(ep) === 'present'" class="text-xs text-[var(--v2-ink-muted)]">
     {{ t('detail.tasks.present') }}
   </span>
-  <span v-else class="text-[11px] font-mono text-[var(--v2-ink-subtle)]">
+  <span v-else class="text-[11px] text-[var(--v2-ink-subtle)]">
     {{ t('detail.logs.integrity.verified') }}
   </span>
 </template>

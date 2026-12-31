@@ -85,8 +85,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="space-y-5 pb-16 min-w-0">
-    <section class="v2-panel p-4 sm:p-5 space-y-4 min-w-0">
+  <div class="space-y-3 sm:space-y-5 min-w-0" :class="batchMode ? 'pb-24 sm:pb-16' : 'pb-2'">
+    <section class="v2-panel p-3 sm:p-5 space-y-2.5 sm:space-y-4 min-w-0">
       <ScheduleToolbar
         :is-offline-mode="isOfflineMode" :schedule-source="scheduleSource"
         :is-yuc-plugin-enabled="isYucPluginEnabled" :active-tab="activeTab"

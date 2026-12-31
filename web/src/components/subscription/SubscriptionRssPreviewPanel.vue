@@ -61,7 +61,7 @@ const emit = defineEmits<{
           <CheckCircle2 :size="14" class="text-emerald-400" />
           <span>{{ rssPreview.feed?.title || $t('form.rss.feedReady') }}</span>
         </span>
-        <span class="v2-pill font-mono text-[11px]">{{ $t('form.rss.matchedCount', { count: rssPreview.total ?? rssPreview.items?.length ?? 0 }) }}</span>
+        <span class="v2-pill tabular-nums text-[11px]">{{ $t('form.rss.matchedCount', { count: rssPreview.total ?? rssPreview.items?.length ?? 0 }) }}</span>
       </div>
 
       <div v-if="rssSubgroups.length" class="flex flex-wrap items-center gap-1.5 text-[11px]">

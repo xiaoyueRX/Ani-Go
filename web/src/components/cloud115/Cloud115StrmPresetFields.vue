@@ -30,9 +30,10 @@ function onPresetChange(event: Event) {
 </script>
 
 <template>
-  <label class="block">
-    <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmPreset') }}</span>
+  <div class="block">
+    <label for="cloud115-strm-preset" class="mb-1 block font-semibold">{{ t('settings.cloud115.strmPreset') }}</label>
     <select
+      id="cloud115-strm-preset"
       :value="config.preset"
       class="v2-input v2-input-sm w-full"
       :disabled="busy"
@@ -42,13 +43,14 @@ function onPresetChange(event: Event) {
       <option value="openlist">{{ t('settings.cloud115.strmPresetOpenList') }}</option>
       <option value="custom">{{ t('settings.cloud115.strmPresetCustom') }}</option>
     </select>
-  </label>
+  </div>
 
-  <label v-if="config.preset !== 'custom'" class="block">
-    <span class="mb-1 block font-semibold">
+  <div v-if="config.preset !== 'custom'" class="block">
+    <label for="cloud115-strm-base-prefix" class="mb-1 block font-semibold">
       {{ config.preset === 'local_mount' ? t('settings.cloud115.strmBasePrefixLocal') : t('settings.cloud115.strmBasePrefixOpenList') }}
-    </span>
+    </label>
     <input
+      id="cloud115-strm-base-prefix"
       :value="config.base_prefix"
       type="text"
       :placeholder="config.preset === 'local_mount' ? '/mnt/115' : 'http://127.0.0.1:5244/d/115'"
@@ -58,10 +60,11 @@ function onPresetChange(event: Event) {
       class="v2-input v2-input-sm w-full"
       @input="onTextField('base_prefix', $event)"
     />
-  </label>
-  <label v-else class="block">
-    <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmTemplateLabel') }}</span>
+  </div>
+  <div v-else class="block">
+    <label for="cloud115-strm-url-template" class="mb-1 block font-semibold">{{ t('settings.cloud115.strmTemplateLabel') }}</label>
     <input
+      id="cloud115-strm-url-template"
       :value="config.url_template"
       type="text"
       placeholder="http://127.0.0.1:8095/redirect?pick_code={pick_code}"
@@ -72,12 +75,13 @@ function onPresetChange(event: Event) {
       @input="onTextField('url_template', $event)"
     />
     <span class="mt-1 block text-[11px] text-[var(--v2-ink-muted)]">{{ t('settings.cloud115.strmTemplateHint') }}</span>
-  </label>
+  </div>
 
   <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-    <label class="block">
-      <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmStripPrefix') }}</span>
+    <div class="block">
+      <label for="cloud115-strm-strip-prefix" class="mb-1 block font-semibold">{{ t('settings.cloud115.strmStripPrefix') }}</label>
       <input
+        id="cloud115-strm-strip-prefix"
         :value="config.strip_prefix"
         type="text"
         :placeholder="placeholder ?? t('settings.cloud115.strmStripPrefixPlaceholder')"
@@ -87,10 +91,11 @@ function onPresetChange(event: Event) {
         class="v2-input v2-input-sm w-full"
         @input="onTextField('strip_prefix', $event)"
       />
-    </label>
-    <label class="block">
-      <span class="mb-1 block font-semibold">{{ t('settings.cloud115.strmOutputDir') }}</span>
+    </div>
+    <div class="block">
+      <label for="cloud115-strm-output-dir" class="mb-1 block font-semibold">{{ t('settings.cloud115.strmOutputDir') }}</label>
       <input
+        id="cloud115-strm-output-dir"
         :value="config.output_dir"
         type="text"
         placeholder=""
@@ -100,25 +105,27 @@ function onPresetChange(event: Event) {
         class="v2-input v2-input-sm w-full"
         @input="onTextField('output_dir', $event)"
       />
-    </label>
+    </div>
   </div>
 
   <div class="flex flex-wrap gap-4">
-    <label v-if="config.preset === 'openlist'" class="flex items-center gap-1.5 cursor-pointer">
+    <label v-if="config.preset === 'openlist'" for="cloud115-strm-url-encode" class="flex items-center gap-1.5 cursor-pointer">
       <input
+        id="cloud115-strm-url-encode"
         :checked="config.url_encode"
         type="checkbox"
-        class="checkbox checkbox-xs"
+        class="h-3.5 w-3.5 rounded border border-[var(--v2-border-strong)] accent-[var(--v2-accent)] cursor-pointer"
         :disabled="busy"
         @change="onCheckboxField('url_encode', $event)"
       />
       <span>{{ t('settings.cloud115.strmUrlEncode') }}</span>
     </label>
-    <label class="flex items-center gap-1.5 cursor-pointer">
+    <label for="cloud115-strm-overwrite" class="flex items-center gap-1.5 cursor-pointer">
       <input
+        id="cloud115-strm-overwrite"
         :checked="config.overwrite"
         type="checkbox"
-        class="checkbox checkbox-xs"
+        class="h-3.5 w-3.5 rounded border border-[var(--v2-border-strong)] accent-[var(--v2-accent)] cursor-pointer"
         :disabled="busy"
         @change="onCheckboxField('overwrite', $event)"
       />

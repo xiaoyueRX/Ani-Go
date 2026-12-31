@@ -42,7 +42,7 @@ const emit = defineEmits<{
               {{ $t('schedule.todayBadge') }}
             </span>
           </div>
-          <span class="text-xs font-mono text-[var(--v2-ink-subtle)]">{{ day.items.length }} {{ $t('schedule.entriesUnit') }}</span>
+          <span class="text-xs text-[var(--v2-ink-subtle)]"><span class="font-mono tabular-nums">{{ day.items.length }}</span> {{ $t('schedule.entriesUnit') }}</span>
         </div>
 
         <div class="grid gap-3.5 sm:gap-4 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">

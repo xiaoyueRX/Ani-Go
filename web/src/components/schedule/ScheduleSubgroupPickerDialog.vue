@@ -1,5 +1,8 @@
 <script setup lang="ts">
-defineProps<{
+import { ref } from 'vue'
+import { useFocusTrap } from '../../composables/useFocusTrap'
+
+const props = defineProps<{
   open: boolean
   title: string
   subtitle?: string
@@ -21,14 +24,37 @@ const emit = defineEmits<{
   (e: 'cancel'): void
   (e: 'confirm'): void
 }>()
+
+const dialogRef = ref<HTMLElement | null>(null)
+useFocusTrap(dialogRef, {
+  active: () => props.open,
+  onEscape: () => emit('cancel'),
+})
 </script>
 
 <template>
-  <dialog :class="['modal', dialogClass, { 'modal-open': open }]" :data-testid="testId" @cancel.prevent="emit('cancel')">
-    <div class="modal-box w-[calc(100vw-2rem)] sm:w-full max-w-sm max-h-[90vh] overflow-y-auto">
-      <h3 class="text-base font-bold mb-1">{{ title }}</h3>
+  <div
+    v-if="open"
+    :class="['fixed inset-0 z-[120] flex items-center justify-center p-4', dialogClass]"
+    :data-testid="testId"
+  >
+    <button
+      type="button"
+      class="fixed inset-0 bg-black/60 backdrop-blur-xs border-0 cursor-default"
+      :aria-label="$t('common.close')"
+      @click="emit('cancel')"
+    ></button>
+    <div
+      ref="dialogRef"
+      role="dialog"
+      aria-modal="true"
+      :aria-labelledby="`${testId}-title`"
+      tabindex="-1"
+      class="relative z-10 w-[calc(100vw-2rem)] sm:w-full max-w-sm max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl border border-[var(--v2-border-strong)] bg-[var(--v2-surface)] p-5 shadow-2xl focus:outline-none"
+    >
+      <h3 :id="`${testId}-title`" class="text-base font-bold text-[var(--v2-ink)] mb-1">{{ title }}</h3>
       <p v-if="subtitle" class="text-xs text-[var(--v2-ink-muted)] mb-4" :class="{ truncate: !showClear }">{{ subtitle }}</p>
-      <div class="space-y-1.5 max-h-48 overflow-y-auto mb-3">
+      <div class="space-y-1.5 max-h-48 overflow-y-auto overscroll-contain mb-3">
         <button
           v-for="name in commonSubgroups"
           :key="name"
@@ -42,8 +68,10 @@ const emit = defineEmits<{
       </div>
       <div class="flex gap-2 mb-4">
         <input
+          :id="`${testId}-custom-input`"
           :value="customSubgroupInput"
           type="text"
+          :aria-label="$t('schedule.picker.customPlaceholder')"
           :placeholder="$t('schedule.picker.customPlaceholder')"
           class="v2-input h-8 text-xs flex-1 min-w-0"
           @input="emit('update:customSubgroupInput', ($event.target as HTMLInputElement).value)"
@@ -74,6 +102,5 @@ const emit = defineEmits<{
         </div>
       </div>
     </div>
-    <div class="modal-backdrop" @click="emit('cancel')"></div>
-  </dialog>
+  </div>
 </template>

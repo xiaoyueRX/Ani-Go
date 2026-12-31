@@ -131,7 +131,7 @@ test('Phase 60A: 375px 窄屏防溢出与 zh/en i18n 100% 键对称守护', () =
     assert.doesNotMatch(src, /\bw-\[(?:4\d\d|5\d\d|6\d\d|7\d\d|8\d\d)px\]/, `${rel} 不应使用超宽固定像素宽度`)
   }
   assert.ok(read('src/components/RemoteRelayHeader.vue').includes('w-full sm:w-auto'), 'RemoteRelayHeader 按钮组需适配 375px')
-  assert.ok(read('src/components/settings/SettingsMigrateModal.vue').includes('max-h-[90vh] overflow-y-auto'), 'SettingsMigrateModal 需支持窄屏纵向滚动')
+  assert.ok(read('src/components/settings/SettingsMigrateModal.vue').includes('max-h-[90dvh] overflow-y-auto'), 'SettingsMigrateModal 需支持窄屏纵向滚动')
 
   assert.deepEqual(collectLeafKeys(zh), collectLeafKeys(en), 'zh.ts 与 en.ts 必须 100% 键对称')
 })

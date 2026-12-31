@@ -25,10 +25,10 @@ const emit = defineEmits<{
 
 <template>
   <!-- 移动端横向标签条（带左右渐变遮罩提示可横滑） -->
-  <div class="lg:hidden w-full relative sticky top-14 z-20">
+  <div class="lg:hidden w-full sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-20">
     <div class="pointer-events-none absolute inset-y-0 left-0 w-5 rounded-l-xl bg-gradient-to-r from-[var(--v2-surface)] to-transparent z-10"></div>
     <div class="pointer-events-none absolute inset-y-0 right-0 w-5 rounded-r-xl bg-gradient-to-l from-[var(--v2-surface)] to-transparent z-10"></div>
-    <div class="w-full overflow-x-auto no-scrollbar flex items-center gap-1.5 v2-panel p-1.5 px-3">
+    <div class="w-full overflow-x-auto overscroll-x-contain touch-pan-x no-scrollbar flex items-center gap-1.5 v2-panel p-1.5 px-3">
       <button
         v-for="tab in allFlatTabs"
         :key="tab.key"

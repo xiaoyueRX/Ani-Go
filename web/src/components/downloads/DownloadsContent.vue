@@ -39,7 +39,7 @@ const emit = defineEmits<{
     @configure="emit('configure')"
     @retry="emit('retry')"
   />
-  <DownloadsStateView v-else-if="error" mode="error" :error="error" @dismiss-error="emit('dismissError')" />
+  <DownloadsStateView v-else-if="error" mode="error" :error="error" @retry="emit('retry')" @dismiss-error="emit('dismissError')" />
   <DownloadsStateView v-else-if="loading && totalTasks === 0" mode="loading" />
   <DownloadsStateView v-else-if="filteredTasks.length === 0" mode="empty" :has-active-filter="hasActiveFilter" />
 

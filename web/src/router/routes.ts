@@ -1,4 +1,12 @@
-import type { RouteRecordRaw } from 'vue-router'
+import type { RouteMeta, RouteRecordRaw } from 'vue-router'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    sourceModule?: string
+    isSubPage?: boolean
+    hideBottomNav?: boolean
+  }
+}
 
 const pages = {
   Login: () => import('../views/Login.vue'),
@@ -12,9 +20,12 @@ const pages = {
   SettingsPage: () => import('../views/SettingsPage.vue'),
 }
 
-function view(name: keyof typeof pages) {
-  return { component: pages[name], meta: { sourceModule: `src/views/${name}.vue` } }
+function view(name: keyof typeof pages, extraMeta: RouteMeta = {}) {
+  return { component: pages[name], meta: { sourceModule: `src/views/${name}.vue`, ...extraMeta } }
 }
+
+const primaryMeta: RouteMeta = { isSubPage: false, hideBottomNav: false }
+const subPageMeta: RouteMeta = { isSubPage: true, hideBottomNav: true }
 
 export const routes: RouteRecordRaw[] = [
   {
@@ -30,40 +41,42 @@ export const routes: RouteRecordRaw[] = [
         path: '',
         redirect: '/schedule',
       },
+      // 一级主导航页面（显示移动端底栏）
       {
         path: 'schedule',
         name: 'schedule',
-        ...view('Schedule'),
+        ...view('Schedule', primaryMeta),
       },
       {
         path: 'subscriptions',
         name: 'subscriptions',
-        ...view('Subscriptions'),
+        ...view('Subscriptions', primaryMeta),
       },
       {
         path: 'search',
         name: 'search',
-        ...view('Search'),
+        ...view('Search', primaryMeta),
       },
+      // 二级子页面（隐藏移动端底栏）
       {
         path: 'subscriptions/new',
         name: 'subscription-create',
-        ...view('SubscriptionForm'),
+        ...view('SubscriptionForm', subPageMeta),
       },
       {
         path: 'subscriptions/:id',
         name: 'subscription-detail',
-        ...view('SubscriptionDetail'),
+        ...view('SubscriptionDetail', subPageMeta),
       },
       {
         path: 'downloads',
         name: 'downloads',
-        ...view('Downloads'),
+        ...view('Downloads', primaryMeta),
       },
       {
         path: 'settings',
         name: 'settings',
-        ...view('SettingsPage'),
+        ...view('SettingsPage', primaryMeta),
       },
     ],
   },

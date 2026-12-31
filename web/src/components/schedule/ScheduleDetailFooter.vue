@@ -36,7 +36,7 @@ const emit = defineEmits<{
         <Loader2 v-if="modalSubscribing" :size="14" class="animate-spin shrink-0" />
         <Check v-else :size="14" class="shrink-0" />
         <span class="truncate">{{ modalSubscribing ? $t('schedule.modal.subscribing') : $t('schedule.modal.directSub') }}</span>
-        <span v-if="!modalSubscribing && modalSelectedSubgroupsCount > 0" class="font-mono text-[11px] opacity-85 shrink-0">({{ modalSelectedSubgroupsCount }})</span>
+        <span v-if="!modalSubscribing && modalSelectedSubgroupsCount > 0" class="font-mono tabular-nums text-[11px] opacity-85 shrink-0">({{ modalSelectedSubgroupsCount }})</span>
       </button>
       <button type="button" class="v2-btn shrink-0 px-2.5 sm:px-3" :title="$t('schedule.modal.customRules')" :aria-label="$t('schedule.modal.customRules')" @click="emit('openCustomForm')">
         <SlidersHorizontal :size="14" />

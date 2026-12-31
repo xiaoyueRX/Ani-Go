@@ -81,7 +81,7 @@ const emit = defineEmits<{
     <!-- 批量浮动操作栏（375px 紧凑排布，不遮挡首条结果） -->
     <div
       v-if="batchMode && filteredResults.length > 0"
-      class="sticky top-14 sm:top-18 z-30 v2-panel border-[var(--v2-accent)]/40 p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shadow-xl"
+      class="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] lg:top-18 z-30 v2-panel border-[var(--v2-accent)]/40 p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shadow-xl"
       data-testid="search-batch-bar"
     >
       <div class="flex items-center gap-2 sm:gap-3">
@@ -89,7 +89,7 @@ const emit = defineEmits<{
           <component :is="allVisibleSelected ? CheckSquare : Square" :size="14" class="text-[var(--v2-accent)]" />
           <span>{{ allVisibleSelected ? $t('search.action.deselectAll') : $t('search.action.selectAll') }}</span>
         </button>
-        <span class="v2-pill font-mono text-xs">{{ $t('search.action.selectedCount', { count: selectedItems.length }) }}</span>
+        <span class="v2-pill tabular-nums text-xs">{{ $t('search.action.selectedCount', { count: selectedItems.length }) }}</span>
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">

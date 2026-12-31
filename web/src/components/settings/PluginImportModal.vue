@@ -30,7 +30,7 @@ onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey)
       role="dialog"
       aria-modal="true"
       tabindex="-1"
-      class="v2-panel w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5 shadow-2xl border border-[var(--v2-border-strong)] focus:outline-none"
+      class="v2-panel w-full max-w-2xl max-h-[90dvh] overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-5 shadow-2xl border border-[var(--v2-border-strong)] focus:outline-none"
     >
       <div class="flex items-center justify-between gap-3">
         <div>

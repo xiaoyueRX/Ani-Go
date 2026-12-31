@@ -95,7 +95,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="space-y-5 pb-16">
+  <div class="space-y-5">
     <SettingsHeaderBanners
       :current-version="currentVersion"
       :loading="loading"
@@ -113,10 +113,15 @@ defineExpose({
       <SettingsTabNav :active-tab="activeTab" :all-flat-tabs="allFlatTabs" :tab-groups="tabGroups" @select="activeTab = $event" />
 
       <div class="flex-1 min-w-0 w-full space-y-5">
-        <div v-if="tabSwitching" data-testid="settings-tab-skeleton" class="v2-panel p-5 sm:p-6 space-y-3 animate-pulse">
-          <div class="h-4 w-36 rounded bg-[var(--v2-surface-2)]"></div>
-          <div class="h-3 w-56 rounded bg-[var(--v2-surface-2)]"></div>
-          <div class="h-10 rounded-lg bg-[var(--v2-surface-2)]"></div>
+        <div v-if="tabSwitching" data-testid="settings-tab-skeleton" class="v2-panel p-5 sm:p-6 space-y-4 animate-pulse">
+          <div class="space-y-2 border-b border-[var(--v2-border)] pb-3">
+            <div class="h-4 w-36 rounded bg-[var(--v2-surface-2)]"></div>
+            <div class="h-3 w-56 max-w-full rounded bg-[var(--v2-surface-2)]"></div>
+          </div>
+          <div class="grid gap-3">
+            <div class="h-10 rounded-lg bg-[var(--v2-surface-2)]"></div>
+            <div class="h-10 rounded-lg bg-[var(--v2-surface-2)]"></div>
+          </div>
         </div>
         <div :class="{ 'opacity-60 pointer-events-none transition-opacity': tabSwitching }" class="space-y-5">
           <ThemeAppearancePanel v-if="activeTab === 'appearance'" />
@@ -132,8 +137,8 @@ defineExpose({
             </div>
             <p class="text-xs text-[var(--v2-ink-muted)] leading-relaxed">{{ $t('settings.ai.warningDesc') }}</p>
             <div class="flex flex-wrap items-center gap-2 pt-1">
-              <span class="v2-pill !h-auto !whitespace-normal max-w-full py-1 leading-snug font-mono text-[11px] border-amber-500/30 text-amber-400">{{ $t('settings.ai.badgeRecommend') }}: DeepSeek-V3 / Gemini 2.0 Flash / Ollama</span>
-              <span class="v2-pill !h-auto !whitespace-normal max-w-full py-1 leading-snug font-mono text-[11px] border-amber-500/30 text-amber-400">{{ $t('settings.ai.badgeProtection') }}</span>
+              <span class="v2-pill !h-auto !whitespace-normal max-w-full py-1 leading-snug text-[11px] border-amber-500/30 text-amber-400">{{ $t('settings.ai.badgeRecommend') }}: DeepSeek-V3 / Gemini 2.0 Flash / Ollama</span>
+              <span class="v2-pill !h-auto !whitespace-normal max-w-full py-1 leading-snug text-[11px] border-amber-500/30 text-amber-400">{{ $t('settings.ai.badgeProtection') }}</span>
             </div>
           </div>
 

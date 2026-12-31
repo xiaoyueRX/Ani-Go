@@ -43,7 +43,7 @@ const emit = defineEmits<{
     </div>
   </div>
 
-  <div v-else class="space-y-2 max-h-72 overflow-y-auto pr-0.5" :class="{ 'ring-2 ring-[var(--v2-accent)]/60 rounded-xl p-1 -m-1 transition-all': highlightSearchGroups }">
+  <div v-else class="space-y-2 max-h-72 overflow-y-auto overscroll-contain pr-0.5" :class="{ 'ring-2 ring-[var(--v2-accent)]/60 rounded-xl p-1 -m-1 transition-all': highlightSearchGroups }">
     <label
       v-for="g in filteredSubgroups"
       :key="g.rss_url"

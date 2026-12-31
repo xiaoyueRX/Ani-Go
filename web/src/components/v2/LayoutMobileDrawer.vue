@@ -15,6 +15,7 @@ interface NavItem {
 defineProps<{
   isOpen: boolean
   nav: NavItem[]
+  currentVersion?: string
   unreadAlertCount: number
   currentTheme: 'anigo-dark' | 'anigo-light'
   themeLabel: string
@@ -47,14 +48,15 @@ const { t, locale } = useI18n()
         role="dialog"
         aria-modal="true"
         aria-label="Ani-Go Navigation"
-        class="relative w-72 max-w-[82vw] h-full bg-[var(--v2-surface)] border-r border-[var(--v2-border-strong)] shadow-2xl flex flex-col z-10"
+        class="relative w-72 max-w-[82vw] h-full pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] bg-[var(--v2-surface)] border-r border-[var(--v2-border-strong)] shadow-2xl flex flex-col z-10"
       >
-        <div class="h-14 px-4 border-b border-[var(--v2-border)] flex items-center justify-between shrink-0">
-          <div class="flex items-center gap-2.5">
-            <img src="/logo.png" alt="Ani-Go" class="w-7 h-7 rounded-lg object-cover border border-[var(--v2-border)]" />
-            <span class="text-base font-bold tracking-tight text-[var(--v2-ink)]">Ani-Go</span>
+        <div class="h-14 px-4 border-b border-[var(--v2-border)] flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <img src="/logo.png" alt="Ani-Go" class="w-7 h-7 shrink-0 rounded-lg object-cover border border-[var(--v2-border)]" />
+            <span class="shrink-0 text-base font-bold tracking-tight text-[var(--v2-ink)]">Ani-Go</span>
+            <span v-if="currentVersion" :title="currentVersion" class="v2-pill font-mono text-[10px] min-w-0 max-w-[110px] truncate">{{ currentVersion }}</span>
           </div>
-          <button type="button" class="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-[var(--v2-surface-2)]" @click="emit('close')" :aria-label="t('common.close')">
+          <button type="button" class="w-8 h-8 shrink-0 rounded-lg flex items-center justify-center hover:bg-[var(--v2-surface-2)]" @click="emit('close')" :aria-label="t('common.close')">
             <X :size="17" />
           </button>
         </div>

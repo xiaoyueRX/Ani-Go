@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Search, X, Sparkles, Info, AlertTriangle, RefreshCw } from 'lucide-vue-next'
+import { Loader2, Search, X, Sparkles, Info, AlertTriangle, RefreshCw } from 'lucide-vue-next'
 import SearchSourceToggles from './SearchSourceToggles.vue'
 
 export interface SourceToggleDef {
@@ -73,7 +73,7 @@ defineExpose({
           :disabled="loading || !query.trim()"
           @click="emit('search')"
         >
-          <span v-if="loading" class="loading loading-spinner loading-xs"></span>
+          <Loader2 v-if="loading" :size="15" class="animate-spin" />
           <template v-else>
             <Search :size="15" />
             <span>{{ $t('search.execute') }}</span>

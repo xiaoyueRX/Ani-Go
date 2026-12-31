@@ -93,8 +93,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="space-y-6 pb-24">
-    <SubscriptionDetailStatusBar :loading="loading" :action-error="actionError" :error="error" @back="returnToList" @refresh="fetchDetail" />
+  <div class="space-y-6 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+    <SubscriptionDetailStatusBar :loading="loading" :action-error="actionError" :error="error" @back="returnToList" @refresh="fetchDetail" @dismiss-action-error="actionError = ''" />
     <SubscriptionDetailSkeleton v-if="loading && !sub" data-testid="subscription-detail-skeleton" class="space-y-5 animate-pulse" />
 
     <template v-if="sub">

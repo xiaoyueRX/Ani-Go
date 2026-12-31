@@ -29,7 +29,7 @@ const { t } = useI18n()
     <div
       role="dialog"
       aria-modal="true"
-      class="v2-panel w-full max-w-md max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4 shadow-2xl border border-[var(--v2-border-strong)]"
+      class="v2-panel w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 shadow-2xl border border-[var(--v2-border-strong)]"
     >
       <div class="flex items-center justify-between border-b border-[var(--v2-border)] pb-3">
         <h3 class="text-base font-bold text-[var(--v2-ink)]">{{ t('detail.deleteModal.title') }}</h3>

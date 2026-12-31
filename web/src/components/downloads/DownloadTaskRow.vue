@@ -98,16 +98,16 @@ function hasHumanLabel(task: DownloadTask): boolean {
     </div>
 
     <div class="space-y-1.5">
-      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums text-[var(--v2-ink-muted)]">
-        <span>{{ formatSize(task.done) }} / {{ formatSize(task.size) }}</span>
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] tabular-nums text-[var(--v2-ink-muted)]">
+        <span class="font-mono">{{ formatSize(task.done) }} / {{ formatSize(task.size) }}</span>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span v-if="formatEta(task)" class="text-[var(--v2-accent)]">
             {{ $t('downloads.group.eta', { eta: formatEta(task) }) }}
           </span>
-          <span v-if="task.uploaded !== undefined && task.uploaded > 0">{{ $t('downloads.stats.uploaded') }}: {{ formatSize(task.uploaded) }}</span>
-          <span v-if="task.ratio !== undefined">{{ $t('downloads.stats.ratio') }}: <span class="text-emerald-400">{{ task.ratio.toFixed(2) }}</span></span>
-          <span v-if="task.seeding_time && task.seeding_time > 0" class="flex items-center gap-1"><Clock :size="10" /> {{ formatDuration(task.seeding_time) }}</span>
-          <span class="font-bold" :class="calcPercent(task) === 100 ? 'text-emerald-400' : 'text-[var(--v2-accent)]'">{{ calcPercent(task) }}%</span>
+          <span v-if="task.uploaded !== undefined && task.uploaded > 0">{{ $t('downloads.stats.uploaded') }}: <span class="font-mono">{{ formatSize(task.uploaded) }}</span></span>
+          <span v-if="task.ratio !== undefined">{{ $t('downloads.stats.ratio') }}: <span class="font-mono text-emerald-400">{{ task.ratio.toFixed(2) }}</span></span>
+          <span v-if="task.seeding_time && task.seeding_time > 0" class="flex items-center gap-1 font-mono"><Clock :size="10" /> {{ formatDuration(task.seeding_time) }}</span>
+          <span class="font-mono font-bold" :class="calcPercent(task) === 100 ? 'text-emerald-400' : 'text-[var(--v2-accent)]'">{{ calcPercent(task) }}%</span>
         </div>
       </div>
       <div class="h-1.5 w-full bg-[var(--v2-surface-3)] rounded-full overflow-hidden">

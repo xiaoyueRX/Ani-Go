@@ -44,15 +44,15 @@ defineProps<{ ctx: any }>()
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
         <div class="p-3 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)] col-span-2">
           <div class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.customRegexTab.animeTitle') }}</div>
-          <div class="font-bold font-mono truncate mt-0.5" :title="ctx.regexTestResult.title">{{ ctx.regexTestResult.title || '-' }}</div>
+          <div class="font-bold truncate mt-0.5" :title="ctx.regexTestResult.title">{{ ctx.regexTestResult.title || '-' }}</div>
         </div>
         <div class="p-3 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)]">
           <div class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.customRegexTab.subgroup') }}</div>
-          <div class="font-bold font-mono truncate mt-0.5">{{ ctx.regexTestResult.subgroup || $t('settings.p4.unrecognized') }}</div>
+          <div class="font-bold truncate mt-0.5">{{ ctx.regexTestResult.subgroup || $t('settings.p4.unrecognized') }}</div>
         </div>
         <div class="p-3 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)]">
           <div class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.customRegexTab.resolution') }}</div>
-          <div class="font-bold font-mono text-[var(--v2-accent)] mt-0.5">{{ ctx.regexTestResult.resolution || $t('settings.p4.unknown') }}</div>
+          <div class="font-bold text-[var(--v2-accent)] mt-0.5">{{ ctx.regexTestResult.resolution || $t('settings.p4.unknown') }}</div>
         </div>
         <div class="p-3 rounded-lg bg-[var(--v2-surface)] border border-[var(--v2-border)]">
           <div class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.customRegexTab.season') }}</div>

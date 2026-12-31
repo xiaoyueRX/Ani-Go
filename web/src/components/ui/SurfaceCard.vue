@@ -29,11 +29,11 @@ const bodyPaddingClass = computed(() => {
   <section :class="muted ? 'app-surface-muted' : 'app-surface'" class="overflow-hidden">
     <div
       v-if="title || description || $slots.headerActions"
-      class="flex items-start justify-between gap-4 px-4 sm:px-5 py-3.5 border-b border-base-content/8"
+      class="flex items-start justify-between gap-4 px-4 sm:px-5 py-3.5 border-b border-[var(--v2-border)]"
     >
       <div class="min-w-0">
-        <h2 v-if="title" class="text-sm font-semibold text-base-content">{{ title }}</h2>
-        <p v-if="description" class="text-xs text-base-content/60 mt-0.5">{{ description }}</p>
+        <h2 v-if="title" class="text-sm font-semibold text-[var(--v2-ink)]">{{ title }}</h2>
+        <p v-if="description" class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ description }}</p>
       </div>
       <div v-if="$slots.headerActions" class="shrink-0 flex items-center gap-2">
         <slot name="headerActions" />
@@ -46,7 +46,7 @@ const bodyPaddingClass = computed(() => {
 
     <div
       v-if="$slots.footer"
-      class="px-4 sm:px-5 py-3 border-t border-base-content/8 bg-base-200/40"
+      class="px-4 sm:px-5 py-3 border-t border-[var(--v2-border)] bg-[var(--v2-surface-2)]/60"
     >
       <slot name="footer" />
     </div>

@@ -67,7 +67,7 @@ const emit = defineEmits<{
       <div class="absolute inset-0 z-10 bg-gradient-to-t from-black/90 via-black/25 to-transparent"></div>
 
       <div v-if="variant === 'mysub' || subscribed" class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1">
-        <span v-if="stats" class="px-1.5 py-0.5 rounded bg-black/75 font-mono text-[10px] font-bold text-white">
+        <span v-if="stats" class="px-1.5 py-0.5 rounded bg-black/75 font-mono tabular-nums text-[10px] font-bold text-white">
           {{ stats.downloaded }}<span v-if="stats.total">/{{ stats.total }}</span>
         </span>
         <div

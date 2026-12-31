@@ -1,14 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
-import {
-  Calendar, LayoutGrid, Search, Download, Settings,
-  Sun, Moon, Languages, Plus, ArrowRight, Command, Palette
-} from 'lucide-vue-next'
-import { useTheme } from '../../composables/useTheme'
+import { ref } from 'vue'
+import { Search, ArrowRight, Command } from 'lucide-vue-next'
 import { useFocusTrap } from '../../composables/useFocusTrap'
-import { setAppLocale } from '../../i18n'
+import { useCommandPalette } from '../../composables/useCommandPalette'
 
 const props = defineProps<{
   open: boolean
@@ -18,80 +12,19 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
-const router = useRouter()
-const { t, locale } = useI18n()
-const { isDark, toggleTheme } = useTheme()
-
-const keyword = ref('')
 const dialogRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLInputElement | null>(null)
 
-watch(() => props.open, (val) => {
-  if (val) keyword.value = ''
-})
+const { keyword, actions, submitSearch } = useCommandPalette(
+  () => props.open,
+  () => emit('close'),
+)
 
 useFocusTrap(dialogRef, {
   active: () => props.open,
   onEscape: () => emit('close'),
   initialFocus: () => inputRef.value,
 })
-
-const actions = computed(() => {
-  const q = keyword.value.trim().toLowerCase()
-  const base = [
-    { id: 'subscriptions', label: t('nav.subscriptions'), group: t('commandPalette.groupNav'), icon: LayoutGrid, run: () => go('/subscriptions') },
-    { id: 'schedule', label: t('nav.schedule'), group: t('commandPalette.groupNav'), icon: Calendar, run: () => go('/schedule') },
-    { id: 'search', label: t('nav.search'), group: t('commandPalette.groupNav'), icon: Search, run: () => go('/search') },
-    { id: 'downloads', label: t('nav.downloads'), group: t('commandPalette.groupNav'), icon: Download, run: () => go('/downloads') },
-    { id: 'settings', label: t('nav.settings'), group: t('commandPalette.groupNav'), icon: Settings, run: () => go('/settings') },
-    { id: 'new-sub', label: t('commandPalette.newSub'), group: t('commandPalette.groupQuick'), icon: Plus, run: () => go('/subscriptions/new') },
-    {
-      id: 'theme-studio',
-      label: t('commandPalette.themeStudio'),
-      group: t('commandPalette.groupAppearance'),
-      icon: Palette,
-      run: () => {
-        window.dispatchEvent?.(new CustomEvent('anigo-open-theme-studio'))
-        emit('close')
-      },
-    },
-    {
-      id: 'theme',
-      label: isDark.value ? t('nav.themeLight') : t('nav.themeDark'),
-      group: t('commandPalette.groupAppearance'),
-      icon: isDark.value ? Sun : Moon,
-      run: () => { toggleTheme(); emit('close') },
-    },
-    {
-      id: 'lang',
-      label: t('commandPalette.switchLang'),
-      group: t('commandPalette.groupAppearance'),
-      icon: Languages,
-      run: () => {
-        const next = locale.value === 'zh' ? 'en' : 'zh'
-        void setAppLocale(next)
-        emit('close')
-      },
-    },
-  ]
-  if (!q) return base
-  return base.filter(item => item.label.toLowerCase().includes(q) || item.id.includes(q))
-})
-
-function go(path: string) {
-  router.push(path)
-  emit('close')
-}
-
-function submitSearch() {
-  const q = keyword.value.trim()
-  if (q) {
-    router.push({ path: '/search', query: { q } })
-    emit('close')
-    return
-  }
-  actions.value[0]?.run()
-}
 </script>
 
 <template>
@@ -102,9 +35,10 @@ function submitSearch() {
         ref="dialogRef"
         role="dialog"
         aria-modal="true"
-        :aria-label="$t('commandPalette.placeholder')"
+        aria-labelledby="command-palette-title"
         class="relative w-full max-w-lg rounded-2xl bg-[var(--v2-surface)] border border-[var(--v2-border-strong)] shadow-2xl overflow-hidden z-10"
       >
+        <h2 id="command-palette-title" class="sr-only">{{ $t('commandPalette.placeholder') }}</h2>
         <div class="flex items-center gap-3 px-4 h-12 border-b border-[var(--v2-border)]">
           <Search :size="16" class="text-[var(--v2-accent)] shrink-0" />
           <input

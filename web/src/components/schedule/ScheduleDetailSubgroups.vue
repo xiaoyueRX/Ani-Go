@@ -58,7 +58,7 @@ const emit = defineEmits<{
       >
         <div class="flex items-center justify-between gap-2 text-[11px]">
           <p class="font-semibold text-[var(--v2-ink-muted)] min-w-0 truncate">{{ $t('schedule.modal.pickMikanGroup') }}</p>
-          <span v-if="modalSelectedSubgroups.size > 0" class="font-mono text-[var(--v2-accent)] font-semibold shrink-0 whitespace-nowrap">
+          <span v-if="modalSelectedSubgroups.size > 0" class="tabular-nums text-[var(--v2-accent)] font-semibold shrink-0 whitespace-nowrap">
             {{ $t('schedule.modal.selectedCount', { count: modalSelectedSubgroups.size }) }}
           </span>
         </div>
@@ -96,7 +96,7 @@ const emit = defineEmits<{
     >
       <div class="flex items-center justify-between gap-2 text-[11px]">
         <p class="font-semibold text-[var(--v2-ink-muted)] min-w-0 truncate">{{ $t('schedule.modal.quickSubgroups') }}</p>
-        <span v-if="modalSelectedSubgroups.size > 0" class="font-mono text-[var(--v2-accent)] font-semibold shrink-0 whitespace-nowrap">
+        <span v-if="modalSelectedSubgroups.size > 0" class="tabular-nums text-[var(--v2-accent)] font-semibold shrink-0 whitespace-nowrap">
           {{ $t('schedule.modal.selectedCount', { count: modalSelectedSubgroups.size }) }}
         </span>
       </div>

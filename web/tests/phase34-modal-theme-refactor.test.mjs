@@ -21,7 +21,7 @@ test('Phase 34A: NotificationEditorModal slimmed <= 175L and preserves contracts
   const qq = read(qqPath)
 
   // Parent contracts
-  for (const token of ['Escape', 'onBeforeUnmount', 'role="dialog"', 'aria-modal="true"', 'max-h-[90vh] overflow-y-auto', `:aria-label="t('common.close')"`, '<NotificationChannelFields :ctx="ctx" />']) {
+  for (const token of ['Escape', 'onBeforeUnmount', 'role="dialog"', 'aria-modal="true"', 'max-h-[90dvh] overflow-y-auto', `:aria-label="t('common.close')"`, '<NotificationChannelFields :ctx="ctx" />']) {
     assert.ok(modal.includes(token), `NotificationEditorModal.vue missing required token: ${token}`)
   }
 

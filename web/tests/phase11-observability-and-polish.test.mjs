@@ -101,7 +101,7 @@ test('Phase 11 NotificationEditorModal 抽离、弹窗无障碍/ESC 清理与三
     assert.ok(src.includes('onBeforeUnmount'), `${name} 应在 onBeforeUnmount 清理键盘监听`)
     assert.ok(src.includes('role="dialog"'), `${name} 弹窗应包含 role="dialog"`)
     assert.ok(src.includes('aria-modal="true"'), `${name} 弹窗应包含 aria-modal="true"`)
-    assert.ok(src.includes('max-h-[90vh] overflow-y-auto'), `${name} 弹窗应限制 max-h-[90vh] overflow-y-auto`)
+    assert.ok(src.includes('max-h-[90dvh] overflow-y-auto'), `${name} 弹窗应限制 max-h-[90dvh] overflow-y-auto`)
   }
 
   for (const [name, src] of [

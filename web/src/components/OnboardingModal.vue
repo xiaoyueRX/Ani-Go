@@ -48,7 +48,7 @@ useFocusTrap(modalRef, {
 <template>
   <div v-if="show" class="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-6">
     <button type="button" class="absolute inset-0 w-full h-full border-0 bg-black/75 backdrop-blur-md transition-opacity cursor-default" :aria-label="$t('wizard.skipBtn')" @click="skipWizard"></button>
-    <div ref="modalRef" role="dialog" aria-modal="true" aria-labelledby="onboarding-modal-title" class="relative w-full max-w-2xl v2-panel shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in duration-300">
+    <div ref="modalRef" role="dialog" aria-modal="true" aria-labelledby="onboarding-modal-title" class="relative w-full max-w-2xl v2-panel shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] animate-in fade-in zoom-in duration-300">
       <div class="px-6 sm:px-8 pt-6 pb-4 border-b border-[var(--v2-border)] bg-[var(--v2-surface-2)]/70">
         <div class="flex items-center justify-between mb-4">
           <div class="flex items-center gap-3">
@@ -68,7 +68,7 @@ useFocusTrap(modalRef, {
         </div>
       </div>
 
-      <div class="p-6 sm:p-8 overflow-y-auto flex-1 space-y-5">
+      <div class="p-6 sm:p-8 overflow-y-auto overscroll-contain flex-1 space-y-5">
         <div v-if="loadingInit" data-testid="wizard-loading" class="p-3 rounded-xl bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-[var(--v2-ink-muted)] text-xs font-medium flex items-center gap-2 animate-pulse">
           <RefreshCw :size="14" class="animate-spin" /><span>{{ $t("wizard.loadingState") }}</span>
         </div>

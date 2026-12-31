@@ -88,11 +88,11 @@ const nav = computed(() => [
   { path: '/downloads', label: t('nav.downloads'), icon: Download },
   { path: '/settings', label: t('nav.settings'), icon: Settings },
 ])
-const themeLabel = computed(() => (currentTheme.value === 'anigo-dark' ? t('nav.themeLight') : t('nav.themeDark')))
+const themeLabel = computed(() => (currentTheme.value === 'anigo-dark' ? t('nav.themeLight') : t('nav.themeDark'))), showBottomNav = computed(() => !route.meta?.hideBottomNav)
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col bg-[var(--v2-bg)] text-[var(--v2-ink)] antialiased">
+  <div class="min-h-dvh flex flex-col bg-[var(--v2-bg)] text-[var(--v2-ink)] antialiased">
     <LayoutDesktopNav
       :nav="nav" :current-version="currentVersion" :unread-alert-count="unreadAlertCount"
       :current-theme="currentTheme" :theme-label="themeLabel" :username="username"
@@ -110,25 +110,25 @@ const themeLabel = computed(() => (currentTheme.value === 'anigo-dark' ? t('nav.
       @avatar-error="avatarBroken = true" @logout="logout"
     />
     <LayoutAlertBanners :show-default-password-alert="isDefaultPassword && !dismissDefaultPasswordAlert" :show-bgm-token-expired-alert="bgmTokenExpired && !dismissBgmTokenAlert" :cooldown-remaining-sec="bgmCooldownRemainingSec" :auth-cooldown-step="bgmAuthCooldownStep" @dismiss-default-password="dismissDefaultPasswordAlert = true" @dismiss-bgm-token="dismissBgmTokenAlert = true" />
-    <main class="flex-1 px-4 sm:px-6 lg:px-8 pt-6 pb-24 lg:pb-10 max-w-[1440px] mx-auto w-full min-w-0 overflow-x-hidden">
+    <main class="flex-1 pt-6 pb-6 lg:pb-10 pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] sm:pl-[calc(1.5rem+env(safe-area-inset-left,0px))] sm:pr-[calc(1.5rem+env(safe-area-inset-right,0px))] lg:pl-[calc(2rem+env(safe-area-inset-left,0px))] lg:pr-[calc(2rem+env(safe-area-inset-right,0px))] max-w-[1440px] mx-auto w-full min-w-0 overflow-x-clip">
       <router-view v-slot="{ Component }">
         <transition name="page" mode="out-in">
           <component :is="Component" :key="route.name === 'subscription-detail' ? route.params.id as string : undefined" />
         </transition>
       </router-view>
     </main>
-    <footer class="py-5 px-4 text-center text-xs text-[var(--v2-ink-subtle)] mt-auto border-t border-[var(--v2-border)] pb-24 lg:pb-6">
+    <footer class="pt-5 pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] text-center text-xs text-[var(--v2-ink-subtle)] mt-auto border-t border-[var(--v2-border)] lg:pb-6" :class="showBottomNav ? 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]' : 'pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]'">
       <div class="flex items-center justify-center gap-2 flex-wrap">
         <span>Ani-Go &copy; 2026</span><span class="opacity-40">•</span>
         <a href="https://github.com/xiaoyueRX/Ani-Go" target="_blank" rel="noopener noreferrer" class="hover:text-[var(--v2-accent)] transition-colors">GitHub</a>
         <template v-if="currentVersion"><span class="opacity-40">•</span><span class="max-w-full break-all font-mono text-[var(--v2-ink-muted)]">{{ currentVersion }}</span></template>
       </div>
     </footer>
-    <LayoutMobileBottomNav :nav="nav" :current-path="route.path || ''" />
-    <div data-testid="layout-floating-stack" class="fixed bottom-20 lg:bottom-5 right-4 sm:right-5 z-[100] flex flex-col items-end gap-2.5 pointer-events-none">
+    <LayoutMobileBottomNav :nav="nav" :current-path="route.path || ''" :hidden="!showBottomNav" />
+    <div data-testid="layout-floating-stack" class="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] sm:right-[calc(1.25rem+env(safe-area-inset-right,0px))] lg:bottom-5 z-[100] flex flex-col items-end gap-2.5 pointer-events-none" :class="showBottomNav ? 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))]' : 'bottom-[calc(1rem+env(safe-area-inset-bottom,0px))]'">
       <LayoutFloatingOverlays :toasts="toasts" :has-new-version="hasNewVersion" :latest-version="latestVersion" :updating="updating" :update-progress="updateProgress" :can-self-update="canSelfUpdate" @dismiss-update="hasNewVersion = false" @trigger-update="triggerUpdate" />
     </div>
-    <LayoutMobileDrawer :is-open="isDrawerOpen" :nav="nav" :unread-alert-count="unreadAlertCount" :current-theme="currentTheme" :theme-label="themeLabel" :username="username" :resolved-avatar-src="resolvedAvatarSrc" :user-initial="userInitial" @close="closeDrawer" @open-alert-center="openAlertCenter" @open-theme-studio="openThemeStudio" @toggle-theme="toggleTheme" @toggle-language="toggleLanguage" @avatar-error="avatarBroken = true" @logout="logout" />
+    <LayoutMobileDrawer :is-open="isDrawerOpen" :nav="nav" :current-version="currentVersion" :unread-alert-count="unreadAlertCount" :current-theme="currentTheme" :theme-label="themeLabel" :username="username" :resolved-avatar-src="resolvedAvatarSrc" :user-initial="userInitial" @close="closeDrawer" @open-alert-center="openAlertCenter" @open-theme-studio="openThemeStudio" @toggle-theme="toggleTheme" @toggle-language="toggleLanguage" @avatar-error="avatarBroken = true" @logout="logout" />
   </div>
 </template>
 

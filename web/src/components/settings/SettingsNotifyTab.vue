@@ -14,7 +14,7 @@ defineProps<{ ctx: any }>()
               <div>
                 <h3 class="text-sm font-bold text-[var(--v2-ink)] flex items-center gap-2 flex-wrap">
                   <span>{{ $t('settings.p4.notifyMonitorTitle') }}</span>
-                  <span class="v2-pill font-mono text-[10px]">{{ $t('settings.p10.notifyRecordsCount', { count: ctx.notifyLogsTotal }) }}</span>
+                  <span class="v2-pill tabular-nums text-[10px]">{{ $t('settings.p10.notifyRecordsCount', { count: ctx.notifyLogsTotal }) }}</span>
                 </h3>
                 <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.p10.notifyMonitorDesc') }}</p>
               </div>
@@ -107,11 +107,11 @@ defineProps<{ ctx: any }>()
                   <span class="v2-pill font-mono text-[10px]">{{ log.channel }}</span>
                   <span class="font-semibold text-[var(--v2-ink)]">{{ log.title }}</span>
                 </div>
-                <span class="flex items-center gap-1 text-[11px] font-mono text-[var(--v2-ink-subtle)]">
+                <span class="flex items-center gap-1 text-[11px] font-mono tabular-nums text-[var(--v2-ink-subtle)]">
                   <Clock :size="12" />{{ new Date(log.CreatedAt).toLocaleString() }}
                 </span>
               </div>
-              <div class="font-mono text-[11px] text-[var(--v2-ink-muted)] break-all bg-[var(--v2-surface)] p-2 rounded-lg border border-[var(--v2-border)]">{{ log.content }}</div>
+              <div class="text-[11px] text-[var(--v2-ink-muted)] break-words bg-[var(--v2-surface)] p-2 rounded-lg border border-[var(--v2-border)]">{{ log.content }}</div>
               <div v-if="log.error_msg" class="text-red-400 font-mono text-[11px] bg-red-500/10 p-2 rounded-lg border border-red-500/20 flex items-start gap-1.5">
                 <AlertCircle :size="13" class="shrink-0 mt-0.5" /><span>{{ log.error_msg }}</span>
               </div>

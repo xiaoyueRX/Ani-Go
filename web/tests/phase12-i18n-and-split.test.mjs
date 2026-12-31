@@ -43,7 +43,7 @@ test('Phase 12: QBHealthPanel 拆分、375px 摘要网格、Escape 与 Subscript
   assert.ok(qb.includes('scanOrphans'), 'QBHealthPanel 应保留 scanOrphans 暴露')
   assert.ok(section.includes("downloads.orphans.title"), 'QBOrphanSection 应渲染孤儿清单标题')
   assert.ok(modal.includes('grid-cols-1 sm:grid-cols-3'), '清理弹窗摘要网格应适配 375px')
-  assert.ok(modal.includes('max-h-[90vh] overflow-y-auto'), '清理弹窗应限制 max-h-[90vh] overflow-y-auto')
+  assert.ok(modal.includes('max-h-[90dvh] overflow-y-auto'), '清理弹窗应限制 max-h-[90dvh] overflow-y-auto')
   assert.ok(modal.includes("e.key === 'Escape' && props.open && !props.cleanupExecuting"), '清理弹窗执行中应禁用 Escape 关闭')
   assert.match(subs, /<div v-if="loading"[^>]*animate-pulse[\s\S]*?<div v-for="i in 12"[^>]*animate-pulse/, 'Subscriptions 加载骨架应统一 animate-pulse')
   assert.ok(useTheme.includes("export * from './themePresets'"), 'useTheme.ts 应再导出 themePresets')

@@ -77,9 +77,9 @@ function formatTime(iso: string): string {
         >
           {{ severityLabel(alert.severity) }}
         </span>
-        <span class="v2-pill font-mono text-[10px]">{{ eventLabel(alert.event_type) }}</span>
+        <span class="v2-pill text-[10px]">{{ eventLabel(alert.event_type) }}</span>
       </div>
-      <span class="font-mono shrink-0">{{ formatTime(alert.created_at) }}</span>
+      <span class="font-mono tabular-nums shrink-0">{{ formatTime(alert.created_at) }}</span>
     </div>
   </div>
 </template>

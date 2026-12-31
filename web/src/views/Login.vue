@@ -20,9 +20,9 @@ const {
 </script>
 
 <template>
-  <div class="min-h-screen grid lg:grid-cols-12 bg-[var(--v2-bg)] text-[var(--v2-ink)] relative overflow-hidden">
+  <div class="min-h-dvh grid lg:grid-cols-12 bg-[var(--v2-bg)] text-[var(--v2-ink)] relative overflow-hidden">
     <!-- 右上角主题与语言开关 -->
-    <div class="fixed top-4 right-4 sm:top-5 sm:right-5 z-30 flex items-center gap-2">
+    <div class="fixed top-[calc(1rem+env(safe-area-inset-top,0px))] right-[calc(1rem+env(safe-area-inset-right,0px))] sm:top-[calc(1.25rem+env(safe-area-inset-top,0px))] sm:right-[calc(1.25rem+env(safe-area-inset-right,0px))] z-30 flex items-center gap-2">
       <button
         type="button"
         class="w-9 h-9 rounded-xl border border-[var(--v2-border)] bg-[var(--v2-surface)]/85 backdrop-blur-md flex items-center justify-center text-[var(--v2-ink-muted)] hover:text-[var(--v2-ink)] hover:border-[var(--v2-border-strong)] transition-colors cursor-pointer"
@@ -46,7 +46,7 @@ const {
     <LoginBrandPanel :highlights="highlights" :locale="locale" />
 
     <!-- 右侧登录表单面板 -->
-    <section class="lg:col-span-5 flex flex-col items-center justify-center px-5 pt-20 pb-10 sm:py-16 relative">
+    <section class="lg:col-span-5 flex flex-col items-center justify-center pl-[calc(1.25rem+env(safe-area-inset-left,0px))] pr-[calc(1.25rem+env(safe-area-inset-right,0px))] pt-[calc(5rem+env(safe-area-inset-top,0px))] pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] sm:pt-[calc(4rem+env(safe-area-inset-top,0px))] sm:pb-[calc(4rem+env(safe-area-inset-bottom,0px))] relative">
       <div class="w-full max-w-[390px] space-y-6">
         <LoginFormCard
           v-model:username="username"

@@ -27,12 +27,16 @@ function onNumberInput(key: 'min_score_delta' | 'cleanup_delay_hours', event: Ev
           <div class="text-xs font-bold text-[var(--v2-ink)]">{{ t('settings.washTab.enableLabel') }}</div>
           <p class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">{{ t('settings.washTab.enableDesc') }}</p>
         </div>
-        <input
-          :checked="config.enabled"
-          type="checkbox"
-          class="toggle toggle-primary shrink-0"
-          @change="emit('update', { enabled: ($event.target as HTMLInputElement).checked })"
-        />
+        <button
+          type="button"
+          role="switch"
+          class="v2-switch shrink-0"
+          :aria-checked="config.enabled"
+          :aria-label="t('settings.washTab.enableLabel')"
+          @click="emit('update', { enabled: !config.enabled })"
+        >
+          <span class="v2-switch-thumb"></span>
+        </button>
       </div>
 
       <div class="v2-panel-muted p-4 flex items-center justify-between gap-4">
@@ -40,19 +44,24 @@ function onNumberInput(key: 'min_score_delta' | 'cleanup_delay_hours', event: Ev
           <div class="text-xs font-bold text-[var(--v2-ink)]">{{ t('settings.washTab.dryRunLabel') }}</div>
           <p class="text-[11px] text-[var(--v2-ink-muted)] mt-0.5">{{ t('settings.washTab.dryRunDesc') }}</p>
         </div>
-        <input
-          :checked="config.dry_run"
-          type="checkbox"
-          class="toggle toggle-secondary shrink-0"
-          @change="emit('update', { dry_run: ($event.target as HTMLInputElement).checked })"
-        />
+        <button
+          type="button"
+          role="switch"
+          class="v2-switch shrink-0"
+          :aria-checked="config.dry_run"
+          :aria-label="t('settings.washTab.dryRunLabel')"
+          @click="emit('update', { dry_run: !config.dry_run })"
+        >
+          <span class="v2-switch-thumb"></span>
+        </button>
       </div>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <div class="v2-panel-muted p-4 space-y-2">
-        <label class="block text-xs font-semibold text-[var(--v2-ink)]">{{ t('settings.washTab.minScoreDeltaLabel') }}</label>
+        <label for="auto-wash-min-score-delta" class="block text-xs font-semibold text-[var(--v2-ink)]">{{ t('settings.washTab.minScoreDeltaLabel') }}</label>
         <input
+          id="auto-wash-min-score-delta"
           :value="config.min_score_delta"
           type="number"
           min="0"
@@ -64,7 +73,7 @@ function onNumberInput(key: 'min_score_delta' | 'cleanup_delay_hours', event: Ev
       </div>
 
       <div class="v2-panel-muted p-4 space-y-2 lg:col-span-2">
-        <label class="block text-xs font-semibold text-[var(--v2-ink)]">{{ t('settings.washTab.cleanupPolicyLabel') }}</label>
+        <span class="block text-xs font-semibold text-[var(--v2-ink)]">{{ t('settings.washTab.cleanupPolicyLabel') }}</span>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <button
             type="button"
@@ -98,8 +107,9 @@ function onNumberInput(key: 'min_score_delta' | 'cleanup_delay_hours', event: Ev
         </div>
 
         <div v-if="config.cleanup_policy === 'delayed'" class="pt-2 flex flex-wrap items-center gap-3">
-          <label class="text-xs font-medium text-[var(--v2-ink-muted)]">{{ t('settings.washTab.delayHoursLabel') }}</label>
+          <label for="auto-wash-delay-hours" class="text-xs font-medium text-[var(--v2-ink-muted)]">{{ t('settings.washTab.delayHoursLabel') }}</label>
           <input
+            id="auto-wash-delay-hours"
             :value="config.cleanup_delay_hours"
             type="number"
             min="1"

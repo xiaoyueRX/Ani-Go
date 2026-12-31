@@ -30,13 +30,13 @@ const { t, locale } = useI18n()
 
 <template>
   <!-- 移动端顶栏：唯一 header，长版本字符串 min-w-0 truncate 防挤出 -->
-  <header class="sticky top-0 z-30 flex h-14 w-full items-center justify-between px-3 bg-[var(--v2-dock-bg)] backdrop-blur-xl border-b border-[var(--v2-border)] lg:hidden">
+  <header class="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] pl-[calc(0.5rem+env(safe-area-inset-left,0px))] pr-[calc(0.5rem+env(safe-area-inset-right,0px))] sm:pl-[calc(0.75rem+env(safe-area-inset-left,0px))] sm:pr-[calc(0.75rem+env(safe-area-inset-right,0px))] w-full items-center justify-between gap-1 bg-[var(--v2-dock-bg)] backdrop-blur-xl border-b border-[var(--v2-border)] lg:hidden">
     <button type="button" class="w-9 h-9 shrink-0 rounded-lg flex items-center justify-center text-[var(--v2-ink)] hover:bg-[var(--v2-surface-2)]" :aria-label="t('nav.menu')" :aria-expanded="isDrawerOpen" @click="emit('openDrawer')">
       <Menu :size="19" />
     </button>
-    <router-link to="/subscriptions" class="flex min-w-0 items-center gap-2 px-2 no-underline" :aria-label="t('nav.subscriptions')">
+    <router-link to="/subscriptions" class="flex flex-1 min-w-0 items-center justify-center gap-1.5 sm:gap-2 px-1 sm:px-2 no-underline overflow-hidden" :aria-label="t('nav.subscriptions')">
       <img src="/logo.png" alt="Ani-Go" class="w-6 h-6 shrink-0 rounded-md object-cover border border-[var(--v2-border)]" />
-      <span class="shrink-0 text-sm font-bold tracking-tight text-[var(--v2-ink)]">Ani-Go</span>
+      <span class="shrink-0 text-sm font-bold tracking-tight whitespace-nowrap text-[var(--v2-ink)]">Ani-Go</span>
       <span v-if="currentVersion" :title="currentVersion" class="v2-pill font-mono text-[10px] min-w-0 max-w-[110px] truncate">{{ currentVersion }}</span>
     </router-link>
     <div class="flex items-center gap-1.5 shrink-0">

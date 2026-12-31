@@ -21,7 +21,7 @@ test('Phase 44: Login.vue 瘦身 <180L 并拆出 useLoginForm.ts 与 LoginBrandP
   assert.ok(loginSrc.includes("from '../composables/useLoginForm'"), 'Login.vue 应引入 useLoginForm')
   assert.ok(loginSrc.includes('<LoginBrandPanel'), 'Login.vue 应挂载 LoginBrandPanel')
   assert.ok(loginSrc.includes('w-full max-w-[390px]'), 'Login.vue 应保留 w-full max-w-[390px]')
-  assert.ok(loginSrc.includes('pt-20'), 'Login.vue 移动端应预留顶部安全间距 pt-20 避免右上角按钮遮挡标题')
+  assert.ok((loginSrc.includes('pt-20') || loginSrc.includes('pt-[calc(5rem+env(safe-area-inset-top,0px))]')), 'Login.vue 移动端应预留顶部安全间距 pt-20 避免右上角按钮遮挡标题')
   assert.ok(composableSrc.includes('loginHighlights'), 'useLoginForm.ts 应导出 loginHighlights')
   assert.ok(composableSrc.includes('handleLogin'), 'useLoginForm.ts 应包含 handleLogin')
   assert.ok(composableSrc.includes('toggleLanguage'), 'useLoginForm.ts 应包含 toggleLanguage')

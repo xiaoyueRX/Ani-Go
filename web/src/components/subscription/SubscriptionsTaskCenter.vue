@@ -46,7 +46,7 @@ const emit = defineEmits<{
       </div>
       <div v-if="!taskCenter.minimized" class="p-3 space-y-2 max-h-56 overflow-y-auto">
         <div v-for="log in taskCenter.logs.slice(0, 10)" :key="log.id" class="text-xs space-y-0.5">
-          <div class="text-[10px] font-mono text-[var(--v2-ink-subtle)]">{{ log.title }}</div>
+          <div class="text-[10px] text-[var(--v2-ink-subtle)]">{{ log.title }}</div>
           <div class="text-[var(--v2-ink)]">{{ log.message }}</div>
         </div>
       </div>

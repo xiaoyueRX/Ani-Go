@@ -109,7 +109,7 @@ void scheduleDelete; void executePendingDeletes; void pendingDeletes; void needs
 </script>
 
 <template>
-  <div class="space-y-5 pb-16">
+  <div class="space-y-5">
     <SubscriptionsHeader
       :status-tabs="statusTabs" :filter-type="filterType" :filter-text="filterText" :sort-by="sortBy"
       :view-mode="viewMode" :ai-drawer-open="aiDrawerOpen" :loading="loading"

@@ -49,7 +49,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </div>
 
       <div class="p-6 flex flex-col gap-4">
-        <div class="space-y-2.5 overflow-y-auto max-h-[55vh] pr-1">
+        <div class="space-y-2.5 overflow-y-auto overscroll-contain max-h-[55dvh] pr-1">
           <div
             v-for="(item, index) in changelog"
             :key="index"

@@ -52,7 +52,7 @@ onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey)
 <template>
   <!-- 字幕组选择 Modal -->
   <div v-if="showGroupModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" @click.self="!groupSubmitting && emit('close')">
-    <div ref="dialogRef" role="dialog" aria-modal="true" tabindex="-1" class="w-full max-w-lg max-h-[90vh] overflow-y-auto v2-panel p-5 sm:p-6 space-y-4 sm:space-y-5 shadow-2xl border border-[var(--v2-border-strong)] focus:outline-none">
+    <div ref="dialogRef" role="dialog" aria-modal="true" tabindex="-1" class="w-full max-w-lg max-h-[90dvh] overflow-y-auto overscroll-contain v2-panel p-5 sm:p-6 space-y-4 sm:space-y-5 shadow-2xl border border-[var(--v2-border-strong)] focus:outline-none">
       <div class="flex items-center justify-between gap-2">
         <div class="min-w-0">
           <h3 class="text-base font-bold">{{ $t('search.modal.title') }}</h3>
@@ -98,7 +98,7 @@ onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey)
   </div>
   <!-- 搜索页缺失默认字幕组 / 未选择字幕组提示弹窗 -->
   <div v-if="searchSubgroupPromptMode" class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-    <div ref="promptDialogRef" role="dialog" aria-modal="true" tabindex="-1" class="w-full max-w-sm max-h-[90vh] overflow-y-auto v2-panel p-5 space-y-4 shadow-2xl border border-[var(--v2-border-strong)] focus:outline-none">
+    <div ref="promptDialogRef" role="dialog" aria-modal="true" tabindex="-1" class="w-full max-w-sm max-h-[90dvh] overflow-y-auto overscroll-contain v2-panel p-5 space-y-4 shadow-2xl border border-[var(--v2-border-strong)] focus:outline-none">
       <div class="flex items-start gap-3">
         <div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
           <AlertTriangle :size="18" />

@@ -68,7 +68,7 @@ defineProps<{
       <p v-if="plugin.status === 'suspended' && plugin.missing_dependencies?.length" class="rounded-lg bg-amber-500/10 border border-amber-500/25 p-2.5 text-xs text-amber-400">
         {{ $t('settings.plugins.missingDependencies', { names: plugin.missing_dependencies.join(', ') }) }}
       </p>
-      <div v-else-if="plugin.status === 'error' || plugin.error" class="p-2 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-[11px] font-mono">
+      <div v-else-if="plugin.status === 'error' || plugin.error" class="p-2 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400 text-[11px] font-mono break-words">
         <AlertCircle :size="12" class="inline mr-1" />{{ plugin.error || $t('settings.plugins.statusError') }}
       </div>
     </div>
@@ -85,7 +85,7 @@ defineProps<{
       <div v-else-if="plugin.id === 'extended-notifiers'" class="space-y-2">
         <div class="flex items-center justify-between gap-2 flex-wrap text-[11px]">
           <span class="text-[var(--v2-ink-muted)]">{{ $t('settings.plugins.extendedNotifiersDesc') }}</span>
-          <span class="font-mono text-[10px] text-[var(--v2-ink-subtle)]">{{ $t('settings.plugins.totalNotified') }}: {{ ctx.notifyStats.total }}</span>
+          <span class="text-[10px] text-[var(--v2-ink-subtle)]">{{ $t('settings.plugins.totalNotified') }}: <span class="font-mono tabular-nums">{{ ctx.notifyStats.total }}</span></span>
         </div>
         <div class="flex items-center justify-end gap-2">
           <button type="button" class="v2-btn v2-btn-sm" @click="ctx.activeTab = 'notify'">

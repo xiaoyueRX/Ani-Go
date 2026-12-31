@@ -88,7 +88,7 @@ const { t } = useI18n({ useScope: 'global' })
           <span
             v-for="tag in extractQualityTags(props.item.title, t('search.quality.chinese'))"
             :key="tag"
-            class="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[var(--v2-accent)]/10 text-[var(--v2-accent)]"
+            class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[var(--v2-accent)]/10 text-[var(--v2-accent)] tabular-nums"
           >
             {{ tag }}
           </span>

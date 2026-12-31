@@ -29,7 +29,7 @@ const { t } = useI18n({ useScope: 'global' })
     <fieldset
       v-if="show"
       :disabled="disabled"
-      class="fixed bottom-16 lg:bottom-6 left-3 right-3 sm:left-auto sm:right-6 z-50 v2-glass border border-[var(--v2-accent)]/40 rounded-2xl shadow-2xl p-3 sm:p-4 flex flex-col sm:flex-row gap-2 sm:gap-3 max-h-[55dvh] overflow-y-auto max-w-2xl"
+      class="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] left-3 right-3 sm:left-auto sm:right-6 z-50 v2-glass border border-[var(--v2-accent)]/40 rounded-2xl shadow-2xl p-3 sm:p-4 flex flex-col sm:flex-row gap-2 sm:gap-3 max-h-[55dvh] overflow-y-auto overscroll-contain max-w-2xl"
     >
       <span class="text-xs font-bold text-[var(--v2-accent)] self-center px-2 whitespace-nowrap shrink-0">
         {{ t('detail.bulk.selected', { count: selectedCount }) }}

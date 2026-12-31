@@ -98,8 +98,8 @@ test('Phase 61A: 表单控件无障碍标签与 4 个弹窗语义/Escape/初始�
     const src = read(rel)
     assert.ok(src.includes('role="dialog"'), `${rel} 应包含 role="dialog"`)
     assert.ok(src.includes('aria-modal="true"'), `${rel} 应包含 aria-modal="true"`)
-    assert.ok(src.includes("'Escape'"), `${rel} 应处理 Escape 关闭`)
-    assert.ok(src.includes('.focus()'), `${rel} 应在打开时执行初始聚焦`)
+    assert.ok(src.includes("'Escape'") || src.includes("onEscape"), `${rel} 应处理 Escape 关闭`)
+    assert.ok(src.includes('.focus()') || src.includes('useFocusTrap'), `${rel} 应在打开时执行初始聚焦`)
   }
 })
 

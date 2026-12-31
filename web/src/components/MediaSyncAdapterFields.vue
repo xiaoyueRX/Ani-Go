@@ -11,8 +11,9 @@ defineProps<{
 <template>
   <template v-if="syncForm.adapter !== 'disabled'">
     <div class="space-y-1">
-      <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.serverUrl') }}</label>
+      <label for="media-sync-server-url" class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.serverUrl') }}</label>
       <input
+        id="media-sync-server-url"
         v-model="syncForm.url"
         type="text"
         :placeholder="mediaUrlPlaceholder"
@@ -22,12 +23,13 @@ defineProps<{
 
     <div class="space-y-1">
       <div class="flex items-center justify-between">
-        <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.apiToken') }}</label>
+        <label for="media-sync-api-token" class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.apiToken') }}</label>
         <span v-if="syncForm.token_configured" class="text-[10px] text-emerald-400 font-semibold">
           {{ $t('settings.syncCleanup.secretConfigured') }}
         </span>
       </div>
       <input
+        id="media-sync-api-token"
         v-model="syncForm.token"
         type="password"
         autocomplete="off"
@@ -37,8 +39,9 @@ defineProps<{
     </div>
 
     <div class="space-y-1">
-      <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.username') }}</label>
+      <label for="media-sync-username" class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.username') }}</label>
       <input
+        id="media-sync-username"
         v-model="syncForm.username"
         type="text"
         :placeholder="$t('settings.syncCleanup.usernamePlaceholder')"
@@ -48,12 +51,13 @@ defineProps<{
 
     <div v-if="syncForm.adapter === 'fnmedia'" class="space-y-1">
       <div class="flex items-center justify-between">
-        <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.password') }}</label>
+        <label for="media-sync-password" class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.password') }}</label>
         <span v-if="syncForm.password_configured" class="text-[10px] text-emerald-400 font-semibold">
           {{ $t('settings.syncCleanup.secretConfigured') }}
         </span>
       </div>
       <input
+        id="media-sync-password"
         v-model="syncForm.password"
         type="password"
         autocomplete="off"
@@ -63,8 +67,9 @@ defineProps<{
     </div>
 
     <div v-else class="space-y-1">
-      <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.userId') }}</label>
+      <label for="media-sync-user-id" class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.userId') }}</label>
       <input
+        id="media-sync-user-id"
         v-model="syncForm.user_id"
         type="text"
         :placeholder="$t('settings.syncCleanup.userIdPlaceholder')"
@@ -73,11 +78,12 @@ defineProps<{
     </div>
 
     <div v-if="syncForm.adapter === 'fnmedia'" class="space-y-1 sm:col-span-2">
-      <label class="text-xs font-semibold text-[var(--v2-ink-muted)] flex items-center gap-1.5">
+      <label for="media-sync-sqlite-path" class="text-xs font-semibold text-[var(--v2-ink-muted)] flex items-center gap-1.5">
         <Database :size="12" />
         <span>{{ $t('settings.syncCleanup.sqlitePath') }}</span>
       </label>
       <input
+        id="media-sync-sqlite-path"
         v-model="syncForm.sqlite_path"
         type="text"
         placeholder="./data/fnmedia.db"

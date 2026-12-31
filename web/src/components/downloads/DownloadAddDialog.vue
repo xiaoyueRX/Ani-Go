@@ -33,12 +33,12 @@ watch(() => props.open, open => {
     role="dialog"
     aria-modal="true"
     aria-labelledby="download-add-title"
-    class="fixed inset-0 m-auto w-[min(92vw,32rem)] max-h-[90vh] rounded-2xl border border-[var(--v2-border-strong)] bg-[var(--v2-surface)] p-0 text-[var(--v2-ink)] shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-xs"
+    class="fixed inset-0 m-auto w-[min(92vw,32rem)] max-h-[90dvh] rounded-2xl border border-[var(--v2-border-strong)] bg-[var(--v2-surface)] p-0 text-[var(--v2-ink)] shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-xs"
     @cancel="adding && $event.preventDefault()"
     @click.self="!adding && emit('close')"
     @close="emit('close')"
   >
-    <div class="p-5 max-h-[90vh] overflow-y-auto">
+    <div class="p-5 max-h-[90dvh] overflow-y-auto">
       <form class="space-y-4" @submit.prevent="emit('submit')">
         <div class="flex items-center justify-between">
           <div>

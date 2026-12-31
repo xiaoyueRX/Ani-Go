@@ -30,7 +30,7 @@ onBeforeUnmount(() => {
       <div
         role="dialog"
         aria-modal="true"
-        class="relative z-10 w-full max-w-xl max-h-[90vh] overflow-y-auto v2-panel border border-[var(--v2-border-strong)] p-5 sm:p-6 space-y-4 shadow-2xl"
+        class="relative z-10 w-full max-w-xl max-h-[90dvh] overflow-y-auto overscroll-contain v2-panel border border-[var(--v2-border-strong)] p-5 sm:p-6 space-y-4 shadow-2xl"
       >
         <div class="flex items-center justify-between gap-3">
           <h3 class="text-base font-bold text-[var(--v2-ink)] min-w-0 truncate">

@@ -23,7 +23,7 @@ const emit = defineEmits<{
   <!-- 实时多源开关条 + AI 扩展开关（375px 窄屏横向平滑滚动，无页面溢出） -->
   <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-0.5 min-w-0">
     <div
-      class="flex items-center gap-2 overflow-x-auto flex-nowrap sm:flex-wrap pb-1 sm:pb-0 -mx-1 px-1 max-w-full"
+      class="flex items-center gap-2 overflow-x-auto overscroll-x-contain touch-pan-x flex-nowrap sm:flex-wrap pb-1 sm:pb-0 -mx-1 px-1 max-w-full"
       data-testid="search-source-bar"
     >
       <span class="text-[11px] font-semibold text-[var(--v2-ink-subtle)] flex items-center gap-1 mr-0.5 shrink-0 whitespace-nowrap">

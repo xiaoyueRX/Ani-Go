@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, onUnmounted } from 'vue'
+import { onBeforeUnmount, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import QBHealthHeader from './QBHealthHeader.vue'
 import QBHealthStatsGrid from './QBHealthStatsGrid.vue'
@@ -39,6 +39,18 @@ const {
   confirmCleanup, handleCleanupEscape, dispose,
 } = useQBHealthPanel({ tasks: () => props.tasks || [], t, onRefreshQueue: () => emit('refresh-queue') })
 
+detailsExpanded.value = false
+let userToggledDetails = false
+watch([hasCriticalAlert, hasWarningAlert], ([critical, warning]) => {
+  if ((critical || warning) && !userToggledDetails) {
+    detailsExpanded.value = true
+  }
+}, { immediate: true })
+function toggleDetails() {
+  userToggledDetails = true
+  detailsExpanded.value = !detailsExpanded.value
+}
+
 onMounted(() => { void fetchHealth(); window.addEventListener?.('keydown', handleCleanupEscape) })
 onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleCleanupEscape) })
 onUnmounted(() => { dispose() })
@@ -57,23 +69,24 @@ defineExpose({ fetchHealth, scanOrphans })
       :has-warning-alert="hasWarningAlert" :connection-badge="connectionBadge"
       :selected-orphan-count="selectedOrphanHashes.length" :format-time="formatTime"
       @fetch-health="fetchHealth" @scan-orphans="scanOrphans"
-      @open-cleanup-preview="openCleanupPreview" @toggle-details="detailsExpanded = !detailsExpanded"
+      @open-cleanup-preview="openCleanupPreview" @toggle-details="toggleDetails"
     />
 
-    <div v-if="healthLoading && !health" data-testid="qb-health-skeleton" class="px-4 sm:px-5 pb-4 space-y-2.5" aria-busy="true">
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+    <div v-if="healthLoading && !health" data-testid="qb-health-skeleton" class="px-3.5 sm:px-5 pb-3 space-y-2" aria-busy="true">
+      <div v-if="detailsExpanded" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
         <div v-for="idx in 6" :key="idx" class="v2-panel-muted px-3 py-2.5 space-y-2 animate-pulse">
           <div class="h-3 w-16 rounded bg-[var(--v2-surface-3)]" />
           <div class="h-5 w-12 rounded bg-[var(--v2-surface-3)]" />
         </div>
       </div>
+      <div v-else class="h-7 rounded-lg bg-[var(--v2-surface-2)] animate-pulse" />
       <div class="text-[11px] text-[var(--v2-ink-subtle)] sm:hidden">{{ $t('downloads.health.loading') }}</div>
     </div>
 
     <div
       v-if="healthError"
       role="alert"
-      class="mx-4 sm:mx-5 mb-4 p-3 rounded-xl border border-red-500/35 bg-red-500/10 text-red-400 text-xs flex flex-wrap items-center justify-between gap-2"
+      class="mx-3.5 sm:mx-5 mb-3 p-2.5 sm:p-3 rounded-xl border border-red-500/35 bg-red-500/10 text-red-400 text-xs flex flex-wrap items-center justify-between gap-2"
     >
       <div class="flex items-start gap-2 min-w-0 flex-1">
         <AlertTriangle :size="14" class="shrink-0 mt-0.5" />
@@ -92,27 +105,29 @@ defineExpose({ fetchHealth, scanOrphans })
       </div>
     </div>
 
-    <QBHealthStatsGrid
-      v-if="health" :health="health" :health-stats="healthStats"
-      :stalled-d-l-count="stalledDLCount" :client-error-count="clientErrorCount"
-      :disk-badge-class="diskBadgeClass" :state-breakdown="stateBreakdown"
-      :health-warnings="healthWarnings" :has-critical-alert="hasCriticalAlert"
-    />
-
-    <div v-if="detailsExpanded" class="border-t border-[var(--v2-border)] divide-y divide-[var(--v2-border)]">
-      <QBAbnormalTasksSection :abnormal-tasks="abnormalTasks" :format-size="formatSize" :format-progress="formatProgress" @locate-task="emit('locate-task', $event)" />
-      <QBLastCleanupBanner v-if="lastCleanupResult" :result="lastCleanupResult" @dismiss="lastCleanupResult = null" />
-      <QBOrphanSection
-        :show="showOrphanSection" :report="orphanReport" :loading="orphanLoading" :error="orphanError"
-        v-model:check-local-files="checkLocalFiles" :removable-orphans="removableOrphans"
-        :selected-hashes="selectedOrphanHashes" :selected-set="selectedOrphanSet"
-        :selected-bytes="selectedOrphanBytes" :max-batch="MAX_ORPHAN_DELETE_BATCH"
-        :format-size="formatSize" :format-progress="formatProgress" :format-time="formatTime"
-        :translate-reason="translateReason"
-        @clear-error="orphanError = ''" @select-all-removable="selectAllRemovableOrphans"
-        @clear-selection="clearOrphanSelection" @toggle-selection="toggleOrphanSelection"
+    <template v-if="detailsExpanded">
+      <QBHealthStatsGrid
+        v-if="health" :health="health" :health-stats="healthStats"
+        :stalled-d-l-count="stalledDLCount" :client-error-count="clientErrorCount"
+        :disk-badge-class="diskBadgeClass" :state-breakdown="stateBreakdown"
+        :health-warnings="healthWarnings" :has-critical-alert="hasCriticalAlert"
       />
-    </div>
+
+      <div class="border-t border-[var(--v2-border)] divide-y divide-[var(--v2-border)]">
+        <QBAbnormalTasksSection :abnormal-tasks="abnormalTasks" :format-size="formatSize" :format-progress="formatProgress" @locate-task="emit('locate-task', $event)" />
+        <QBLastCleanupBanner v-if="lastCleanupResult" :result="lastCleanupResult" @dismiss="lastCleanupResult = null" />
+        <QBOrphanSection
+          :show="showOrphanSection" :report="orphanReport" :loading="orphanLoading" :error="orphanError"
+          v-model:check-local-files="checkLocalFiles" :removable-orphans="removableOrphans"
+          :selected-hashes="selectedOrphanHashes" :selected-set="selectedOrphanSet"
+          :selected-bytes="selectedOrphanBytes" :max-batch="MAX_ORPHAN_DELETE_BATCH"
+          :format-size="formatSize" :format-progress="formatProgress" :format-time="formatTime"
+          :translate-reason="translateReason"
+          @clear-error="orphanError = ''" @select-all-removable="selectAllRemovableOrphans"
+          @clear-selection="clearOrphanSelection" @toggle-selection="toggleOrphanSelection"
+        />
+      </div>
+    </template>
 
     <QBOrphanCleanupModal
       :open="showCleanupModal" :preview-loading="previewLoading" :preview-result="previewResult"

@@ -40,10 +40,10 @@ test('Phase 8: Search 子组件具备 375px 移动端防溢出与紧凑布局类
 
   const resultList = read('src/components/search/SearchResultList.vue') + '\n' + read('src/components/search/SearchFilterToolbar.vue')
   assert.match(resultList, /w-full sm:w-52/, '筛选输入框在 375px 窄屏应占满一行避免错位')
-  assert.match(resultList, /sticky top-14 sm:top-18/, '批量浮动栏应适配移动端紧凑吸顶位置')
+  assert.match(resultList, /sticky top-\[calc\(3\.5rem\+env\(safe-area-inset-top,0px\)\)\] lg:top-18/, '批量浮动栏应适配移动端紧凑吸顶位置')
 
   const groupModal = read('src/components/search/SearchGroupModal.vue')
-  assert.match(groupModal, /max-h-\[90vh\] overflow-y-auto/, '字幕组弹窗应限制最大高度并允许滚动')
+  assert.match(groupModal, /max-h-\[90d?vh\] overflow-y-auto/, '字幕组弹窗应限制最大高度并允许滚动')
 })
 
 test('Phase 8: Search 新增中英文 i18n 词条 100% 对称', () => {

@@ -36,7 +36,7 @@ test('Phase 58A: 保留关键 data-testid 与语义化交互按钮', () => {
   assert.ok(onboarding.includes(":aria-current=\"idx === currentStep ? 'step' : undefined\""))
 
   const modal = read('src/components/schedule/ScheduleDetailModal.vue')
-  assert.ok(modal.includes('<button type="button" class="modal-backdrop'), 'ScheduleDetailModal backdrop should be semantic button')
+  assert.ok(modal.includes('<button type="button" class="fixed inset-0'), 'ScheduleDetailModal backdrop should be semantic button')
 
   assert.ok(read('src/components/QBOrphanSection.vue').includes(":aria-label=\"$t('common.close')\""))
 })

@@ -27,7 +27,7 @@ test('Phase 38A: SearchResultList 瘦身至 <=210L 并抽离 SearchResultItemRow
   assert.ok(listLines <= 210, `SearchResultList.vue 应 <= 210 行，当前 ${listLines} 行`)
   assert.ok(listSrc.includes('export interface SearchTorrentItem'))
   assert.match(listSrc, /w-full sm:w-52/)
-  assert.match(listSrc, /sticky top-14 sm:top-18/)
+  assert.match(listSrc, /sticky top-\[calc\(3\.5rem\+env\(safe-area-inset-top,0px\)\)\] lg:top-18/)
   assert.ok(listSrc.includes('<SearchResultItemRow'))
   assert.ok(listSrc.includes("search.filterEmpty"))
   assert.ok(listSrc.includes('data-testid="search-filter-empty"'))

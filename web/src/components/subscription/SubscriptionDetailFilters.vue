@@ -37,7 +37,7 @@ const tabs: Array<{ key: EpFilterStatus; labelKey: string }> = [
         @click="$emit('update:statusFilter', tab.key)"
       >
         <span>{{ t(tab.labelKey) }}</span>
-        <span class="font-mono opacity-80 ml-1">{{ counts[tab.key] }}</span>
+        <span class="font-mono tabular-nums opacity-80 ml-1">{{ counts[tab.key] }}</span>
       </button>
     </div>
     <input

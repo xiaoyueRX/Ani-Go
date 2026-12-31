@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { Check, RefreshCw, Search, SlidersHorizontal, Sparkles } from 'lucide-vue-next'
+import { useFocusTrap } from '../../composables/useFocusTrap'
 
-defineProps<{
+const props = defineProps<{
   open: boolean
   aiInput: string
   aiParsing: boolean
@@ -15,20 +17,31 @@ const emit = defineEmits<{
   (e: 'subscribe'): void
   (e: 'adjust-rules'): void
   (e: 'search', title: string): void
+  (e: 'close'): void
 }>()
+
+const dialogRef = ref<HTMLElement | null>(null)
+useFocusTrap(dialogRef, {
+  active: () => props.open,
+  onEscape: () => emit('close'),
+})
 </script>
 
 <template>
   <Transition name="fade">
     <div
       v-if="open"
+      ref="dialogRef"
       role="dialog"
       aria-modal="true"
-      :aria-label="$t('subs.quickSubscribeBtn')"
-      class="v2-panel-muted p-3.5 space-y-3 border border-[var(--v2-accent)]/25"
+      aria-labelledby="subs-ai-drawer-title"
+      tabindex="-1"
+      class="v2-panel-muted p-3.5 space-y-3 border border-[var(--v2-accent)]/25 focus:outline-none"
     >
+      <h3 id="subs-ai-drawer-title" class="sr-only">{{ $t('subs.quickSubscribeBtn') }}</h3>
       <div class="flex flex-col sm:flex-row gap-2">
         <input
+          id="subs-ai-drawer-input"
           :value="aiInput"
           type="text"
           :aria-label="$t('subs.quickSubscribePlaceholder')"

@@ -57,7 +57,7 @@ onBeforeUnmount(() => { window.removeEventListener?.('keydown', handleEscapeKey)
     @cancel="emit('cancel', $event)"
     @close="emit('dialogClose')"
   >
-    <div class="v2-panel w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4 border border-[var(--v2-border-strong)] shadow-2xl">
+    <div class="v2-panel w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 border border-[var(--v2-border-strong)] shadow-2xl">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
           <h3 id="qb-orphan-cleanup-title" class="text-base font-bold text-[var(--v2-ink)] truncate">

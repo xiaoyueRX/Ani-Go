@@ -61,32 +61,24 @@ const { t } = useI18n()
           </button>
         </div>
         <div class="md:col-span-3 space-y-1">
-          <label class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.ruleNameLabel') }}</label>
-          <input
-            v-model="rule.name"
-            type="text"
-            class="v2-input text-xs"
-            :placeholder="t('settings.washTab.ruleNamePlaceholder')"
-          />
+          <label :for="`sg-name-${idx}`" class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.ruleNameLabel') }}</label>
+          <input :id="`sg-name-${idx}`" v-model="rule.name" type="text" :aria-label="t('settings.washTab.ruleNameLabel')" class="v2-input text-xs" :placeholder="t('settings.washTab.ruleNamePlaceholder')" />
         </div>
         <div class="md:col-span-5 space-y-1">
-          <label class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.aliasesLabel') }}</label>
+          <label :for="`sg-aliases-${idx}`" class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.aliasesLabel') }}</label>
           <input
+            :id="`sg-aliases-${idx}`"
             :value="formatAliases(rule.aliases)"
             type="text"
+            :aria-label="t('settings.washTab.aliasesLabel')"
             class="v2-input text-xs font-mono"
             :placeholder="t('settings.washTab.aliasesPlaceholder')"
             @input="$emit('update-aliases', 'subgroup', idx, ($event.target as HTMLInputElement).value)"
           />
         </div>
         <div class="md:col-span-2 space-y-1">
-          <label class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.scoreLabel') }}</label>
-          <input
-            v-model.number="rule.score"
-            type="number"
-            class="v2-input text-xs font-mono"
-            :placeholder="t('settings.washTab.scorePlaceholder')"
-          />
+          <label :for="`sg-score-${idx}`" class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.scoreLabel') }}</label>
+          <input :id="`sg-score-${idx}`" v-model.number="rule.score" type="number" :aria-label="t('settings.washTab.scoreLabel')" class="v2-input text-xs font-mono" :placeholder="t('settings.washTab.scorePlaceholder')" />
         </div>
         <div class="hidden md:flex md:col-span-1 justify-end">
           <button type="button" class="v2-btn v2-btn-ghost p-1.5 text-red-400" :aria-label="t('common.delete')" @click="$emit('remove-subgroup', idx)">
@@ -126,22 +118,24 @@ const { t } = useI18n()
           class="v2-panel-muted p-3 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center"
         >
           <div class="md:col-span-3 space-y-1">
-            <label class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.ruleNameLabel') }}</label>
-            <input v-model="rule.name" type="text" class="v2-input text-xs" :placeholder="t('settings.washTab.ruleNamePlaceholder')" />
+            <label :for="`dim-name-${activeWeightTab}-${idx}`" class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.ruleNameLabel') }}</label>
+            <input :id="`dim-name-${activeWeightTab}-${idx}`" v-model="rule.name" type="text" :aria-label="t('settings.washTab.ruleNameLabel')" class="v2-input text-xs" :placeholder="t('settings.washTab.ruleNamePlaceholder')" />
           </div>
           <div class="md:col-span-6 space-y-1">
-            <label class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.aliasesLabel') }}</label>
+            <label :for="`dim-aliases-${activeWeightTab}-${idx}`" class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.aliasesLabel') }}</label>
             <input
+              :id="`dim-aliases-${activeWeightTab}-${idx}`"
               :value="formatAliases(rule.aliases)"
               type="text"
+              :aria-label="t('settings.washTab.aliasesLabel')"
               class="v2-input text-xs font-mono"
               :placeholder="t('settings.washTab.aliasesPlaceholder')"
               @input="$emit('update-aliases', 'dimension', idx, ($event.target as HTMLInputElement).value)"
             />
           </div>
           <div class="md:col-span-2 space-y-1">
-            <label class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.scoreLabel') }}</label>
-            <input v-model.number="rule.score" type="number" class="v2-input text-xs font-mono" />
+            <label :for="`dim-score-${activeWeightTab}-${idx}`" class="md:hidden block text-[11px] font-semibold text-[var(--v2-ink-muted)]">{{ t('settings.washTab.scoreLabel') }}</label>
+            <input :id="`dim-score-${activeWeightTab}-${idx}`" v-model.number="rule.score" type="number" :aria-label="t('settings.washTab.scoreLabel')" class="v2-input text-xs font-mono" />
           </div>
           <div class="md:col-span-1 flex justify-end">
             <button type="button" class="v2-btn v2-btn-ghost p-1.5 text-red-400" :aria-label="t('common.delete')" @click="$emit('remove-dimension-rule', idx)">

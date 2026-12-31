@@ -23,7 +23,7 @@ const emit = defineEmits<{
     <div
       v-for="item in toasts"
       :key="item.id"
-      class="pointer-events-auto v2-panel shadow-2xl px-4 py-3 w-[calc(100vw-2rem)] sm:w-auto sm:min-w-[260px] max-w-sm flex items-center gap-2.5 border"
+      class="pointer-events-auto v2-panel shadow-2xl px-4 py-3 w-[calc(100vw-2rem)] sm:w-auto sm:min-w-[260px] max-w-[calc(100vw-2rem-env(safe-area-inset-left,0px)-env(safe-area-inset-right,0px))] sm:max-w-sm flex items-center gap-2.5 border"
       :class="{
         'border-[var(--v2-accent)]/40': item.type === 'success',
         'border-red-500/40 text-red-400': item.type === 'error',

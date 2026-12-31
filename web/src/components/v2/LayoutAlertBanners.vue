@@ -19,7 +19,7 @@ const { t } = useI18n()
 
 <template>
   <!-- 默认密码安全横幅 -->
-  <div v-if="showDefaultPasswordAlert" class="bg-amber-500/10 border-b border-amber-500/25 px-4 py-2 text-amber-400 text-xs font-medium">
+  <div v-if="showDefaultPasswordAlert" class="bg-amber-500/10 border-b border-amber-500/25 py-2 pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] text-amber-400 text-xs font-medium">
     <div class="max-w-[1440px] mx-auto flex items-center justify-between gap-3">
       <div class="flex items-center gap-2 min-w-0">
         <TriangleAlert :size="15" class="shrink-0" />

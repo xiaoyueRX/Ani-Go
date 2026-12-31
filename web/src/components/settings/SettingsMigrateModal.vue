@@ -8,7 +8,7 @@ defineProps<{ ctx: any }>()
     <div
       role="dialog"
       aria-modal="true"
-      class="v2-panel w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-2xl space-y-5 border border-[var(--v2-border-strong)]"
+      class="v2-panel w-full max-w-xl max-h-[90dvh] overflow-y-auto overscroll-contain p-5 sm:p-6 shadow-2xl space-y-5 border border-[var(--v2-border-strong)]"
     >
       <div class="flex items-center justify-between gap-3">
         <div>

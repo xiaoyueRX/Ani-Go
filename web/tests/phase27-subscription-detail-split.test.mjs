@@ -50,7 +50,7 @@ test('Phase 27: SubscriptionDetail.vue 3 切片瘦身至 <550L 且零硬编码�
   const heroSrc = read('src/components/subscription/SubscriptionDetailHero.vue')
   assert.ok(heroSrc.includes('<slot name="cover"'), 'SubscriptionDetailHero 应提供 #cover 插槽')
   assert.ok(heroSrc.includes('gap-2 sm:gap-2.5'), 'SubscriptionDetailHero 应保留 gap-2 sm:gap-2.5')
-  assert.ok(heroSrc.includes('min-w-[44%] sm:flex-none justify-center'), 'SubscriptionDetailHero 应保留 375px 按钮折行样式')
+  assert.ok(heroSrc.includes('w-full sm:w-auto min-w-0 min-h-[38px] justify-center'), 'SubscriptionDetailHero 应保留 375px 按钮折行样式')
 
   const bulkSrc = read('src/components/subscription/SubscriptionBulkToolbar.vue')
   assert.ok(bulkSrc.includes('<Transition name="slide">'), 'SubscriptionBulkToolbar 应保留 slide 过渡')

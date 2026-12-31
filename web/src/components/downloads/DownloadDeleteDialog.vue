@@ -30,12 +30,12 @@ watch(() => props.open, open => {
     role="dialog"
     aria-modal="true"
     aria-labelledby="download-delete-title"
-    class="fixed inset-0 m-auto w-[min(92vw,28rem)] max-h-[90vh] rounded-2xl border border-[var(--v2-border-strong)] bg-[var(--v2-surface)] p-0 text-[var(--v2-ink)] shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-xs"
+    class="fixed inset-0 m-auto w-[min(92vw,28rem)] max-h-[90dvh] rounded-2xl border border-[var(--v2-border-strong)] bg-[var(--v2-surface)] p-0 text-[var(--v2-ink)] shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-xs"
     @cancel="deleting && $event.preventDefault()"
     @click.self="!deleting && emit('close')"
     @close="emit('close')"
   >
-    <div class="p-5 max-h-[90vh] overflow-y-auto">
+    <div class="p-5 max-h-[90dvh] overflow-y-auto">
       <div class="flex items-center justify-between mb-3">
         <h3 id="download-delete-title" class="text-base font-bold text-[var(--v2-ink)]">{{ $t('downloads.action.deleteTitle') }}</h3>
         <button type="button" class="p-1 rounded hover:bg-[var(--v2-surface-2)]" :aria-label="$t('common.close')" :disabled="deleting" @click="emit('close')"><X :size="14" /></button>

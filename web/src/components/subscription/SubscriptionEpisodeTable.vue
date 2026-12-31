@@ -49,18 +49,18 @@ function toggleGroup(groupName: string, idx: number) {
         class="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 select-none hover:bg-[var(--v2-surface-2)]/60 transition-colors"
         :class="{ 'border-b border-[var(--v2-border)]': isGroupExpanded(groupName, gIdx) }"
       >
-        <label class="cursor-pointer flex items-center gap-2.5 shrink-0">
-          <input type="checkbox" class="w-4 h-4 rounded border border-[var(--v2-border)] accent-[var(--v2-accent)] cursor-pointer" :disabled="bulkActionLoading" :checked="groupEps.every(ep => selectedEpisodes.has(ep.id))" @change="toggleSelectAll(groupEps)" />
+        <label class="cursor-pointer flex items-center gap-2.5 min-w-0">
+          <input type="checkbox" class="w-4 h-4 rounded border border-[var(--v2-border)] accent-[var(--v2-accent)] cursor-pointer shrink-0" :disabled="bulkActionLoading" :checked="groupEps.every(ep => selectedEpisodes.has(ep.id))" @change="toggleSelectAll(groupEps)" />
           <span class="text-sm sm:text-base font-bold text-[var(--v2-ink)] truncate">{{ groupName }}</span>
         </label>
         <button
           type="button"
-          class="flex-1 flex items-center justify-between gap-3 min-w-0 text-left cursor-pointer"
+          class="flex items-center justify-end sm:justify-between gap-2 sm:gap-3 shrink-0 sm:flex-1 min-w-0 text-left cursor-pointer"
           :aria-expanded="isGroupExpanded(groupName, gIdx)"
           @click="toggleGroup(groupName, gIdx)"
         >
           <div class="flex items-center gap-2 flex-wrap min-w-0">
-            <span class="v2-pill font-mono text-[10px]">{{ groupEps.length }} {{ t('detail.logs.episodes') }}</span>
+            <span class="v2-pill text-[10px]"><span class="font-mono tabular-nums">{{ groupEps.length }}</span> {{ t('detail.logs.episodes') }}</span>
             <span v-if="groupEps.some(ep => ep.status === 'needs_review')" class="v2-pill text-[10px] border-[var(--v2-warning)]/35 bg-[var(--v2-warning)]/12 text-[var(--v2-warning)]">
               {{ t('detail.logs.status.needsReview') }}
             </span>
@@ -73,7 +73,7 @@ function toggleGroup(groupName: string, idx: number) {
 
       <div v-show="isGroupExpanded(groupName, gIdx)" class="relative">
         <div aria-hidden="true" class="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l from-[var(--v2-surface)] to-transparent sm:hidden" />
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto overscroll-x-contain touch-pan-x">
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="border-b border-[var(--v2-border)] bg-[var(--v2-surface-2)]/70 text-[11px] font-semibold uppercase tracking-wider text-[var(--v2-ink-subtle)]">
@@ -96,7 +96,7 @@ function toggleGroup(groupName: string, idx: number) {
                   </label>
                 </td>
                 <td class="py-3 px-3 whitespace-nowrap">
-                  <span class="font-mono font-semibold text-xs px-2 py-0.5 rounded bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-[var(--v2-ink)]">{{ episodeLabel(ep) }}</span>
+                  <span class="font-mono tabular-nums font-semibold text-xs px-2 py-0.5 rounded bg-[var(--v2-surface-2)] border border-[var(--v2-border)] text-[var(--v2-ink)]">{{ episodeLabel(ep) }}</span>
                 </td>
                 <td class="py-3 px-3 max-w-xs sm:max-w-md">
                   <div class="font-medium text-[var(--v2-ink)] truncate" :title="ep.original_name || ep.title">
@@ -135,7 +135,7 @@ function toggleGroup(groupName: string, idx: number) {
                   />
                 </td>
                 <td class="py-3 px-3 whitespace-nowrap font-mono text-[var(--v2-ink-muted)] tabular-nums">{{ formatSize(ep.file_size) }}</td>
-                <td class="py-3 pl-3 pr-4 sm:pr-5 whitespace-nowrap font-mono text-[11px] text-[var(--v2-ink-subtle)]">
+                <td class="py-3 pl-3 pr-4 sm:pr-5 whitespace-nowrap font-mono tabular-nums text-[11px] text-[var(--v2-ink-subtle)]">
                   {{ new Date(ep.created_at).toLocaleString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}
                 </td>
               </tr>

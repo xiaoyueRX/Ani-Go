@@ -29,7 +29,7 @@ const { t, locale } = useI18n({ useScope: 'global' })
         <h2 class="text-base sm:text-lg font-bold tracking-tight text-[var(--v2-ink)]">
           {{ t('detail.logs.title') }}
         </h2>
-        <span class="v2-pill font-mono text-[11px]">
+        <span class="v2-pill tabular-nums text-[11px]">
           {{ t('detail.logs.count', { count: episodesCount }) }}
         </span>
       </div>
@@ -45,7 +45,7 @@ const { t, locale } = useI18n({ useScope: 'global' })
           <RefreshCw :size="14" :class="{ 'animate-spin': checkingTasks }" />
           <span>{{ t(checkingTasks ? 'detail.tasks.checking' : 'detail.tasks.check') }}</span>
         </button>
-        <span v-if="checkedTasksAt" class="text-xs text-[var(--v2-ink-muted)] font-mono">
+        <span v-if="checkedTasksAt" class="text-xs text-[var(--v2-ink-muted)] tabular-nums">
           {{ t('detail.tasks.checkedAt', { time: new Date(checkedTasksAt).toLocaleTimeString(locale) }) }}
         </span>
         <button

@@ -28,14 +28,14 @@ test('Phase 9: Schedule.vue 拆分为 3 个子组件且保留核心契约与 Esc
   assert.ok(scheduleSrc.includes('handleScheduleModalKeydown'), 'Schedule.vue 应绑定 Escape 快捷键处理')
   assert.match(scheduleSrc, /e\.key\s*!==\s*'Escape'/, 'Schedule.vue 应响应 Escape 键')
 
-  // 子组件具备 375px 防溢出与 max-h-[90vh] overflow-y-auto
+  // 子组件具备 375px 防溢出与 max-h-[90dvh] overflow-y-auto
   const strip = read('src/components/schedule/ScheduleWeekdayStrip.vue')
   assert.match(strip, /overflow-x-auto/, 'ScheduleWeekdayStrip 应支持横向滚动防溢出')
   assert.match(strip, /flex-nowrap/, 'ScheduleWeekdayStrip 周条应不换行横滑')
 
   const detailModal = read('src/components/schedule/ScheduleDetailModal.vue')
-  assert.match(detailModal, /max-h-\[90vh\] overflow-y-auto/, 'ScheduleDetailModal 应限制最大高度并可滚动')
-  assert.match(detailModal, /@cancel\.prevent/, 'ScheduleDetailModal 应处理 dialog cancel/Escape')
+  assert.match(detailModal, /max-h-\[90d?vh\] overflow-y-auto/, 'ScheduleDetailModal 应限制最大高度并可滚动')
+  assert.match(detailModal, /onEscape:|@cancel\.prevent/, 'ScheduleDetailModal 应处理 dialog cancel/Escape')
 
   const subModals = [
     read('src/components/schedule/ScheduleSubgroupModals.vue'),
@@ -43,9 +43,9 @@ test('Phase 9: Schedule.vue 拆分为 3 个子组件且保留核心契约与 Esc
     read('src/components/schedule/ScheduleBatchResultDialog.vue'),
     read('src/components/schedule/ScheduleSubgroupPromptDialog.vue'),
   ].join('\n')
-  const scrollMatches = subModals.match(/max-h-\[90vh\] overflow-y-auto/g) || []
-  assert.equal(scrollMatches.length, 3, `ScheduleSubgroupModals 拆分后 3 个弹窗组件应含 max-h-[90vh] overflow-y-auto，当前 ${scrollMatches.length}`)
-  const cancelMatches = subModals.match(/@cancel\.prevent/g) || []
+  const scrollMatches = subModals.match(/max-h-\[90d?vh\] overflow-y-auto/g) || []
+  assert.equal(scrollMatches.length, 3, `ScheduleSubgroupModals 拆分后 3 个弹窗组件应含 max-h-[90dvh] overflow-y-auto，当前 ${scrollMatches.length}`)
+  const cancelMatches = subModals.match(/onEscape:|@cancel\.prevent/g) || []
   assert.equal(cancelMatches.length, 3, `ScheduleSubgroupModals 拆分后 3 个弹窗组件应处理 @cancel.prevent，当前 ${cancelMatches.length}`)
 })
 
@@ -58,8 +58,8 @@ test('Phase 9: SubscriptionDetail.vue 仅抽离底部 3 个弹窗且严守 7 处
   for (const rel of children) {
     assert.ok(existsSync(new URL('../' + rel, import.meta.url)), `缺少子组件 ${rel}`)
     const src = read(rel)
-    assert.match(src, /max-h-\[90vh\] overflow-y-auto/, `${rel} 应包含 max-h-[90vh] overflow-y-auto`)
-    assert.match(src, /@cancel\.prevent/, `${rel} 应支持 Escape/cancel 关闭`)
+    assert.match(src, /max-h-\[90d?vh\] overflow-y-auto/, `${rel} 应包含 max-h-[90dvh] overflow-y-auto`)
+    assert.match(src, /onEscape:|@cancel\.prevent/, `${rel} 应支持 Escape/cancel 关闭`)
   }
 
   const detailSrc = read('src/views/SubscriptionDetail.vue') + '\n' + read('src/components/subscription/SubscriptionDetailStatusBar.vue')
@@ -83,12 +83,12 @@ test('Phase 9: SubscriptionDetail.vue 仅抽离底部 3 个弹窗且严守 7 处
   }
 })
 
-test('Phase 9: Downloads.vue 双弹窗具备 Escape 关闭与 max-h-[90vh] overflow-y-auto', () => {
+test('Phase 9: Downloads.vue 双弹窗具备 Escape 关闭与 max-h-[90dvh] overflow-y-auto', () => {
   const dl = read('src/views/Downloads.vue')
   const dialogs = dl + '\n' + read('src/components/downloads/DownloadDeleteDialog.vue') + '\n' + read('src/components/downloads/DownloadAddDialog.vue')
   assert.ok(dl.includes('handleDownloadModalKeydown'), 'Downloads.vue 应绑定 Escape 快捷键处理')
-  const scrollMatches = dialogs.match(/max-h-\[90vh\] overflow-y-auto/g) || []
-  assert.ok(scrollMatches.length >= 2, `Downloads.vue 两个弹窗应均含 max-h-[90vh] overflow-y-auto，当前 ${scrollMatches.length}`)
+  const scrollMatches = dialogs.match(/max-h-\[90d?vh\] overflow-y-auto/g) || []
+  assert.ok(scrollMatches.length >= 2, `Downloads.vue 两个弹窗应均含 max-h-[90dvh] overflow-y-auto，当前 ${scrollMatches.length}`)
 })
 
 test('Phase 9: zh.ts 与 en.ts 新增 schedule 词条 100% 对称', () => {

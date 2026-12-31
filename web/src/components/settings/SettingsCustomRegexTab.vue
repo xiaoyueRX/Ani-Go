@@ -12,7 +12,7 @@ defineProps<{ ctx: any }>()
               <div>
                 <div class="flex items-center gap-2 flex-wrap">
                   <h3 class="text-sm font-bold text-[var(--v2-ink)]">{{ $t('settings.customRegexTab.title') }}</h3>
-                  <span class="v2-pill font-mono text-[10px]">{{ $t('settings.customRegexTab.compiledCount', { count: ctx.customRegexCompiled.length }) }}</span>
+                  <span class="v2-pill tabular-nums text-[10px]">{{ $t('settings.customRegexTab.compiledCount', { count: ctx.customRegexCompiled.length }) }}</span>
                 </div>
                 <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.customRegexTab.desc') }}</p>
               </div>
@@ -92,7 +92,7 @@ defineProps<{ ctx: any }>()
                   <div class="text-xs font-bold text-[var(--v2-ink)] truncate">{{ ctx.rssInspectResult.feed?.title || $t('settings.p4.rssFeedFallback') }}</div>
                   <div class="text-[10px] font-mono text-[var(--v2-ink-subtle)] truncate">{{ ctx.rssInspectResult.feed?.url }}</div>
                 </div>
-                <span class="v2-pill font-mono text-[10px] shrink-0">{{ $t('settings.p10.totalItemsCount', { count: ctx.rssInspectResult.total }) }}</span>
+                <span class="v2-pill tabular-nums text-[10px] shrink-0">{{ $t('settings.p10.totalItemsCount', { count: ctx.rssInspectResult.total }) }}</span>
               </div>
 
               <div class="space-y-2.5 max-h-[440px] overflow-y-auto pr-1">
@@ -107,9 +107,9 @@ defineProps<{ ctx: any }>()
                     <span v-if="item.is_batch" class="v2-pill text-[10px] border-[var(--v2-warning)]/35 bg-[var(--v2-warning)]/12 text-[var(--v2-warning)]">{{ $t('settings.p4.batchBadge') }}</span>
                     <span v-if="item.is_special" class="v2-pill font-mono text-[10px]">SP/OVA</span>
                   </div>
-                  <div class="flex items-center justify-between text-[11px] font-mono text-[var(--v2-ink-subtle)] pt-1 border-t border-[var(--v2-border)]">
-                    <span>{{ $t('settings.p10.pubDateLabel') }} {{ item.pub_date }}</span>
-                    <span>{{ $t('settings.p10.sizeLabel') }} {{ (item.size / 1e6).toFixed(1) }} MB</span>
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--v2-ink-subtle)] pt-1 border-t border-[var(--v2-border)]">
+                    <span>{{ $t('settings.p10.pubDateLabel') }} <span class="font-mono tabular-nums">{{ item.pub_date }}</span></span>
+                    <span>{{ $t('settings.p10.sizeLabel') }} <span class="font-mono tabular-nums">{{ (item.size / 1e6).toFixed(1) }} MB</span></span>
                   </div>
                 </div>
               </div>
