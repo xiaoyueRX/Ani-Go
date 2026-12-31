@@ -3,6 +3,7 @@ package scheduler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"strings"
 	"time"
@@ -13,7 +14,6 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/mediasync"
 	"github.com/xiaoyueRX/Ani-Go/internal/organizer"
 	"github.com/xiaoyueRX/Ani-Go/internal/plugin"
-	"gorm.io/gorm/clause"
 )
 
 type cloud115AutoClient interface {
@@ -47,36 +47,11 @@ func loadCloud115StrmConfig() cloud115.StrmConfig {
 }
 
 func loadCloud115StrmAutoState() cloud115.StrmAutoState {
-	var st cloud115.StrmAutoState
-	if database.DB == nil {
-		return st
-	}
-	if raw, ok, err := database.GetSettingOptional(database.DB, cloud115.SettingKeyStrmAutoState); err == nil && ok && strings.TrimSpace(raw) != "" {
-		if uerr := json.Unmarshal([]byte(raw), &st); uerr != nil {
-			log.Printf("⚠️ [115 .strm 自动导出] 解析状态缓存失败，将重置为空状态: %v", uerr)
-		}
-	}
-	return st
+	return cloud115.LoadStrmAutoState(database.DB)
 }
 
 func saveCloud115StrmAutoState(st cloud115.StrmAutoState) {
-	if database.DB == nil {
-		return
-	}
-	raw, err := json.Marshal(st)
-	if err != nil {
-		log.Printf("⚠️ [115 .strm 自动导出] 序列化状态失败: %v", err)
-		return
-	}
-	if serr := database.DB.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "key"}},
-		DoUpdates: clause.AssignmentColumns([]string{"value"}),
-	}).Create(&database.Setting{
-		Key:   cloud115.SettingKeyStrmAutoState,
-		Value: string(raw),
-	}).Error; serr != nil {
-		log.Printf("⚠️ [115 .strm 自动导出] 持久化状态失败: %v", serr)
-	}
+	_ = cloud115.SaveStrmAutoState(database.DB, st)
 }
 
 func (s *Scheduler) cloud115StrmInterval() time.Duration {
@@ -120,6 +95,15 @@ func (s *Scheduler) pollCloud115Strm(ctx context.Context) {
 
 	cred, err := s.pluginManager.AccessPanelCredential(runCtx, pctx, nil)
 	if err != nil || strings.TrimSpace(cred.Token) == "" {
+		errMsg := "115 访问令牌未配置或已失效"
+		if err != nil {
+			errMsg = fmt.Sprintf("读取 115 访问凭据失败: %v", err)
+		}
+		log.Printf("⚠️ [115 .strm 自动导出] %s", errMsg)
+		_, _ = cloud115.UpdateStrmAutoState(database.DB, func(st *cloud115.StrmAutoState) {
+			st.LastRunAt = time.Now().UTC().Format(time.RFC3339)
+			st.LastError = errMsg
+		})
 		return
 	}
 	token := cred.Token
@@ -138,28 +122,49 @@ func (s *Scheduler) pollCloud115Strm(ctx context.Context) {
 		}
 	}
 	if resolvePath == nil {
+		errMsg := "媒体整理器未就绪，无法解析 .strm 目标路径"
+		log.Printf("⚠️ [115 .strm 自动导出] %s", errMsg)
+		_, _ = cloud115.UpdateStrmAutoState(database.DB, func(st *cloud115.StrmAutoState) {
+			st.LastRunAt = time.Now().UTC().Format(time.RFC3339)
+			st.LastError = errMsg
+		})
 		return
 	}
 
 	now := time.Now().UTC()
 	state := loadCloud115StrmAutoState()
-	state.LastRunAt = now.Format(time.RFC3339)
-	state.LastError = ""
-	state.LastScanned = 0
-	state.LastExported = 0
-	state.LastRefreshed = false
-	state.LastRefreshError = ""
+
+	type taskOutcome struct {
+		task   cloud115.Task
+		failed bool
+		errMsg string
+		res    cloud115.StrmExportResult
+		at     time.Time
+	}
+	var outcomes []taskOutcome
+	scanned := 0
+	newGenerated := 0
 
 	const maxScanPages = 3
-	newGenerated := 0
 	for page := 1; page <= maxScanPages; page++ {
 		if runCtx.Err() != nil {
 			break
 		}
 		list, lerr := client.List(runCtx, token, page)
 		if lerr != nil {
-			state.LastError = lerr.Error()
-			saveCloud115StrmAutoState(state)
+			_, _ = cloud115.UpdateStrmAutoState(database.DB, func(st *cloud115.StrmAutoState) {
+				st.LastRunAt = now.Format(time.RFC3339)
+				st.LastError = lerr.Error()
+				st.LastScanned = scanned
+				st.LastExported = newGenerated
+				for _, out := range outcomes {
+					if out.failed {
+						st.RecordFailure(out.task, out.errMsg, out.at)
+					} else {
+						st.RecordExported(out.task, out.res, out.at)
+					}
+				}
+			})
 			log.Printf("⚠️ [115 .strm 自动导出] 查询云端任务失败: %v", lerr)
 			return
 		}
@@ -167,17 +172,22 @@ func (s *Scheduler) pollCloud115Strm(ctx context.Context) {
 			if runCtx.Err() != nil {
 				break
 			}
-			state.LastScanned++
+			scanned++
 			if _, should := cloud115.ShouldAutoExportTask(state, task, cloud115.MaxAutoExportRetries); !should {
 				continue
 			}
 			videos, verr := client.CollectTaskVideos(runCtx, token, task.FileID)
 			if verr != nil {
-				state.RecordFailure(task, verr.Error(), time.Now())
+				at := time.Now()
+				state.RecordFailure(task, verr.Error(), at)
+				outcomes = append(outcomes, taskOutcome{task: task, failed: true, errMsg: verr.Error(), at: at})
 				continue
 			}
 			if len(videos) == 0 {
-				state.RecordExported(task, cloud115.StrmExportResult{Total: 0}, time.Now())
+				at := time.Now()
+				emptyRes := cloud115.StrmExportResult{Total: 0}
+				state.RecordExported(task, emptyRes, at)
+				outcomes = append(outcomes, taskOutcome{task: task, res: emptyRes, at: at})
 				continue
 			}
 			res, eerr := cloud115.ExportStrmFiles(runCtx, cfg, resolvePath, s.taskParser, cloud115.StrmExportRequest{
@@ -187,14 +197,22 @@ func (s *Scheduler) pollCloud115Strm(ctx context.Context) {
 				DryRun:   false,
 			}, videos)
 			if eerr != nil {
-				state.RecordFailure(task, eerr.Error(), time.Now())
+				at := time.Now()
+				state.RecordFailure(task, eerr.Error(), at)
+				outcomes = append(outcomes, taskOutcome{task: task, failed: true, errMsg: eerr.Error(), at: at})
 				continue
 			}
-			if res.Failed > 0 && res.Generated == 0 {
-				state.RecordFailure(task, "全部视频文件导出 .strm 失败", time.Now())
+			if res.Failed > 0 {
+				at := time.Now()
+				errMsg := fmt.Sprintf("部分视频导出失败 (%d/%d)", res.Failed, res.Total)
+				state.RecordFailure(task, errMsg, at)
+				outcomes = append(outcomes, taskOutcome{task: task, failed: true, errMsg: errMsg, at: at})
+				newGenerated += res.Generated
 				continue
 			}
-			state.RecordExported(task, res, time.Now())
+			at := time.Now()
+			state.RecordExported(task, res, at)
+			outcomes = append(outcomes, taskOutcome{task: task, res: res, at: at})
 			newGenerated += res.Generated
 		}
 		if list.PageCount <= page {
@@ -202,31 +220,52 @@ func (s *Scheduler) pollCloud115Strm(ctx context.Context) {
 		}
 	}
 
-	state.LastExported = newGenerated
-	state.LastSuccessAt = time.Now().UTC().Format(time.RFC3339)
-
+	var (
+		refreshAttempted bool
+		refreshed        bool
+		refreshAt        string
+		refreshErr       string
+	)
 	if newGenerated > 0 && cfg.RefreshMediaLibrary {
+		refreshAttempted = true
 		msCfg := mediasync.LoadConfig(database.DB)
 		refreshCtx, rcancel := context.WithTimeout(runCtx, 20*time.Second)
-		refreshed, rerr := mediasync.TriggerLibraryRefresh(refreshCtx, msCfg, nil)
+		var rerr error
+		refreshed, rerr = mediasync.TriggerLibraryRefresh(refreshCtx, msCfg, nil)
 		rcancel()
 		if rerr != nil {
-			state.LastRefreshed = false
-			state.LastRefreshError = rerr.Error()
+			refreshed = false
+			refreshErr = rerr.Error()
 			log.Printf("⚠️ [115 .strm 自动导出] 媒体库刷新失败: %v", rerr)
 		} else if refreshed {
-			state.LastRefreshed = true
-			state.LastRefreshAt = time.Now().UTC().Format(time.RFC3339)
-			state.LastRefreshError = ""
+			refreshAt = time.Now().UTC().Format(time.RFC3339)
 			log.Printf("🔄 [115 .strm 自动导出] 已触发 %s 媒体库刷新", msCfg.Adapter)
-		} else {
-			state.LastRefreshed = false
-			state.LastRefreshError = ""
 		}
 	}
 
-	saveCloud115StrmAutoState(state)
+	successAt := time.Now().UTC().Format(time.RFC3339)
+	_, _ = cloud115.UpdateStrmAutoState(database.DB, func(st *cloud115.StrmAutoState) {
+		st.LastRunAt = now.Format(time.RFC3339)
+		st.LastSuccessAt = successAt
+		st.LastError = ""
+		st.LastScanned = scanned
+		st.LastExported = newGenerated
+		for _, out := range outcomes {
+			if out.failed {
+				st.RecordFailure(out.task, out.errMsg, out.at)
+			} else {
+				st.RecordExported(out.task, out.res, out.at)
+			}
+		}
+		if refreshAttempted {
+			st.LastRefreshed = refreshed
+			st.LastRefreshError = refreshErr
+			if refreshed {
+				st.LastRefreshAt = refreshAt
+			}
+		}
+	})
 	if newGenerated > 0 {
-		log.Printf("✅ [115 .strm 自动导出] 本轮生成 %d 个 .strm 文件（扫描 %d 个任务）", newGenerated, state.LastScanned)
+		log.Printf("✅ [115 .strm 自动导出] 本轮生成 %d 个 .strm 文件（扫描 %d 个任务）", newGenerated, scanned)
 	}
 }

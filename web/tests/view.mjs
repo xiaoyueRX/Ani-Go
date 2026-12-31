@@ -113,6 +113,7 @@ export function view(path, request, { route = {}, storage = new Map(), props = {
   }
   const customRequire = name => {
     if (name in modules) return modules[name]
+    if (name === '../utils/clipboard') return loadSandboxedTs('utils/clipboard')
     if (name === '../composables/useSettingsCore') return loadSandboxedTs('composables/useSettingsCore')
     if (name === '../composables/useSettingsPageState') return loadSandboxedTs('composables/useSettingsPageState')
     if (name === '../composables/useLayoutShell') return loadSandboxedTs('composables/useLayoutShell')

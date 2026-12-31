@@ -463,6 +463,9 @@ func (s *Server) healMissingSubscriptionCoversDetailed(ctx context.Context, forc
 		if strings.EqualFold(sub.MetadataProvider, "bangumi") && strings.TrimSpace(sub.MetadataID) != "" {
 			bgmID = strings.TrimSpace(sub.MetadataID)
 		}
+		if bgmID == "" {
+			bgmID = strings.TrimSpace(sub.BangumiID)
+		}
 		cCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		coverURL, _ := s.resolveHDCoverAcrossPlatforms(cCtx, title, bgmID)
 		cancel()

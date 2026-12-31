@@ -29,6 +29,7 @@ const excludedKeywords = ref(props.sub.excluded_keywords || '[]')
 const skipBulkUpdate = ref(props.sub.skip_bulk_update || false)
 const allowedSubgroups = ref(props.sub.allowed_subgroups || '[]')
 const stallTimeoutHours = ref(props.sub.stall_timeout_hours || 0)
+const stallTimeoutError = ref('')
 const subgroupSuggestions = ref<string[]>([])
 
 const {
@@ -46,15 +47,24 @@ onMounted(async () => {
 })
 
 function handleSubmit() {
+  stallTimeoutError.value = ''
+  const stallVal = stallTimeoutHours.value === '' || stallTimeoutHours.value === null || stallTimeoutHours.value === undefined
+    ? 0
+    : Number(stallTimeoutHours.value)
+  if (!Number.isFinite(stallVal) || stallVal < 0) {
+    stallTimeoutError.value = t('edit.error.stallTimeoutNegative')
+    return
+  }
   const u: Record<string, any> = {}
   if (titleCN.value !== props.sub.title_cn) u.title_cn = titleCN.value
-  if (titleEN.value !== (props.sub.title_en || '')) u.title_en = titleEN.value || null
-  if (titleJP.value !== (props.sub.title_jp || '')) u.title_jp = titleJP.value || null
-  if (year.value !== props.sub.year) u.year = year.value || null
+  if (titleEN.value !== (props.sub.title_en || '')) u.title_en = titleEN.value
+  if (titleJP.value !== (props.sub.title_jp || '')) u.title_jp = titleJP.value
+  const yearVal = year.value === '' || year.value === null || year.value === undefined ? 0 : Number(year.value)
+  if (yearVal !== (props.sub.year || 0)) u.year = yearVal
   if (season.value !== props.sub.season) u.season = season.value
-  if (bangumiId.value !== (props.sub.bangumi_id || '')) u.bangumi_id = bangumiId.value || null
-  if (subgroupName.value !== (props.sub.subgroup_name || '')) u.subgroup_name = subgroupName.value || null
-  if (animeType.value !== (props.sub.anime_type || '')) u.anime_type = animeType.value || null
+  if (bangumiId.value !== (props.sub.bangumi_id || '')) u.bangumi_id = bangumiId.value
+  if (subgroupName.value !== (props.sub.subgroup_name || '')) u.subgroup_name = subgroupName.value
+  if (animeType.value !== (props.sub.anime_type || '')) u.anime_type = animeType.value
   if (totalEpisodes.value !== props.sub.total_episodes) u.total_episodes = totalEpisodes.value
   if (completed.value !== props.sub.completed) u.completed = completed.value
   if (customPath.value !== (props.sub.custom_path || '')) u.custom_path = customPath.value
@@ -63,7 +73,6 @@ function handleSubmit() {
   if (excludedKeywords.value !== (props.sub.excluded_keywords || '[]')) u.excluded_keywords = excludedKeywords.value || '[]'
   if (skipBulkUpdate.value !== (props.sub.skip_bulk_update || false)) u.skip_bulk_update = skipBulkUpdate.value
   if (allowedSubgroups.value !== (props.sub.allowed_subgroups || '[]')) u.allowed_subgroups = allowedSubgroups.value || '[]'
-  const stallVal = stallTimeoutHours.value === '' || stallTimeoutHours.value === null ? 0 : Number(stallTimeoutHours.value)
   if (stallVal !== (props.sub.stall_timeout_hours || 0)) u.stall_timeout_hours = stallVal
   const nextWashJSON = buildWashPolicyJSON()
   if (nextWashJSON !== initialWashSerialized) u.wash_policy_json = nextWashJSON
@@ -126,7 +135,8 @@ function handleSubmit() {
       </div>
       <div class="space-y-1.5">
         <label for="sub-edit-stall-timeout" class="block text-xs font-semibold text-[var(--v2-ink-muted)]">{{ t('edit.label.stallTimeoutHours') }}</label>
-        <input id="sub-edit-stall-timeout" v-model.number="stallTimeoutHours" type="number" class="v2-input font-mono" :placeholder="t('edit.label.stallTimeoutPlaceholder')" />
+        <input id="sub-edit-stall-timeout" v-model.number="stallTimeoutHours" type="number" min="0" class="v2-input font-mono" :placeholder="t('edit.label.stallTimeoutPlaceholder')" />
+        <p v-if="stallTimeoutError" data-testid="stall-timeout-error" class="text-xs text-red-400">{{ stallTimeoutError }}</p>
       </div>
     </div>
     <div class="space-y-1.5">

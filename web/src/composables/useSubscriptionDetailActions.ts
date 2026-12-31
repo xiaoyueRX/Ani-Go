@@ -351,10 +351,16 @@ export function useSubscriptionDetailActions(opts: UseSubscriptionDetailActionsO
 
   async function handleSaveEdit(updated: Record<string, any>) {
     try {
+      const prev = sub.value
       const { data } = await request.put(`/subscriptions/${id}`, updated)
       markDetailSaved()
-      sub.value = data
+      sub.value = {
+        ...data,
+        current_episodes: data?.current_episodes || prev?.current_episodes || 0,
+        stalled_episodes: data?.stalled_episodes || prev?.stalled_episodes || 0,
+      }
       closeEditDialog()
+      void fetchDetail()
       return true
     } catch (e: any) {
       alertFn(e.response?.data?.error || t('detail.error.update'))

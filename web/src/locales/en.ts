@@ -122,8 +122,10 @@ export default {
         fieldAvatar: 'Admin Avatar',
         fieldAutoCheckUpdate: 'Auto Check Updates',
         copiedClipboard: 'Copied to clipboard',
+        copyFailed: 'Copy failed. Check clipboard permissions or copy manually.',
         saveRegexFailed: 'Failed to save custom regex',
         testParseFailed: 'Failed to run parse test',
+        regexUnsavedHint: 'Unsaved regex changes detected: sandbox test uses saved rules only. Please Save & Reload first.',
         enterValidRssUrl: 'Please enter a valid RSS URL',
         parseFailed: 'Parse failed',
         rssFetchFailed: 'Failed to fetch or parse RSS feed. Check link connectivity.',
@@ -1519,6 +1521,9 @@ export default {
       },
       abandon: 'Discard',
       commit: 'Commit Changes',
+      error: {
+        stallTimeoutNegative: 'Dead seed timeout cannot be negative (use 0 for global default)',
+      },
       select: '- Please Select -',
       types: {
         tv: 'TV Series',

@@ -127,34 +127,11 @@ func loadCloud115StrmConfig() cloud115.StrmConfig {
 }
 
 func loadCloud115StrmAutoState() cloud115.StrmAutoState {
-	var st cloud115.StrmAutoState
-	if database.DB == nil {
-		return st
-	}
-	var row database.Setting
-	if err := database.DB.Where("key = ?", cloud115.SettingKeyStrmAutoState).First(&row).Error; err == nil && strings.TrimSpace(row.Value) != "" {
-		_ = json.Unmarshal([]byte(row.Value), &st)
-	}
-	return st
+	return cloud115.LoadStrmAutoState(database.DB)
 }
 
 func (s *Server) saveCloud115StrmAutoState(st cloud115.StrmAutoState) {
-	if database.DB == nil {
-		return
-	}
-	raw, err := json.Marshal(st)
-	if err != nil {
-		return
-	}
-	s.settingsMu.Lock()
-	defer s.settingsMu.Unlock()
-	_ = database.DB.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "key"}},
-		DoUpdates: clause.AssignmentColumns([]string{"value"}),
-	}).Create(&database.Setting{
-		Key:   cloud115.SettingKeyStrmAutoState,
-		Value: string(raw),
-	}).Error
+	_ = cloud115.SaveStrmAutoState(database.DB, st)
 }
 
 func (s *Server) handleCloud115StrmConfig(w http.ResponseWriter, r *http.Request, _ cloud115Tasks, _ plugin.PluginContext) {
@@ -339,34 +316,47 @@ func (s *Server) handleCloud115StrmExport(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if !req.DryRun && result.Failed == 0 && (result.Generated > 0 || result.Skipped > 0) {
-		st := loadCloud115StrmAutoState()
 		now := time.Now().UTC()
-		st.RecordExported(cloud115.Task{
-			InfoHash: req.InfoHash,
-			FileID:   req.FileID,
-			Name:     req.TaskName,
-			Status:   "completed",
-		}, result, now)
+		var (
+			refreshAttempted bool
+			refreshed        bool
+			refreshErr       string
+		)
 		if result.Generated > 0 && cfg.RefreshMediaLibrary && database.DB != nil {
+			refreshAttempted = true
 			msCfg := mediasync.LoadConfig(database.DB)
 			refreshCtx, rcancel := context.WithTimeout(r.Context(), 15*time.Second)
-			refreshed, rerr := mediasync.TriggerLibraryRefresh(refreshCtx, msCfg, nil)
+			var rerr error
+			refreshed, rerr = mediasync.TriggerLibraryRefresh(refreshCtx, msCfg, nil)
 			rcancel()
 			if rerr != nil {
 				result.MediaLibraryError = rerr.Error()
-				st.LastRefreshed = false
-				st.LastRefreshError = rerr.Error()
+				refreshErr = rerr.Error()
 			} else if refreshed {
 				result.MediaLibraryRefreshed = true
-				st.LastRefreshed = true
-				st.LastRefreshAt = now.Format(time.RFC3339)
-				st.LastRefreshError = ""
-			} else {
-				st.LastRefreshed = false
-				st.LastRefreshError = ""
 			}
 		}
-		s.saveCloud115StrmAutoState(st)
+		_, _ = cloud115.UpdateStrmAutoState(database.DB, func(st *cloud115.StrmAutoState) {
+			st.RecordExported(cloud115.Task{
+				InfoHash: req.InfoHash,
+				FileID:   req.FileID,
+				Name:     req.TaskName,
+				Status:   "completed",
+			}, result, now)
+			if refreshAttempted {
+				if refreshErr != "" {
+					st.LastRefreshed = false
+					st.LastRefreshError = refreshErr
+				} else if refreshed {
+					st.LastRefreshed = true
+					st.LastRefreshAt = now.Format(time.RFC3339)
+					st.LastRefreshError = ""
+				} else {
+					st.LastRefreshed = false
+					st.LastRefreshError = ""
+				}
+			}
+		})
 	}
 	writeJSON(w, http.StatusOK, result)
 }

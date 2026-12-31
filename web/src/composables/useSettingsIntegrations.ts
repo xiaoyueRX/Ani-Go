@@ -1,5 +1,6 @@
 import { ref, computed, watch, type Ref } from 'vue'
 import request from '../utils/request'
+import { copyToClipboard } from '../utils/clipboard'
 import {
   Bell, Database, Calendar,
   Link2, FolderCheck, Film, CloudDownload, Puzzle
@@ -176,20 +177,25 @@ async function generateMCPToken() {
   }
 }
 
-function copyText(text: string) {
-  if (!text) return
-  navigator.clipboard.writeText(text)
-  saved.value = true
-  setTimeout(() => { saved.value = false }, 2000)
-  window.showToast?.(t('settings.copied') || t('settings.p10.copiedClipboard'), 'success')
+async function copyText(text: string) {
+  if (!text) return false
+  const copied = await copyToClipboard(text)
+  if (copied) {
+    saved.value = true
+    setTimeout(() => { saved.value = false }, 2000)
+    window.showToast?.(t('settings.copied') || t('settings.p10.copiedClipboard'), 'success')
+  } else {
+    window.showToast?.(t('settings.p10.copyFailed'), 'error')
+  }
+  return copied
 }
 
 function copyClaudeConfig() {
-  copyText(mcpClaudeConfigJson.value)
+  return copyText(mcpClaudeConfigJson.value)
 }
 
 function copyCursorConfig() {
-  copyText(mcpClaudeConfigJson.value)
+  return copyText(mcpClaudeConfigJson.value)
 }
 
 
@@ -301,7 +307,7 @@ async function fetchAIModels() {
 }
 
 async function connectBangumi() {
-  if (!getVal('BGMTV_CLIENT_ID').trim()) {
+  if (!getVal('BANGUMI_CLIENT_ID').trim()) {
     const msg = t('settings.p10.bgmClientIdRequired')
     if (window.showToast) window.showToast(msg, 'error')
     error.value = msg
@@ -677,10 +683,18 @@ async function fetchLogs() {
   }
 }
 
-function copyAllLogs() {
+async function copyAllLogs() {
   const content = (Array.isArray(logs.value) ? logs.value : []).join('\n')
-  navigator.clipboard.writeText(content)
-  window.showToast?.(t('settings.p10.allLogsCopied'), 'success')
+  if (!content) {
+    window.showToast?.(t('settings.p10.copyFailed'), 'error')
+    return false
+  }
+  const copied = await copyToClipboard(content)
+  window.showToast?.(
+    t(copied ? 'settings.p10.allLogsCopied' : 'settings.p10.copyFailed'),
+    copied ? 'success' : 'error',
+  )
+  return copied
 }
 
 function pollLogsIfVisible() {

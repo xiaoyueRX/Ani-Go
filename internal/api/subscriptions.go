@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -123,29 +124,55 @@ type batchSubResult struct {
 
 type updateSubscriptionRequest struct {
 	TitleCN           *string         `json:"title_cn"`
-	TitleEN           *string         `json:"title_en"`
-	TitleJP           *string         `json:"title_jp"`
-	Year              *int            `json:"year"`
+	TitleEN           json.RawMessage `json:"title_en"`
+	TitleJP           json.RawMessage `json:"title_jp"`
+	Year              json.RawMessage `json:"year"`
 	Season            *int            `json:"season"`
-	BangumiID         *string         `json:"bangumi_id"`
-	MikanID           *string         `json:"mikan_id"`
-	SubgroupName      *string         `json:"subgroup_name"`
-	MetadataID        *string         `json:"metadata_id"`
-	MetadataProvider  *string         `json:"metadata_provider"`
-	CoverURL          *string         `json:"cover_url"`
-	Description       *string         `json:"description"`
-	AnimeType         *string         `json:"anime_type"`
+	BangumiID         json.RawMessage `json:"bangumi_id"`
+	MikanID           json.RawMessage `json:"mikan_id"`
+	SubgroupName      json.RawMessage `json:"subgroup_name"`
+	Subgroup          json.RawMessage `json:"subgroup"`
+	MetadataID        json.RawMessage `json:"metadata_id"`
+	MetadataProvider  json.RawMessage `json:"metadata_provider"`
+	CoverURL          json.RawMessage `json:"cover_url"`
+	Description       json.RawMessage `json:"description"`
+	AnimeType         json.RawMessage `json:"anime_type"`
+	Category          json.RawMessage `json:"category"`
 	TotalEpisodes     *int            `json:"total_episodes"`
 	Enabled           *bool           `json:"enabled"`
 	Completed         *bool           `json:"completed"`
-	FilterJSON        *string         `json:"filter_json"`
-	RSSURL            *string         `json:"rss_url"`
+	FilterJSON        json.RawMessage `json:"filter_json"`
+	RSSURL            json.RawMessage `json:"rss_url"`
 	CustomPath        json.RawMessage `json:"custom_path"`
-	ExcludedKeywords  *string         `json:"excluded_keywords"`
-	AllowedSubgroups  *string         `json:"allowed_subgroups"`
+	ExcludedKeywords  json.RawMessage `json:"excluded_keywords"`
+	AllowedSubgroups  json.RawMessage `json:"allowed_subgroups"`
 	SkipBulkUpdate    *bool           `json:"skip_bulk_update"`
-	StallTimeoutHours *int            `json:"stall_timeout_hours"`
-	WashPolicyJSON    *string         `json:"wash_policy_json"`
+	StallTimeoutHours json.RawMessage `json:"stall_timeout_hours"`
+	WashPolicyJSON    json.RawMessage `json:"wash_policy_json"`
+}
+
+func parseNullableStringField(raw json.RawMessage, fieldLabel string) (string, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return "", nil
+	}
+	var v string
+	if err := json.Unmarshal(trimmed, &v); err != nil {
+		return "", fmt.Errorf("%s必须是字符串或 null", fieldLabel)
+	}
+	return v, nil
+}
+
+func parseNullableIntField(raw json.RawMessage, fieldLabel string) (int, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || bytes.Equal(trimmed, []byte(`""`)) {
+		return 0, nil
+	}
+	var v int
+	if err := json.Unmarshal(trimmed, &v); err != nil {
+		return 0, fmt.Errorf("%s必须是整数或 null", fieldLabel)
+	}
+	return v, nil
 }
 
 type batchDeleteRequest struct {
@@ -297,16 +324,26 @@ func (s *Server) handleListSubscriptions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// 批量统计超时剧集（已完结订阅不再计入停滞）
+	// 批量统计超时剧集（已完结订阅不再计入停滞；按单番自定义 stall_timeout_hours 分组）
 	subIDs := make([]uint, len(subs))
-	activeSubIDs := make([]uint, 0, len(subs))
+	defaultTimeout := getStallTimeout()
+	stalledGroups := make(map[time.Duration][]uint)
 	for i, sub := range subs {
 		subIDs[i] = sub.ID
 		if !sub.Completed {
-			activeSubIDs = append(activeSubIDs, sub.ID)
+			timeout := defaultTimeout
+			if sub.StallTimeoutHours > 0 {
+				timeout = time.Duration(sub.StallTimeoutHours) * time.Hour
+			}
+			stalledGroups[timeout] = append(stalledGroups[timeout], sub.ID)
 		}
 	}
-	stalledMap := batchStalledCounts(activeSubIDs, getStallTimeout())
+	stalledMap := make(map[uint]int, len(subs))
+	for timeout, ids := range stalledGroups {
+		for subID, count := range batchStalledCounts(ids, timeout) {
+			stalledMap[subID] = count
+		}
+	}
 
 	counts, err := database.FinishedEpisodeCounts(database.DB.WithContext(r.Context()), subIDs)
 	if err != nil {
@@ -640,13 +677,28 @@ func (s *Server) handleUpdateSubscription(w http.ResponseWriter, r *http.Request
 		updates["title_cn"] = title
 	}
 	if req.TitleEN != nil {
-		updates["title_en"] = *req.TitleEN
+		v, err := parseNullableStringField(req.TitleEN, "英文名")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["title_en"] = v
 	}
 	if req.TitleJP != nil {
-		updates["title_jp"] = *req.TitleJP
+		v, err := parseNullableStringField(req.TitleJP, "日文名")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["title_jp"] = v
 	}
 	if req.Year != nil {
-		updates["year"] = *req.Year
+		v, err := parseNullableIntField(req.Year, "年份")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["year"] = v
 	}
 	if req.Season != nil {
 		if *req.Season < 0 {
@@ -656,28 +708,82 @@ func (s *Server) handleUpdateSubscription(w http.ResponseWriter, r *http.Request
 		updates["season"] = *req.Season
 	}
 	if req.BangumiID != nil {
-		updates["bangumi_id"] = *req.BangumiID
+		v, err := parseNullableStringField(req.BangumiID, "Bangumi ID")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["bangumi_id"] = v
 	}
 	if req.MikanID != nil {
-		updates["mikan_id"] = strings.TrimSpace(*req.MikanID)
+		v, err := parseNullableStringField(req.MikanID, "Mikan ID")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["mikan_id"] = strings.TrimSpace(v)
 	}
 	if req.SubgroupName != nil {
-		updates["subgroup_name"] = *req.SubgroupName
+		v, err := parseNullableStringField(req.SubgroupName, "字幕组")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["subgroup_name"] = v
+	} else if req.Subgroup != nil {
+		v, err := parseNullableStringField(req.Subgroup, "字幕组")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["subgroup_name"] = v
 	}
 	if req.MetadataID != nil {
-		updates["metadata_id"] = *req.MetadataID
+		v, err := parseNullableStringField(req.MetadataID, "元数据 ID")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["metadata_id"] = v
 	}
 	if req.MetadataProvider != nil {
-		updates["metadata_provider"] = *req.MetadataProvider
+		v, err := parseNullableStringField(req.MetadataProvider, "元数据来源")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["metadata_provider"] = v
 	}
 	if req.CoverURL != nil {
-		updates["cover_url"] = *req.CoverURL
+		v, err := parseNullableStringField(req.CoverURL, "封面地址")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["cover_url"] = v
 	}
 	if req.Description != nil {
-		updates["description"] = *req.Description
+		v, err := parseNullableStringField(req.Description, "简介")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["description"] = v
 	}
 	if req.AnimeType != nil {
-		updates["anime_type"] = *req.AnimeType
+		v, err := parseNullableStringField(req.AnimeType, "分类")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["anime_type"] = v
+	} else if req.Category != nil {
+		v, err := parseNullableStringField(req.Category, "分类")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["anime_type"] = v
 	}
 	if req.TotalEpisodes != nil {
 		updates["total_episodes"] = *req.TotalEpisodes
@@ -689,10 +795,20 @@ func (s *Server) handleUpdateSubscription(w http.ResponseWriter, r *http.Request
 		updates["completed"] = *req.Completed
 	}
 	if req.FilterJSON != nil {
-		updates["filter_json"] = *req.FilterJSON
+		v, err := parseNullableStringField(req.FilterJSON, "过滤规则")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["filter_json"] = v
 	}
 	if req.RSSURL != nil {
-		validRSS, err := validateOptionalHTTPURL(*req.RSSURL)
+		rawRSS, err := parseNullableStringField(req.RSSURL, "RSS 链接")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		validRSS, err := validateOptionalHTTPURL(rawRSS)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
 			return
@@ -708,19 +824,43 @@ func (s *Server) handleUpdateSubscription(w http.ResponseWriter, r *http.Request
 		updates["custom_path"] = path
 	}
 	if req.ExcludedKeywords != nil {
-		updates["excluded_keywords"] = *req.ExcludedKeywords
+		v, err := parseNullableStringField(req.ExcludedKeywords, "排除关键词")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["excluded_keywords"] = v
 	}
 	if req.AllowedSubgroups != nil {
-		updates["allowed_subgroups"] = *req.AllowedSubgroups
+		v, err := parseNullableStringField(req.AllowedSubgroups, "允许字幕组")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		updates["allowed_subgroups"] = v
 	}
 	if req.SkipBulkUpdate != nil {
 		updates["skip_bulk_update"] = *req.SkipBulkUpdate
 	}
 	if req.StallTimeoutHours != nil {
-		updates["stall_timeout_hours"] = *req.StallTimeoutHours
+		v, err := parseNullableIntField(req.StallTimeoutHours, "死种超时时间")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		if v < 0 {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "死种超时时间不能为负数"})
+			return
+		}
+		updates["stall_timeout_hours"] = v
 	}
 	if req.WashPolicyJSON != nil {
-		rawWash := strings.TrimSpace(*req.WashPolicyJSON)
+		rawWash, err := parseNullableStringField(req.WashPolicyJSON, "洗版策略")
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		rawWash = strings.TrimSpace(rawWash)
 		if rawWash != "" {
 			if _, err := wash.ParseSubscriptionOverride(rawWash); err != nil {
 				writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
@@ -753,8 +893,18 @@ func (s *Server) handleUpdateSubscription(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "更新订阅失败"})
 		return
 	}
+
+	subResp := toSubscriptionResponse(sub)
+	db := database.DB.WithContext(r.Context())
+	if counts, cerr := database.FinishedEpisodeCounts(db, []uint{sub.ID}); cerr == nil {
+		subResp.CurrentEpisodes = counts[sub.ID]
+	}
+	if !sub.Completed {
+		stalledMap := batchStalledCounts([]uint{sub.ID}, getStallTimeout(sub))
+		subResp.StalledEpisodes = stalledMap[sub.ID]
+	}
 	log.Printf("✅ 已更新订阅: ID=%d", sub.ID)
-	writeJSON(w, http.StatusOK, toSubscriptionResponse(sub))
+	writeJSON(w, http.StatusOK, subResp)
 }
 
 // handleDeleteSubscription 删除订阅及其关联剧集

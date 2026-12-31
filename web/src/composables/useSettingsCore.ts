@@ -493,6 +493,7 @@ function selectValue(field: FieldDef): string {
 // 自定义正则配置与测试
 const customRegexList = ref<string[]>(Array(10).fill(''))
 let savedRegex: string[] = Array(10).fill('')
+const savedRegexVersion = ref(0)
 let regexRead = 0
 const customRegexCompiled = ref<string[]>([])
 const customRegexLoading = ref(false)
@@ -514,6 +515,7 @@ async function fetchCustomRegex() {
       }
       customRegexList.value = list.map((value, i) => customRegexList.value[i] === savedRegex[i] ? value : customRegexList.value[i])
       savedRegex = list
+      savedRegexVersion.value++
     }
     if (data.compiled && Array.isArray(data.compiled)) {
       customRegexCompiled.value = data.compiled
@@ -532,11 +534,17 @@ function changedRegexSettings(): Record<string, string> {
   return updates
 }
 
+const hasUnsavedRegexChanges = computed(() => {
+  void savedRegexVersion.value
+  return Object.keys(changedRegexSettings()).length > 0
+})
+
 function rememberSavedRegex(changes: Record<string, string>) {
   for (let i = 0; i < savedRegex.length; i++) {
     const key = `custom_regex_${i}`
     if (key in changes) savedRegex[i] = changes[key]
   }
+  savedRegexVersion.value++
 }
 
 async function saveCustomRegex() {
@@ -566,6 +574,9 @@ async function saveCustomRegex() {
 
 async function runRegexTest() {
   if (!regexTestTitle.value.trim()) return
+  if (Object.keys(changedRegexSettings()).length > 0) {
+    window.showToast?.(t('settings.p10.regexUnsavedHint'), 'info')
+  }
   regexTesting.value = true
   regexTestResult.value = null
   try {
@@ -683,8 +694,10 @@ async function testMirrors() {
     const endpoint = activeTab.value === 'bangumi' ? '/bgm/test-mirrors' : '/mikan/test-mirrors'
     const { data } = await request.post(endpoint, {}, { timeout: 15000 })
     mirrorResults.value = data || []
-  } catch {
-    error.value = t('settings.p10.speedTestFailed')
+  } catch (e: any) {
+    const msg = e?.response?.data?.error || t('settings.p10.speedTestFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   } finally {
     mirrorTesting.value = false
   }
@@ -699,8 +712,10 @@ async function selectMirror(domain: string) {
     setVal(key, domain)
     selectedMirror.value = domain
     window.showToast?.(t('settings.p10.switchedMirror', { domain }), 'success')
-  } catch {
-    error.value = t('settings.p10.switchMirrorFailed')
+  } catch (e: any) {
+    const msg = e?.response?.data?.error || t('settings.p10.switchMirrorFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   }
 }
 
@@ -925,6 +940,7 @@ function toggleAutoCheckUpdate() {
     rssInspectError,
     fetchCustomRegex,
     changedRegexSettings,
+    hasUnsavedRegexChanges,
     rememberSavedRegex,
     saveCustomRegex,
     runRegexTest,

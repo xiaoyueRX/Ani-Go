@@ -1,5 +1,6 @@
 import { ref, computed, type Ref, type ComputedRef } from 'vue'
 import request from '../utils/request'
+import { copyToClipboard } from '../utils/clipboard'
 import type { SearchPluginTarget } from '../components/SearchPluginDialog.vue'
 import type { SourceToggleDef } from '../components/search/SearchSourceBar.vue'
 import type { SearchTorrentItem as TorrentItem } from '../components/search/SearchResultList.vue'
@@ -289,6 +290,12 @@ export function useSearchEngine(opts: UseSearchEngineOptions): {
         usedAI.value = false
         aiError.value = ''
       }
+      if (
+        selectedSubgroup.value !== 'all' &&
+        !results.value.some(item => item.title.includes(selectedSubgroup.value))
+      ) {
+        selectSubgroup('all')
+      }
       lastSearchTime.value = new Date().toLocaleTimeString()
       searchDuration.value = Date.now() - start
     } catch (e: any) {
@@ -377,23 +384,7 @@ export function useSearchEngine(opts: UseSearchEngineOptions): {
   async function copyMagnet(item: TorrentItem) {
     const magnet = resourceMagnet(item)
     if (!magnet) return
-    let copied = false
-    try {
-      await navigator.clipboard.writeText(magnet)
-      copied = true
-    } catch {
-      const input = document.createElement('textarea')
-      input.value = magnet
-      try {
-        document.body.appendChild(input)
-        input.select()
-        copied = document.execCommand('copy')
-      } catch {
-        copied = false
-      } finally {
-        input.remove()
-      }
-    }
+    const copied = await copyToClipboard(magnet)
     window.showToast?.(t(copied ? 'search.action.magnetCopied' : 'search.action.copyFailed'), copied ? 'success' : 'error')
   }
 

@@ -14,6 +14,14 @@ defineProps<{ ctx: any }>()
       <p class="text-xs text-[var(--v2-ink-muted)] mt-0.5">{{ $t('settings.customRegexTab.testDesc') }}</p>
     </div>
 
+    <div
+      v-if="ctx.hasUnsavedRegexChanges"
+      data-testid="regex-unsaved-warning"
+      class="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-300"
+    >
+      {{ $t('settings.p10.regexUnsavedHint') }}
+    </div>
+
     <div class="flex flex-col sm:flex-row gap-2.5">
       <input
         type="text"

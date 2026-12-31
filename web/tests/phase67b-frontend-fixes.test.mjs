@@ -109,6 +109,7 @@ test('Phase 67B P1-5 & P2-2: connectBangumi 前置校验、deleteBackup URL 编�
     'src/composables/useSettingsIntegrations.ts',
     {
       '../utils/request': { __esModule: true, default: mockRequest },
+      '../utils/clipboard': { copyToClipboard: async () => true },
       'lucide-vue-next': {},
     },
     {
@@ -117,7 +118,7 @@ test('Phase 67B P1-5 & P2-2: connectBangumi 前置校验、deleteBackup URL 编�
     },
   )
 
-  const settings = ref({ BGMTV_CLIENT_ID: '   ' })
+  const settings = ref({ BANGUMI_CLIENT_ID: '   ' })
   const activeTab = ref('bangumi')
   const error = ref('')
   const saved = ref(false)
@@ -131,7 +132,7 @@ test('Phase 67B P1-5 & P2-2: connectBangumi 前置校验、deleteBackup URL 编�
     setVal: (k, v) => { settings.value[k] = v },
   })
 
-  // P1-5: 未填 BGMTV_CLIENT_ID 时不打开空白页，弹出友好提示
+  // P1-5: 未填 BANGUMI_CLIENT_ID 时不打开空白页，弹出友好提示
   await integrations.connectBangumi()
   assert.equal(openCount, 0)
   assert.equal(error.value, 'settings.p10.bgmClientIdRequired')

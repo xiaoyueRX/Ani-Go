@@ -167,11 +167,20 @@ func (ms *MultiSource) AnimeToshoHealth() SourceHealthSnapshot {
 	}
 	ms.cacheMu.Lock()
 	tosho := ms.cachedTosho
+	acg := ms.cachedACGRIP
 	ms.cacheMu.Unlock()
 	if tosho == nil {
 		for _, src := range ms.sources {
 			if at, ok := src.(*AnimeToshoSource); ok {
 				tosho = at
+				break
+			}
+		}
+	}
+	if acg == nil {
+		for _, src := range ms.sources {
+			if a, ok := src.(*ACGRIPSource); ok {
+				acg = a
 				break
 			}
 		}
@@ -190,21 +199,18 @@ func (ms *MultiSource) AnimeToshoHealth() SourceHealthSnapshot {
 		snap.AnimeToshoCooldownRemainingSec = remSec
 		snap.AnimeToshoCooldownSkipped = tosho.CooldownSkippedCount()
 	}
-	for _, src := range ms.sources {
-		if acg, ok := src.(*ACGRIPSource); ok {
-			rem := acg.CooldownRemaining()
-			var remSec int64
-			if rem > 0 {
-				remSec = int64(math.Ceil(rem.Seconds()))
-				if remSec < 1 {
-					remSec = 1
-				}
+	if acg != nil {
+		rem := acg.CooldownRemaining()
+		var remSec int64
+		if rem > 0 {
+			remSec = int64(math.Ceil(rem.Seconds()))
+			if remSec < 1 {
+				remSec = 1
 			}
-			snap.ACGRIPCooldownActive = rem > 0
-			snap.ACGRIPCooldownRemainingSec = remSec
-			snap.ACGRIPCooldownSkipped = acg.CooldownSkippedCount()
-			break
 		}
+		snap.ACGRIPCooldownActive = rem > 0
+		snap.ACGRIPCooldownRemainingSec = remSec
+		snap.ACGRIPCooldownSkipped = acg.CooldownSkippedCount()
 	}
 	return snap
 }

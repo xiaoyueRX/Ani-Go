@@ -122,8 +122,10 @@ export default {
         fieldAvatar: '管理员头像',
         fieldAutoCheckUpdate: '自动检测更新',
         copiedClipboard: '已复制到剪贴板',
+        copyFailed: '复制失败，请检查浏览器剪贴板权限或手动复制',
         saveRegexFailed: '保存自定义正则失败',
         testParseFailed: '测试解析失败',
+        regexUnsavedHint: '检测到未保存的正则修改：沙盒测试仅使用已保存规则，请先点击「保存并重载」。',
         enterValidRssUrl: '请输入有效的 RSS URL',
         parseFailed: '解析失败',
         rssFetchFailed: '拉取或解析 RSS 失败，请检查链接连通性',
@@ -1519,6 +1521,9 @@ export default {
       },
       abandon: '放弃',
       commit: '提交修改',
+      error: {
+        stallTimeoutNegative: '死种检测超时不能为负数（填 0 表示使用全局默认）',
+      },
       select: '- 请选择 -',
       types: {
         tv: 'TV 动画',
