@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, Database, Upload, Trash2, Sparkles, RotateCcw } from 'lucide-vue-next'
+import { Download, Database, Upload, Trash2, Sparkles, RotateCcw, Loader2 } from 'lucide-vue-next'
 import SettingsMigrateModal from './SettingsMigrateModal.vue'
 defineProps<{ ctx: any }>()
 </script>
@@ -63,8 +63,16 @@ defineProps<{ ctx: any }>()
               <td class="px-4 py-2.5 text-[var(--v2-ink-muted)]">{{ ctx.formatBackupTime(b.mod_time) }}</td>
               <td class="px-4 py-2.5 text-right">
                 <div class="inline-flex items-center gap-1">
-                  <button type="button" @click="ctx.downloadBackup(b.name)" class="v2-btn v2-btn-ghost v2-btn-sm px-2" :title="$t('settings.backup.download')" :aria-label="$t('settings.backup.download')">
-                    <Download :size="13" />
+                  <button
+                    type="button"
+                    @click="ctx.downloadBackup(b.name)"
+                    :disabled="ctx.downloadingBackup === b.name"
+                    class="v2-btn v2-btn-ghost v2-btn-sm px-2"
+                    :title="ctx.downloadingBackup === b.name ? $t('settings.backup.downloading') : $t('settings.backup.download')"
+                    :aria-label="ctx.downloadingBackup === b.name ? $t('settings.backup.downloading') : $t('settings.backup.download')"
+                  >
+                    <Loader2 v-if="ctx.downloadingBackup === b.name" :size="13" class="animate-spin" />
+                    <Download v-else :size="13" />
                   </button>
                   <button type="button" @click="ctx.restoreBackup(b.name)" :disabled="ctx.restoringBackup" class="v2-btn v2-btn-ghost v2-btn-sm px-2 text-amber-400" :title="$t('settings.backup.restore')" :aria-label="$t('settings.backup.restore')">
                     <RotateCcw :size="13" />

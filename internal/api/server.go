@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"gorm.io/gorm"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -649,9 +650,11 @@ func (s *Server) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		IncludeEpisodes bool `json:"include_episodes"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "请求格式错误"})
-		return
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "请求格式错误"})
+			return
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
@@ -751,19 +754,19 @@ func (s *Server) handleDeleteBackup(w http.ResponseWriter, r *http.Request) {
 // GET /api/backup/download/{name}
 func (s *Server) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 	if s.backupManager == nil {
-		http.Error(w, "备份管理器未初始化", http.StatusServiceUnavailable)
+		writeJSON(w, http.StatusServiceUnavailable, errorResponse{Error: "备份管理器未初始化"})
 		return
 	}
 
 	name := r.PathValue("name")
 	if name == "" {
-		http.Error(w, "备份文件名不能为空", http.StatusBadRequest)
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "备份文件名不能为空"})
 		return
 	}
 
 	filePath := s.backupManager.GetBackupPath(name)
 	if filePath == "" {
-		http.Error(w, "备份文件不存在", http.StatusNotFound)
+		writeJSON(w, http.StatusNotFound, errorResponse{Error: "备份文件不存在"})
 		return
 	}
 

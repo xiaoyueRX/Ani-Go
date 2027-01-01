@@ -43,6 +43,7 @@ func decodeStrictOptionalJSON(w http.ResponseWriter, r *http.Request, dst any) e
 func (s *Server) resolveLiveBGMProvider(overrideToken string) *metadata.BGMTVProvider {
 	var token string
 	var mirrors []string
+	var hasTokenSetting bool
 
 	if database.DB != nil {
 		var rows []database.Setting
@@ -51,7 +52,10 @@ func (s *Server) resolveLiveBGMProvider(overrideToken string) *metadata.BGMTVPro
 			for _, row := range rows {
 				vals[row.Key] = strings.TrimSpace(row.Value)
 			}
-			token = vals["BGMTV_USER_TOKEN"]
+			if v, ok := vals["BGMTV_USER_TOKEN"]; ok {
+				hasTokenSetting = true
+				token = v
+			}
 			if vals["BGMTV_DOMAIN"] != "" {
 				mirrors = append(mirrors, vals["BGMTV_DOMAIN"])
 			}
@@ -77,7 +81,7 @@ func (s *Server) resolveLiveBGMProvider(overrideToken string) *metadata.BGMTVPro
 
 	if s.md != nil {
 		if p, ok := s.md.(*metadata.BGMTVProvider); ok {
-			if token != "" {
+			if hasTokenSetting {
 				p.SetUserToken(token)
 			}
 			if len(mirrors) > 0 {

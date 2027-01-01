@@ -28,6 +28,7 @@ const modelOptions = ref<{ label: string; value: string }[]>([])
 const backupLoading = ref(false)
 const backupList = ref<{ name: string; size: number; mod_time: string }[]>([])
 const creatingBackup = ref(false)
+const downloadingBackup = ref<string | null>(null)
 const restoringBackup = ref(false)
 const deletingBackup = ref<string | null>(null)
 const showBackupEpisodes = ref(false)
@@ -660,6 +661,8 @@ async function deleteBackup(name: string) {
 }
 
 async function downloadBackup(name: string) {
+  downloadingBackup.value = name
+  error.value = ''
   try {
     const response = await request.get(`/backup/download/${encodeURIComponent(name)}`, {
       responseType: 'blob',
@@ -677,15 +680,24 @@ async function downloadBackup(name: string) {
     if (!errMsg && (errData instanceof Blob || typeof errData?.text === 'function')) {
       try {
         const text = await errData.text()
-        const parsed = JSON.parse(text)
-        errMsg = parsed?.error || parsed?.message
+        const trimmed = text.trim()
+        try {
+          const parsed = JSON.parse(trimmed)
+          errMsg = parsed?.error || parsed?.message
+        } catch {
+          if (trimmed && !trimmed.startsWith('<')) {
+            errMsg = trimmed
+          }
+        }
       } catch {
-        // ignore non-JSON blob error payload
+        // ignore unreadable blob error payload
       }
     }
     const msg = errMsg || e?.message || t('settings.p10.downloadBackupFailed')
     error.value = msg
     window.showToast?.(msg, 'error')
+  } finally {
+    downloadingBackup.value = null
   }
 }
 
@@ -783,6 +795,7 @@ watch(() => activeTab.value === 'logs' && autoRefreshLogs.value, (val) => {
     backupLoading,
     backupList,
     creatingBackup,
+    downloadingBackup,
     restoringBackup,
     deletingBackup,
     showBackupEpisodes,

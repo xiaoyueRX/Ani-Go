@@ -35,7 +35,14 @@ func (s *Scheduler) resolveBGMProvider() *metadata.BGMTVProvider {
 
 	if s.metadataProvider != nil {
 		if p, ok := s.metadataProvider.(*metadata.BGMTVProvider); ok {
-			if token != "" {
+			hasTokenSetting := token != ""
+			if !hasTokenSetting && database.DB != nil {
+				var count int64
+				if err := database.DB.Model(&database.Setting{}).Where("key = ?", "BGMTV_USER_TOKEN").Count(&count).Error; err == nil && count > 0 {
+					hasTokenSetting = true
+				}
+			}
+			if hasTokenSetting {
 				p.SetUserToken(token)
 			}
 			if len(mirrors) > 0 {

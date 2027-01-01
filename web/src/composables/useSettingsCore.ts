@@ -717,16 +717,31 @@ async function saveAll() {
   const regexUpdates = changedRegexSettings()
   Object.assign(changed, regexUpdates)
   try {
+    let bgmToastMsg = ''
+    let bgmToastType: 'success' | 'error' | 'info' = 'success'
     if (Object.keys(changed).length) {
-      await request.put('/settings', { settings: changed })
+      const { data } = await request.put('/settings', { settings: changed })
       Object.assign(savedSettings, changed)
       rememberSavedRegex(regexUpdates)
       if ('BGMTV_USER_TOKEN' in changed || 'BGMTV_MIRROR_DOMAINS' in changed || 'BGMTV_DOMAIN' in changed) {
         bgmGuardRefreshTick.value++
       }
+      if ('BGMTV_USER_TOKEN' in changed) {
+        if (changed.BGMTV_USER_TOKEN.trim() === '') {
+          settings.value.BGMTV_USER_TOKEN = ''
+          savedSettings.BGMTV_USER_TOKEN = ''
+          bgmToastMsg = t('settings.p10.bgmTokenCleared')
+          bgmToastType = 'info'
+        } else if (data?.bgm_token_status?.status === 'invalid' || data?.bgm_token_status?.last_error) {
+          bgmToastMsg = data.bgm_token_status.last_error || t('settings.p10.bgmTokenSaved')
+          bgmToastType = 'error'
+        } else {
+          bgmToastMsg = t('settings.p10.bgmTokenSaved')
+        }
+      }
     }
     saved.value = true
-    window.showToast?.(t('settings.updateSuccess'), 'success')
+    window.showToast?.(bgmToastMsg || t('settings.updateSuccess'), bgmToastType)
     setTimeout(() => { saved.value = false }, 2500)
   } catch (e: any) {
     error.value = e.response?.data?.error || t('settings.p10.saveSettingsFailed')
