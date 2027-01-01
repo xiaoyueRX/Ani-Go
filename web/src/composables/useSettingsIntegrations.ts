@@ -78,6 +78,7 @@ const logs = ref<string[]>([])
 const logsTotal = ref(0)
 const logsTruncated = ref(false)
 const logLoading = ref(false)
+const logsError = ref('')
 const logFilter = ref('')
 const autoRefreshLogs = ref(false)
 const autoScrollBottom = ref(true)
@@ -206,6 +207,7 @@ function copyCursorConfig() {
 // 通知投递历史与健康度分析
 const notifyLogs = ref<any[]>([])
 const notifyLogsLoading = ref(false)
+const notifyLogsError = ref('')
 let notifyRead = 0
 const notifyLogsTotal = ref(0)
 const notifyLogsPage = ref(1)
@@ -215,20 +217,26 @@ const notifyFilterStatus = ref('all')
 const notifyStats = ref<{ total: number; success: number; failed: number; dlq: number; channel_stats: Record<string, { success: number; failed: number }> }>({
   total: 0, success: 0, failed: 0, dlq: 0, channel_stats: {}
 })
+const notifyStatsError = ref('')
 const clearingLogs = ref(false)
 
 async function fetchNotifyStats() {
+  notifyStatsError.value = ''
   try {
     const { data } = await request.get('/notifications/stats')
     if (data) notifyStats.value = data
-  } catch (e) {
+  } catch (e: any) {
+    const msg = e?.response?.data?.error || t('settings.p10.fetchNotifyStatsFailed')
+    notifyStatsError.value = msg
     console.error('获取通知统计失败', e)
+    window.showToast?.(msg, 'error')
   }
 }
 
 async function fetchNotifyLogs() {
   const sequence = ++notifyRead
   notifyLogsLoading.value = true
+  notifyLogsError.value = ''
   try {
     const { data } = await request.get('/notifications/logs', {
       params: {
@@ -241,8 +249,13 @@ async function fetchNotifyLogs() {
     if (sequence !== notifyRead) return
     notifyLogs.value = data.logs || []
     notifyLogsTotal.value = data.total || 0
-  } catch (e) {
-    if (sequence === notifyRead) console.error('获取通知日志失败', e)
+  } catch (e: any) {
+    if (sequence === notifyRead) {
+      const msg = e?.response?.data?.error || t('settings.p10.fetchNotifyLogsFailed')
+      notifyLogsError.value = msg
+      console.error('获取通知日志失败', e)
+      window.showToast?.(msg, 'error')
+    }
   } finally {
     if (sequence === notifyRead) notifyLogsLoading.value = false
   }
@@ -692,6 +705,7 @@ function formatBackupTime(timeStr: string): string {
 async function fetchLogs() {
   if (logLoading.value) return
   logLoading.value = true
+  logsError.value = ''
   try {
     const { data } = await request.get('/logs?lines=300')
     if (data && Array.isArray(data.lines)) {
@@ -716,8 +730,10 @@ async function fetchLogs() {
       }, 50)
     }
   } catch (e: any) {
+    const msg = e?.response?.data?.error || t('settings.p10.fetchLogsFailed')
+    logsError.value = msg
     console.error('获取系统日志失败:', e)
-    window.showToast?.(e?.response?.data?.error || t('settings.p10.fetchLogsFailed'), 'error')
+    window.showToast?.(msg, 'error')
   } finally {
     logLoading.value = false
   }
@@ -789,6 +805,7 @@ watch(() => activeTab.value === 'logs' && autoRefreshLogs.value, (val) => {
     availablePluginEvents,
     logs,
     logLoading,
+    logsError,
     logFilter,
     logsTotal,
     logsTruncated,
@@ -814,6 +831,7 @@ watch(() => activeTab.value === 'logs' && autoRefreshLogs.value, (val) => {
     copyCursorConfig,
     notifyLogs,
     notifyLogsLoading,
+    notifyLogsError,
     notifyRead,
     notifyLogsTotal,
     notifyLogsPage,
@@ -821,6 +839,7 @@ watch(() => activeTab.value === 'logs' && autoRefreshLogs.value, (val) => {
     notifyFilterChannel,
     notifyFilterStatus,
     notifyStats,
+    notifyStatsError,
     clearingLogs,
     fetchNotifyStats,
     fetchNotifyLogs,

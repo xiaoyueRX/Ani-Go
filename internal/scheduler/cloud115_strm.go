@@ -140,6 +140,7 @@ func (s *Scheduler) pollCloud115Strm(ctx context.Context) {
 		at     time.Time
 	}
 	var outcomes []taskOutcome
+	var listErr error
 	scanned := 0
 	newGenerated := 0
 
@@ -149,21 +150,8 @@ func (s *Scheduler) pollCloud115Strm(ctx context.Context) {
 		}
 		list, lerr := client.List(runCtx, token, page)
 		if lerr != nil {
-			_, _ = cloud115.UpdateStrmAutoState(database.DB, func(st *cloud115.StrmAutoState) {
-				st.LastRunAt = now.Format(time.RFC3339)
-				st.LastError = lerr.Error()
-				st.LastScanned = scanned
-				st.LastExported = newGenerated
-				for _, out := range outcomes {
-					if out.failed {
-						st.RecordFailure(out.task, out.errMsg, out.at)
-					} else {
-						st.RecordExported(out.task, out.res, out.at)
-					}
-				}
-			})
-			log.Printf("⚠️ [115 .strm 自动导出] 查询云端任务失败: %v", lerr)
-			return
+			listErr = lerr
+			break
 		}
 		for _, task := range list.Tasks {
 			if runCtx.Err() != nil {
@@ -240,11 +228,19 @@ func (s *Scheduler) pollCloud115Strm(ctx context.Context) {
 		}
 	}
 
-	successAt := time.Now().UTC().Format(time.RFC3339)
+	successAt := ""
+	lastErr := ""
+	if listErr != nil {
+		lastErr = listErr.Error()
+	} else {
+		successAt = time.Now().UTC().Format(time.RFC3339)
+	}
 	_, _ = cloud115.UpdateStrmAutoState(database.DB, func(st *cloud115.StrmAutoState) {
 		st.LastRunAt = now.Format(time.RFC3339)
-		st.LastSuccessAt = successAt
-		st.LastError = ""
+		if listErr == nil {
+			st.LastSuccessAt = successAt
+		}
+		st.LastError = lastErr
 		st.LastScanned = scanned
 		st.LastExported = newGenerated
 		for _, out := range outcomes {
@@ -262,6 +258,10 @@ func (s *Scheduler) pollCloud115Strm(ctx context.Context) {
 			}
 		}
 	})
+	if listErr != nil {
+		log.Printf("⚠️ [115 .strm 自动导出] 查询云端任务失败: %v", listErr)
+		return
+	}
 	if newGenerated > 0 {
 		log.Printf("✅ [115 .strm 自动导出] 本轮生成 %d 个 .strm 文件（扫描 %d 个任务）", newGenerated, scanned)
 	}

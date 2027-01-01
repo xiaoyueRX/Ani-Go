@@ -170,6 +170,12 @@ export function useCloud115Strm(options: UseCloud115StrmOptions) {
         if (data.media_library_error) {
           strmError.value = t('settings.cloud115.strmAutoRefreshError', { error: data.media_library_error })
         }
+        try {
+          const { data: latest } = await request.get<Partial<StrmConfig>>('/plugins/cloud-115/strm/config')
+          strmAutoStatus.value = latest.auto_status ?? null
+        } catch {
+          // 导出已成功，状态摘要刷新失败不覆盖本次导出反馈
+        }
       }
     } catch (cause) {
       const msg = isAxiosError(cause) ? (cause.response?.data as { error?: string } | undefined)?.error : undefined

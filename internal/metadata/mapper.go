@@ -32,18 +32,22 @@ type armEndpointState struct {
 	cooldownUntil    time.Time
 }
 
+// 包级共享 ARM 冷却与日志折叠状态（按 hostKey 隔离），确保每次创建 Mapper 实例时仍跨番剧生效
+var (
+	sharedARMWarnMu     sync.Mutex
+	sharedARMWarnLastAt = make(map[string]time.Time)
+	sharedARMWarnHidden = make(map[string]int)
+
+	sharedARMStateMu sync.Mutex
+	sharedARMStates  = make(map[string]*armEndpointState)
+)
+
 // Mapper 提供 Bangumi ID 到 TMDB/IMDB 及统一系列的自动映射
 type Mapper struct {
 	httpClient   *http.Client
 	tmdb         *TMDBProvider
 	armEndpoints []string
 	nowFunc      func() time.Time
-
-	armWarnMu     sync.Mutex
-	armWarnLastAt map[string]time.Time
-	armWarnHidden map[string]int
-	armStateMu    sync.Mutex
-	armStates     map[string]*armEndpointState
 }
 
 // NewMapper 创建外部元数据映射器
@@ -55,10 +59,7 @@ func NewMapper(tmdb *TMDBProvider) *Mapper {
 			defaultARMPrimaryEndpoint,
 			defaultARMFallbackEndpoint,
 		},
-		nowFunc:       time.Now,
-		armWarnLastAt: make(map[string]time.Time),
-		armWarnHidden: make(map[string]int),
-		armStates:     make(map[string]*armEndpointState),
+		nowFunc: time.Now,
 	}
 }
 
@@ -131,24 +132,18 @@ func (m *Mapper) armEndpointTemplates() []string {
 }
 
 func (m *Mapper) logARMWarnFolded(endpointKey string, format string, args ...any) {
-	m.armWarnMu.Lock()
-	if m.armWarnLastAt == nil {
-		m.armWarnLastAt = make(map[string]time.Time)
-	}
-	if m.armWarnHidden == nil {
-		m.armWarnHidden = make(map[string]int)
-	}
-	now := time.Now()
-	last := m.armWarnLastAt[endpointKey]
+	sharedARMWarnMu.Lock()
+	now := m.now()
+	last := sharedARMWarnLastAt[endpointKey]
 	if !last.IsZero() && now.Sub(last) < defaultARMWarnFoldWindow {
-		m.armWarnHidden[endpointKey]++
-		m.armWarnMu.Unlock()
+		sharedARMWarnHidden[endpointKey]++
+		sharedARMWarnMu.Unlock()
 		return
 	}
-	suppressed := m.armWarnHidden[endpointKey]
-	m.armWarnLastAt[endpointKey] = now
-	m.armWarnHidden[endpointKey] = 0
-	m.armWarnMu.Unlock()
+	suppressed := sharedARMWarnHidden[endpointKey]
+	sharedARMWarnLastAt[endpointKey] = now
+	sharedARMWarnHidden[endpointKey] = 0
+	sharedARMWarnMu.Unlock()
 
 	msg := fmt.Sprintf(format, args...)
 	if suppressed > 0 {
@@ -166,12 +161,9 @@ func (m *Mapper) now() time.Time {
 }
 
 func (m *Mapper) isARMEndpointCoolingDown(endpointKey string) bool {
-	m.armStateMu.Lock()
-	defer m.armStateMu.Unlock()
-	if m.armStates == nil {
-		return false
-	}
-	st, ok := m.armStates[endpointKey]
+	sharedARMStateMu.Lock()
+	defer sharedARMStateMu.Unlock()
+	st, ok := sharedARMStates[endpointKey]
 	if !ok || st.cooldownUntil.IsZero() {
 		return false
 	}
@@ -179,24 +171,18 @@ func (m *Mapper) isARMEndpointCoolingDown(endpointKey string) bool {
 }
 
 func (m *Mapper) recordARMSuccess(endpointKey string) {
-	m.armStateMu.Lock()
-	defer m.armStateMu.Unlock()
-	if m.armStates == nil {
-		return
-	}
-	delete(m.armStates, endpointKey)
+	sharedARMStateMu.Lock()
+	defer sharedARMStateMu.Unlock()
+	delete(sharedARMStates, endpointKey)
 }
 
 func (m *Mapper) recordARMFailure(endpointKey string, immediate bool) (tripped bool, cooldown time.Duration) {
-	m.armStateMu.Lock()
-	defer m.armStateMu.Unlock()
-	if m.armStates == nil {
-		m.armStates = make(map[string]*armEndpointState)
-	}
-	st, ok := m.armStates[endpointKey]
+	sharedARMStateMu.Lock()
+	defer sharedARMStateMu.Unlock()
+	st, ok := sharedARMStates[endpointKey]
 	if !ok {
 		st = &armEndpointState{}
-		m.armStates[endpointKey] = st
+		sharedARMStates[endpointKey] = st
 	}
 	st.consecutiveFails++
 	if !immediate && st.consecutiveFails < defaultARMFailThreshold {

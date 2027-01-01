@@ -71,6 +71,34 @@ func StrmTaskDedupKey(task Task) string {
 	return ""
 }
 
+func findStrmAutoRecord(records map[string]StrmAutoTaskRecord, task Task) (string, StrmAutoTaskRecord, bool) {
+	if len(records) == 0 {
+		return StrmTaskDedupKey(task), StrmAutoTaskRecord{}, false
+	}
+	key := StrmTaskDedupKey(task)
+	if key != "" {
+		if rec, ok := records[key]; ok {
+			return key, rec, true
+		}
+	}
+	if fid := strings.TrimSpace(task.FileID); fid != "" {
+		aliasKey := "fid:" + fid
+		if aliasKey != key {
+			if rec, ok := records[aliasKey]; ok {
+				return aliasKey, rec, true
+			}
+		}
+		if strings.HasPrefix(key, "fid:") {
+			for k, rec := range records {
+				if strings.TrimSpace(rec.FileID) == fid {
+					return k, rec, true
+				}
+			}
+		}
+	}
+	return key, StrmAutoTaskRecord{}, false
+}
+
 // ShouldAutoExportTask 判断已完成任务是否需要执行自动导出（幂等去重 + 重试上限）。
 func ShouldAutoExportTask(state StrmAutoState, task Task, maxRetries int) (string, bool) {
 	if task.Status != "completed" || strings.TrimSpace(task.FileID) == "" {
@@ -83,17 +111,17 @@ func ShouldAutoExportTask(state StrmAutoState, task Task, maxRetries int) (strin
 	if maxRetries <= 0 {
 		maxRetries = MaxAutoExportRetries
 	}
-	rec, exists := state.Records[key]
+	matchedKey, rec, exists := findStrmAutoRecord(state.Records, task)
 	if !exists {
 		return key, true
 	}
 	switch rec.Status {
 	case AutoRecordStatusExported, AutoRecordStatusEmpty:
-		return key, false
+		return matchedKey, false
 	case AutoRecordStatusFailed:
-		return key, rec.Retries < maxRetries
+		return matchedKey, rec.Retries < maxRetries
 	default:
-		return key, true
+		return matchedKey, true
 	}
 }
 
@@ -111,15 +139,25 @@ func (s *StrmAutoState) RecordExported(task Task, res StrmExportResult, now time
 	if res.Total == 0 {
 		status = AutoRecordStatusEmpty
 	}
-	prev, exists := s.Records[key]
+	prevKey, prev, exists := findStrmAutoRecord(s.Records, task)
+	if exists && strings.HasPrefix(key, "fid:") && !strings.HasPrefix(prevKey, "fid:") {
+		key = prevKey
+	}
 	if !exists || (prev.Status != AutoRecordStatusExported && status == AutoRecordStatusExported) {
 		if status == AutoRecordStatusExported {
 			s.TotalExported++
 		}
 	}
+	if exists && prevKey != key {
+		delete(s.Records, prevKey)
+	}
+	infoHash := strings.ToLower(strings.TrimSpace(task.InfoHash))
+	if infoHash == "" && exists {
+		infoHash = prev.InfoHash
+	}
 	s.Records[key] = StrmAutoTaskRecord{
 		Key:           key,
-		InfoHash:      strings.ToLower(strings.TrimSpace(task.InfoHash)),
+		InfoHash:      infoHash,
 		FileID:        strings.TrimSpace(task.FileID),
 		TaskName:      strings.TrimSpace(task.Name),
 		Status:        status,
@@ -143,10 +181,20 @@ func (s *StrmAutoState) RecordFailure(task Task, errMsg string, now time.Time) {
 		return
 	}
 	ts := now.UTC().Format(time.RFC3339)
-	prev := s.Records[key]
+	prevKey, prev, exists := findStrmAutoRecord(s.Records, task)
+	if exists && strings.HasPrefix(key, "fid:") && !strings.HasPrefix(prevKey, "fid:") {
+		key = prevKey
+	}
+	if exists && prevKey != key {
+		delete(s.Records, prevKey)
+	}
+	infoHash := strings.ToLower(strings.TrimSpace(task.InfoHash))
+	if infoHash == "" && exists {
+		infoHash = prev.InfoHash
+	}
 	s.Records[key] = StrmAutoTaskRecord{
 		Key:           key,
-		InfoHash:      strings.ToLower(strings.TrimSpace(task.InfoHash)),
+		InfoHash:      infoHash,
 		FileID:        strings.TrimSpace(task.FileID),
 		TaskName:      strings.TrimSpace(task.Name),
 		Status:        AutoRecordStatusFailed,

@@ -23,7 +23,7 @@ const deletingId = ref<number | null>(null)
 let listClosed = false
 
 const {
-  subs, deletedSubs, loading, deletedLoading, error, filterText, filterType, sortBy,
+  subs, deletedSubs, loading, deletedLoading, deletedError, error, filterText, filterType, sortBy,
   viewMode, setViewMode, statusTabs, filteredSubs, entry, previousEntry, session,
   proxyImage, fetchSubscriptions, fetchDeletedSubscriptions, restoreScroll,
 } = useSubscriptionsData({ t, isClosed: () => listClosed })
@@ -138,11 +138,12 @@ void scheduleDelete; void executePendingDeletes; void pendingDeletes; void needs
     />
 
     <SubscriptionsContent
-      :loading="loading" :filter-type="filterType" :deleted-loading="deletedLoading" :deleted-subs-count="deletedSubs.length"
+      :loading="loading" :filter-type="filterType" :deleted-loading="deletedLoading" :deleted-error="deletedError" :deleted-subs-count="deletedSubs.length"
       :filtered-subs="filteredSubs" :total-subs-count="subs.length" :view-mode="viewMode" :deleting-id="deletingId"
       :batch-delete-mode="batchDeleteMode" :batch-delete-selected="batchDeleteSelected" :is-pending="isPending"
       :proxy-image="proxyImage" :list-cover-failed="listCoverFailed"
       @back-to-active="filterType = 'all'" @discover="router.push('/search')" @clear-filters="filterText = ''; filterType = 'all'"
+      @retry-deleted="fetchDeletedSubscriptions"
       @restore="restoreSubscription" @toggle-select="toggleBatchSelect" @open-detail="openDetail"
       @supplement="triggerSupplement" @toggle-enabled="toggleEnabled" @delete="handleDelete"
     />

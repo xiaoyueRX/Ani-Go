@@ -47,6 +47,16 @@ defineProps<{ ctx: any }>()
           </div>
 
           <div
+            v-if="ctx.logsError"
+            role="alert"
+            data-testid="logs-fetch-error"
+            class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400 flex items-center justify-between gap-2"
+          >
+            <span>{{ ctx.logsError }}</span>
+            <button type="button" class="v2-btn v2-btn-sm shrink-0" @click="ctx.fetchLogs" :disabled="ctx.logLoading">{{ $t('common.retry') }}</button>
+          </div>
+
+          <div
             v-if="ctx.logsTruncated"
             data-testid="logs-truncated-notice"
             class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
@@ -67,8 +77,8 @@ defineProps<{ ctx: any }>()
             >
               {{ line }}
             </div>
-            <div v-if="ctx.filteredLogs.length === 0" class="text-center py-14 text-[var(--v2-ink-subtle)]">
-              {{ ctx.logLoading ? $t('settings.p10.loadingLogs') : $t('settings.p10.noLogsYet') }}
+            <div v-if="ctx.filteredLogs.length === 0" class="text-center py-14" :class="ctx.logsError ? 'text-red-400' : 'text-[var(--v2-ink-subtle)]'">
+              {{ ctx.logLoading ? $t('settings.p10.loadingLogs') : (ctx.logsError || $t('settings.p10.noLogsYet')) }}
             </div>
           </div>
         </div>

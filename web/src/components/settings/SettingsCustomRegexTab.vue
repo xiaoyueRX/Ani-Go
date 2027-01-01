@@ -28,6 +28,19 @@ defineProps<{ ctx: any }>()
               </button>
             </div>
 
+            <div
+              v-if="ctx.customRegexError"
+              role="alert"
+              data-testid="custom-regex-error"
+              class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400 flex items-center justify-between gap-2"
+            >
+              <span class="flex items-center gap-1.5 min-w-0">
+                <AlertCircle :size="14" class="shrink-0" />
+                <span class="truncate">{{ ctx.customRegexError }}</span>
+              </span>
+              <button type="button" class="v2-btn v2-btn-sm shrink-0" @click="ctx.fetchCustomRegex">{{ $t('common.retry') }}</button>
+            </div>
+
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               <div v-for="index in 10" :key="index - 1" class="v2-panel-muted p-3.5 space-y-2">
                 <div class="flex items-center justify-between gap-2">

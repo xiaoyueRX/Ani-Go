@@ -394,6 +394,17 @@ func (m *MikanSource) SetDomain(domain string) {
 	m.domain = domain
 }
 
+// SetHTTPClient 替换内部 HTTP 客户端（用于测试注入自定义 Transport）
+func (m *MikanSource) SetHTTPClient(client *http.Client) {
+	if client == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.httpClient = client
+	m.mirrorClient = client
+}
+
 // FetchRSS 解析 Mikan 个人 RSS 订阅源
 func (m *MikanSource) FetchRSS(ctx context.Context, feedURL string) ([]core.TorrentItem, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, feedURL, nil)

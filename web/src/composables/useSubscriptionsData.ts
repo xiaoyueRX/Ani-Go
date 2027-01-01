@@ -34,6 +34,7 @@ export function useSubscriptionsData(opts: UseSubscriptionsDataOptions): {
   deletedSubs: Ref<SubscriptionItem[]>
   loading: Ref<boolean>
   deletedLoading: Ref<boolean>
+  deletedError: Ref<string>
   error: Ref<string>
   filterText: Ref<string>
   filterType: Ref<ListFilter>
@@ -99,6 +100,7 @@ export function useSubscriptionsData(opts: UseSubscriptionsDataOptions): {
 
   const deletedSubs = ref<SubscriptionItem[]>([])
   const deletedLoading = ref(false)
+  const deletedError = ref('')
   const deletedSubsCount = computed(() => deletedSubs.value.length)
   const activeSubsCount = computed(() => subs.value.filter(s => s.enabled && !s.completed).length)
   const completedSubsCount = computed(() => subs.value.filter(s => s.completed).length)
@@ -200,11 +202,15 @@ export function useSubscriptionsData(opts: UseSubscriptionsDataOptions): {
 
   const fetchDeletedSubscriptions = coalesceRefresh(async () => {
     deletedLoading.value = true
+    deletedError.value = ''
     try {
       const { data } = await request.get('/subscriptions?deleted=true')
       deletedSubs.value = data || []
     } catch (e: any) {
+      const msg = e?.response?.data?.error || t('subs.recycle.loadFailed')
+      deletedError.value = msg
       console.error('Failed to load recycle bin:', e)
+      window.showToast?.(msg, 'error')
     } finally {
       deletedLoading.value = false
     }
@@ -215,6 +221,7 @@ export function useSubscriptionsData(opts: UseSubscriptionsDataOptions): {
     deletedSubs,
     loading,
     deletedLoading,
+    deletedError,
     error,
     filterText,
     filterType,

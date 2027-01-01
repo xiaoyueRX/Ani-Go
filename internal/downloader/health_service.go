@@ -430,7 +430,8 @@ func ScanOrphanTorrents(ctx context.Context, dl core.Downloader, db *gorm.DB, op
 
 	connStatus := "unsupported"
 	if inspector != nil {
-		if snap, err := inspector.GetTransferSnapshot(ctx); err == nil {
+		snap, err := inspector.GetTransferSnapshot(ctx)
+		if err == nil {
 			connStatus = snap.ConnectionStatus
 		} else {
 			connStatus = "unknown"
@@ -518,6 +519,12 @@ func CleanupOrphanTorrents(ctx context.Context, dl core.Downloader, db *gorm.DB,
 		}
 		if len(targetHashes) > MaxOrphanDeleteBatch {
 			return core.OrphanCleanupResult{}, fmt.Errorf("%w: 单次最多清理 %d 个种子，当前传入 %d 个", ErrInvalidCleanupRequest, MaxOrphanDeleteBatch, len(targetHashes))
+		}
+		type freshTransferSnapshotter interface {
+			GetTransferSnapshotFresh(context.Context) (core.QBTransferSnapshot, error)
+		}
+		if fresh, ok := UnwrapQBHealthInspector(dl).(freshTransferSnapshotter); ok {
+			_, _ = fresh.GetTransferSnapshotFresh(ctx)
 		}
 	}
 

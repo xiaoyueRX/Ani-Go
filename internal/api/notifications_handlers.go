@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 
@@ -72,11 +73,15 @@ func (s *Server) handleTestNotify(w http.ResponseWriter, r *http.Request) {
 // testExtendedNotifier 测试扩展通知插件通道 (Bark, ServerChan, Discord, Slack, Gotify, Ntfy, Pushover, Email)
 func (s *Server) testExtendedNotifier(ctx context.Context, channel, title, message string) error {
 	getSetting := func(key string) string {
-		var st database.Setting
-		if err := database.DB.Where("key = ?", key).First(&st).Error; err == nil {
-			return strings.TrimSpace(st.Value)
+		if database.DB != nil {
+			var st database.Setting
+			if err := database.DB.Where("key = ?", key).First(&st).Error; err == nil {
+				if v := strings.TrimSpace(st.Value); v != "" {
+					return v
+				}
+			}
 		}
-		return ""
+		return strings.TrimSpace(os.Getenv(key))
 	}
 
 	var target core.Notifier

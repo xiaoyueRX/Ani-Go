@@ -81,7 +81,14 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.settingsMu.Lock()
-	defer s.settingsMu.Unlock()
+	settingsLocked := true
+	unlockSettings := func() {
+		if settingsLocked {
+			settingsLocked = false
+			s.settingsMu.Unlock()
+		}
+	}
+	defer unlockSettings()
 	var cfg config.DownloadersConfig
 	var changed bool
 	newAvatar, avatarChanged := req.Settings[avatarSettingKey]
@@ -158,6 +165,8 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	if rawTok, bgmTokenUpdated := req.Settings["BGMTV_USER_TOKEN"]; bgmTokenUpdated && rawTok != "" {
 		provider := s.resolveLiveBGMProvider("")
 		provider.SetUserToken(strings.TrimSpace(rawTok))
+		// 提前释放全局设置锁，避免外部 HTTP 请求阻塞其他设置写入
+		unlockSettings()
 		checkCtx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		bgmStatus := mediasync.CheckBGMToken(checkCtx, database.DB, provider, "settings_update")
 		if isBGMToken401Status(bgmStatus) {
@@ -171,6 +180,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	unlockSettings()
 	writeJSON(w, http.StatusOK, map[string]string{"message": "设置已更新"})
 }
 

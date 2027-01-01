@@ -97,7 +97,9 @@ func (s *Server) handleUploadAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxAvatarBytes+avatarMultipartOverhead)
-	if err := r.ParseMultipartForm(maxAvatarBytes); err != nil {
+	// Keep the entire MaxBytesReader-bounded request in memory so a 5 MiB + 1 byte
+	// upload does not spill to /tmp and turn into a 400 when /tmp is full.
+	if err := r.ParseMultipartForm(maxAvatarBytes + avatarMultipartOverhead); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			writeJSON(w, http.StatusRequestEntityTooLarge, errorResponse{Error: "头像不能超过 5 MiB"})
@@ -182,7 +184,7 @@ func (s *Server) handleGetAvatar(w http.ResponseWriter, r *http.Request) {
 	requested, versioned := r.URL.Query()["v"]
 	version, stored := strings.CutPrefix(setting.Value, avatarURLPrefix)
 	if versioned && (!stored || len(requested) != 1 || requested[0] != version) {
-		http.NotFound(w, r)
+		writeJSON(w, http.StatusNotFound, errorResponse{Error: "未找到头像"})
 		return
 	}
 
@@ -200,17 +202,17 @@ func (s *Server) handleGetAvatar(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if path == "" {
-		http.NotFound(w, r)
+		writeJSON(w, http.StatusNotFound, errorResponse{Error: "未找到头像"})
 		return
 	}
 	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
-		http.NotFound(w, r)
+		writeJSON(w, http.StatusNotFound, errorResponse{Error: "未找到头像"})
 		return
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		http.NotFound(w, r)
+		writeJSON(w, http.StatusNotFound, errorResponse{Error: "未找到头像"})
 		return
 	}
 	defer file.Close()

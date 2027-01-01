@@ -21,19 +21,29 @@ import (
 )
 
 const (
-	scheduleSnapshotTTL       = 30 * time.Minute
-	scheduleRefreshInterval   = 30 * time.Minute
-	scheduleSnapshotMaxCount  = 24
-	scheduleSnapshotFileName  = "schedule_snapshots.json"
+	scheduleSnapshotTTL        = 30 * time.Minute
+	scheduleRefreshInterval    = 30 * time.Minute
+	scheduleSnapshotMaxCount   = 24
+	scheduleSnapshotFileName   = "schedule_snapshots.json"
+	mikanSparseSeasonThreshold = 5
 )
 
 var scheduleNotModifiedCount atomic.Uint64
 
 type scheduleSnapshot struct {
 	Days           []source.WeekDayItem `json:"days"`
+	FallbackSource string               `json:"fallback_source,omitempty"`
 	FallbackYear   int                  `json:"fallback_year,omitempty"`
 	FallbackSeason int                  `json:"fallback_season,omitempty"`
 	UpdatedAt      time.Time            `json:"updated_at"`
+}
+
+func countScheduleItems(days []source.WeekDayItem) int {
+	total := 0
+	for _, d := range days {
+		total += len(d.Items)
+	}
+	return total
 }
 
 type scheduleSnapshotStore struct {
@@ -216,6 +226,39 @@ func (s *Server) ensureScheduleStore() *scheduleSnapshotStore {
 	return s.scheduleStore
 }
 
+func (s *Server) fetchBangumiCurrentSeason(ctx context.Context, weekLabel map[int]string) ([]source.WeekDayItem, error) {
+	p := s.getBGMProvider()
+	if p == nil {
+		return nil, nil
+	}
+	items, bErr := p.GetCalendar(ctx)
+	if bErr != nil || len(items) == 0 {
+		return nil, bErr
+	}
+	groups := make(map[int][]core.TorrentItem)
+	for _, item := range items {
+		day, _ := strconv.Atoi(item.EpisodeURL)
+		if day == 0 {
+			day = 7
+		}
+		item.EpisodeURL = ""
+		groups[day] = append(groups[day], item)
+	}
+	schedule := make([]source.WeekDayItem, 0, 7)
+	for i := 1; i <= 7; i++ {
+		dayItems := groups[i]
+		if dayItems == nil {
+			dayItems = []core.TorrentItem{}
+		}
+		schedule = append(schedule, source.WeekDayItem{
+			DayOfWeek: i,
+			Label:     weekLabel[i],
+			Items:     dayItems,
+		})
+	}
+	return schedule, nil
+}
+
 // fetchScheduleLive 从上游抓取指定数据源与季度的时间表（不含用户订阅叠加）
 func (s *Server) fetchScheduleLive(ctx context.Context, src string, year, season int) (scheduleSnapshot, error) {
 	currYear, currSeason := currentYearSeason()
@@ -234,6 +277,7 @@ func (s *Server) fetchScheduleLive(ctx context.Context, src string, year, season
 
 	yucEnabled := s.pluginManager != nil && s.pluginManager.IsPluginActive("yuc_schedule")
 	var schedule []source.WeekDayItem
+	var fallbackSource string
 	var err error
 
 	switch src {
@@ -242,41 +286,18 @@ func (s *Server) fetchScheduleLive(ctx context.Context, src string, year, season
 			if s.mikanSrc != nil {
 				schedule, err = s.mikanSrc.FetchWeekSchedule(ctx, year, season)
 			}
-			if (err != nil || len(schedule) == 0) && yucEnabled && s.yucSrc != nil {
+			if (err != nil || countScheduleItems(schedule) == 0) && yucEnabled && s.yucSrc != nil {
 				yucCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 				schedule, _ = s.yucSrc.FetchWeekSchedule(yucCtx, year, season)
 				cancel()
 			}
 		} else {
-			if p := s.getBGMProvider(); p != nil {
-				items, bErr := p.GetCalendar(ctx)
-				if bErr == nil && len(items) > 0 {
-					groups := make(map[int][]core.TorrentItem)
-					for _, item := range items {
-						day, _ := strconv.Atoi(item.EpisodeURL)
-						if day == 0 {
-							day = 7
-						}
-						item.EpisodeURL = ""
-						groups[day] = append(groups[day], item)
-					}
-					for i := 1; i <= 7; i++ {
-						dayItems := groups[i]
-						if dayItems == nil {
-							dayItems = []core.TorrentItem{}
-						}
-						schedule = append(schedule, source.WeekDayItem{
-							DayOfWeek: i,
-							Label:     weekLabel[i],
-							Items:     dayItems,
-						})
-					}
-				} else {
-					err = bErr
-				}
-			}
-			if len(schedule) == 0 && s.mikanSrc != nil {
+			schedule, err = s.fetchBangumiCurrentSeason(ctx, weekLabel)
+			if countScheduleItems(schedule) == 0 && s.mikanSrc != nil {
 				schedule, err = s.mikanSrc.FetchWeekSchedule(ctx, currYear, currSeason)
+				if countScheduleItems(schedule) > 0 {
+					fallbackSource = "mikan"
+				}
 			}
 		}
 
@@ -286,27 +307,51 @@ func (s *Server) fetchScheduleLive(ctx context.Context, src string, year, season
 			schedule, err = s.yucSrc.FetchWeekSchedule(yucCtx, year, season)
 			cancel()
 		}
-		if len(schedule) == 0 && s.mikanSrc != nil {
+		if countScheduleItems(schedule) == 0 && s.mikanSrc != nil {
 			schedule, err = s.mikanSrc.FetchWeekSchedule(ctx, year, season)
+			if countScheduleItems(schedule) > 0 {
+				fallbackSource = "mikan"
+			}
 		}
 
 	default: // "mikan"
 		if s.mikanSrc != nil {
 			schedule, err = s.mikanSrc.FetchWeekSchedule(ctx, year, season)
+		}
+		mikanCount := countScheduleItems(schedule)
+		if err != nil || mikanCount < mikanSparseSeasonThreshold {
 			if err != nil {
 				log.Printf("⚠️  Mikan 获取时间表失败: %v", err)
-				if yucEnabled && s.yucSrc != nil {
-					yucCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-					schedule, err = s.yucSrc.FetchWeekSchedule(yucCtx, year, season)
-					cancel()
+			} else {
+				log.Printf("ℹ️  Mikan %d 年 %d 季度时间表稀疏 (%d 部 < %d)，尝试兜底源", year, season, mikanCount, mikanSparseSeasonThreshold)
+			}
+			if yucEnabled && s.yucSrc != nil {
+				yucCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+				yucDays, yucErr := s.yucSrc.FetchWeekSchedule(yucCtx, year, season)
+				cancel()
+				if yucErr == nil && countScheduleItems(yucDays) > countScheduleItems(schedule) {
+					schedule = yucDays
+					fallbackSource = "yuc"
+					err = nil
+				}
+			}
+			if countScheduleItems(schedule) < mikanSparseSeasonThreshold && year == currYear && season == currSeason {
+				bgmCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+				bgmDays, bgmErr := s.fetchBangumiCurrentSeason(bgmCtx, weekLabel)
+				cancel()
+				if bgmErr == nil && countScheduleItems(bgmDays) > countScheduleItems(schedule) {
+					schedule = bgmDays
+					fallbackSource = "bangumi"
+					err = nil
+					log.Printf("ℹ️  [时间表/mikan] 已兜底切换至 Bangumi 当季时间表 (%d 部)", countScheduleItems(bgmDays))
 				}
 			}
 		}
 	}
 
 	fallbackYear, fallbackSeason := 0, 0
-	if len(schedule) == 0 {
-		if candidate, fy, fs := s.fallbackPreviousSeason(ctx, year, season, 3); len(candidate) > 0 {
+	if countScheduleItems(schedule) == 0 {
+		if candidate, fy, fs := s.fallbackPreviousSeason(ctx, year, season, 3); countScheduleItems(candidate) > 0 {
 			schedule = candidate
 			fallbackYear, fallbackSeason = fy, fs
 			err = nil
@@ -314,12 +359,13 @@ func (s *Server) fetchScheduleLive(ctx context.Context, src string, year, season
 		}
 	}
 
-	if len(schedule) == 0 && err != nil {
+	if countScheduleItems(schedule) == 0 && err != nil {
 		return scheduleSnapshot{}, err
 	}
 
 	return scheduleSnapshot{
 		Days:           schedule,
+		FallbackSource: fallbackSource,
 		FallbackYear:   fallbackYear,
 		FallbackSeason: fallbackSeason,
 		UpdatedAt:      time.Now(),

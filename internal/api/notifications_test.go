@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/auth"
@@ -292,5 +293,38 @@ func TestNotificationAlertsListUnreadAndMarkRead(t *testing.T) {
 	wCountFinal := doAuthedJSON(handler, token, http.MethodGet, "/api/notifications/alerts/unread-count", "")
 	if !strings.Contains(wCountFinal.Body.String(), `"unread_count":0`) {
 		t.Fatalf("expected final unread count 0, got %s", wCountFinal.Body.String())
+	}
+}
+
+func TestTestExtendedNotifierFallsBackToEnvAndNilDB(t *testing.T) {
+	var hits atomic.Int32
+	mockDiscord := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer mockDiscord.Close()
+
+	t.Setenv("DISCORD_WEBHOOK", mockDiscord.URL)
+	s := newTestServer()
+
+	// 1. DB 中无记录时回退到环境变量
+	setupTestDB(t)
+	if err := s.testExtendedNotifier(context.Background(), "discord", "env-test", "db-empty"); err != nil {
+		t.Fatalf("expected env fallback with empty DB to succeed, got %v", err)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("expected 1 webhook call for empty DB fallback, got %d", hits.Load())
+	}
+
+	// 2. DB 句柄为 nil 时不 panic 且回退到环境变量
+	origDB := database.DB
+	database.DB = nil
+	t.Cleanup(func() { database.DB = origDB })
+
+	if err := s.testExtendedNotifier(context.Background(), "discord", "nil-db-test", "env-fallback"); err != nil {
+		t.Fatalf("expected env fallback with nil DB to succeed, got %v", err)
+	}
+	if hits.Load() != 2 {
+		t.Fatalf("expected 2 webhook calls total after nil DB fallback, got %d", hits.Load())
 	}
 }

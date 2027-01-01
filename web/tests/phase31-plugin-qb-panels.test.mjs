@@ -95,7 +95,41 @@ test('Phase 31A: PluginPanel 按需加载 115 .strm 配置支持失败重试及 
       if (path === '/plugins/cloud-115/strm/config') {
         configAttempts++
         if (configAttempts === 1) throw new Error('network error')
-        return { data: { enabled: true, preset: 'openlist', base_prefix: 'http://127.0.0.1:5244/d/115' } }
+        if (configAttempts === 2) {
+          return {
+            data: {
+              enabled: true,
+              preset: 'openlist',
+              base_prefix: 'http://127.0.0.1:5244/d/115',
+              auto_status: {
+                last_scanned: 0,
+                last_exported: 0,
+                last_refreshed: false,
+                total_exported: 0,
+                exported_tasks: 0,
+                failed_tasks: 0,
+                retry_exhausted: 0,
+              },
+            },
+          }
+        }
+        return {
+          data: {
+            enabled: true,
+            preset: 'openlist',
+            base_prefix: 'http://127.0.0.1:5244/d/115',
+            auto_status: {
+              last_scanned: 1,
+              last_exported: 12,
+              last_refreshed: true,
+              last_refresh_at: '2026-12-31T10:00:00Z',
+              total_exported: 1,
+              exported_tasks: 1,
+              failed_tasks: 0,
+              retry_exhausted: 0,
+            },
+          },
+        }
       }
       return { data: { configured: true, source: 'stored' } }
     },
@@ -132,6 +166,11 @@ test('Phase 31A: PluginPanel 按需加载 115 .strm 配置支持失败重试及 
   assert.equal(component.strmError.value, '')
 
   await component.exportTaskStrm({ info_hash: 'h12', name: 'Batch' }, false)
+  assert.equal(configAttempts, 3, '非 dryRun 手动导出成功后应刷新 auto_status 摘要')
+  assert.equal(component.strmAutoStatus.value?.total_exported, 1)
+  assert.equal(component.strmAutoStatus.value?.last_refreshed, true)
+  assert.equal(component.strmAutoStatus.value?.last_refresh_at, '2026-12-31T10:00:00Z')
+  assert.ok(component.strmNotice.value.length > 0, '刷新 auto_status 不应清空导出成功提示')
   const tpl = parse(read('src/components/PluginPanel.vue')).descriptor.template.content
   const actionListTpl = parse(read('src/components/PluginPanelActionList.vue')).descriptor.template.content
   const PluginPanelActionList = {

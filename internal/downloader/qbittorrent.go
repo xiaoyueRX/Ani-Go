@@ -34,6 +34,7 @@ const (
 	defaultQBListRefusedCooldown  = 2 * time.Minute
 	defaultQBListRefusedMaxCooldown = 5 * time.Minute
 	defaultQBListCacheTTL         = 3 * time.Second
+	defaultQBTransferCacheTTL     = 5 * time.Second
 	defaultQBLoginAttemptTimeout  = 7 * time.Second
 	defaultQBLoginFailThreshold   = 3
 	defaultQBLoginBaseCooldown    = 30 * time.Second
@@ -77,7 +78,14 @@ type QBittorrent struct {
 	listCacheTTL         time.Duration
 	listCacheTasks       []core.DownloadTask
 	listCacheExpiresAt   time.Time
+	listCacheGen         uint64
 	listInflight         *qbListFlight
+	transferMu             sync.Mutex
+	transferCacheTTL       time.Duration
+	transferCacheSnap      core.QBTransferSnapshot
+	transferCacheExpiresAt time.Time
+	transferCacheGen       uint64
+	transferInflight       *qbTransferFlight
 	loginAttemptTimeout  time.Duration
 	loginFailThreshold   int
 	loginBaseCooldown    time.Duration
@@ -142,8 +150,93 @@ func (q *QBittorrent) GetAppVersion(ctx context.Context) (string, error) {
 	return strings.TrimSpace(string(body)), nil
 }
 
-// GetTransferSnapshot 获取 qBittorrent 连通性、实时速率、DHT 节点及剩余磁盘空间（尽力读取）
+type qbTransferFlight struct {
+	done chan struct{}
+	snap core.QBTransferSnapshot
+	err  error
+}
+
+func cloneQBTransferSnapshot(src core.QBTransferSnapshot) core.QBTransferSnapshot {
+	out := src
+	if src.FreeSpaceBytes != nil {
+		v := *src.FreeSpaceBytes
+		out.FreeSpaceBytes = &v
+	}
+	return out
+}
+
+func (q *QBittorrent) transferCacheTTLDuration() time.Duration {
+	if q.transferCacheTTL > 0 {
+		return q.transferCacheTTL
+	}
+	return defaultQBTransferCacheTTL
+}
+
+func (q *QBittorrent) invalidateTransferCache() {
+	q.transferMu.Lock()
+	q.transferCacheGen++
+	q.transferCacheExpiresAt = time.Time{}
+	q.transferCacheSnap = core.QBTransferSnapshot{}
+	q.transferMu.Unlock()
+}
+
+// GetTransferSnapshotFresh 绕过短周期快照缓存，直接拉取实时 qBittorrent 传输状态（用于破坏性清理前连通性校验）
+func (q *QBittorrent) GetTransferSnapshotFresh(ctx context.Context) (core.QBTransferSnapshot, error) {
+	q.invalidateTransferCache()
+	return q.GetTransferSnapshot(ctx)
+}
+
+// GetTransferSnapshot 获取 qBittorrent 连通性、实时速率、DHT 节点及剩余磁盘空间（短 TTL 快照缓存 + singleflight 并发合并）
 func (q *QBittorrent) GetTransferSnapshot(ctx context.Context) (core.QBTransferSnapshot, error) {
+	parentCtx := ctx
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+
+	q.transferMu.Lock()
+	now := q.listNow()
+	if !q.transferCacheExpiresAt.IsZero() && now.Before(q.transferCacheExpiresAt) {
+		cached := cloneQBTransferSnapshot(q.transferCacheSnap)
+		q.transferMu.Unlock()
+		return cached, nil
+	}
+	if flight := q.transferInflight; flight != nil {
+		q.transferMu.Unlock()
+		select {
+		case <-flight.done:
+			if flight.err != nil {
+				return flight.snap, flight.err
+			}
+			return cloneQBTransferSnapshot(flight.snap), nil
+		case <-parentCtx.Done():
+			return core.QBTransferSnapshot{ConnectionStatus: "unknown"}, fmt.Errorf("查询 qBittorrent 传输状态失败: %w", parentCtx.Err())
+		}
+	}
+	flight := &qbTransferFlight{done: make(chan struct{})}
+	gen := q.transferCacheGen
+	q.transferInflight = flight
+	q.transferMu.Unlock()
+
+	snap, err := q.fetchTransferSnapshotUncached(parentCtx)
+
+	q.transferMu.Lock()
+	flight.snap = cloneQBTransferSnapshot(snap)
+	flight.err = err
+	if err == nil && q.transferCacheGen == gen {
+		q.transferCacheSnap = cloneQBTransferSnapshot(snap)
+		q.transferCacheExpiresAt = q.listNow().Add(q.transferCacheTTLDuration())
+	}
+	q.transferInflight = nil
+	close(flight.done)
+	q.transferMu.Unlock()
+
+	if err != nil {
+		return snap, err
+	}
+	return cloneQBTransferSnapshot(snap), nil
+}
+
+func (q *QBittorrent) fetchTransferSnapshotUncached(ctx context.Context) (core.QBTransferSnapshot, error) {
 	snap := core.QBTransferSnapshot{ConnectionStatus: "unknown"}
 	resp, err := q.getWithSession(ctx, "/api/v2/transfer/info")
 	if err != nil {
@@ -739,9 +832,11 @@ func (q *QBittorrent) listCacheTTLDuration() time.Duration {
 
 func (q *QBittorrent) invalidateListCache() {
 	q.listMu.Lock()
+	q.listCacheGen++
 	q.listCacheExpiresAt = time.Time{}
 	q.listCacheTasks = nil
 	q.listMu.Unlock()
+	q.invalidateTransferCache()
 }
 
 func cloneDownloadTasks(src []core.DownloadTask) []core.DownloadTask {
@@ -865,6 +960,7 @@ func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 		}
 	}
 	flight := &qbListFlight{done: make(chan struct{})}
+	gen := q.listCacheGen
 	q.listInflight = flight
 	q.listMu.Unlock()
 
@@ -873,7 +969,7 @@ func (q *QBittorrent) List(ctx context.Context) ([]core.DownloadTask, error) {
 	q.listMu.Lock()
 	flight.tasks = tasks
 	flight.err = err
-	if err == nil {
+	if err == nil && q.listCacheGen == gen {
 		q.listCacheTasks = cloneDownloadTasks(tasks)
 		q.listCacheExpiresAt = q.listNow().Add(q.listCacheTTLDuration())
 	}

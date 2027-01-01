@@ -517,6 +517,7 @@ const savedRegexVersion = ref(0)
 let regexRead = 0
 const customRegexCompiled = ref<string[]>([])
 const customRegexLoading = ref(false)
+const customRegexError = ref('')
 const customRegexSaved = ref(false)
 const regexTestTitle = ref('')
 const regexTestResult = ref<any>(null)
@@ -525,6 +526,7 @@ const regexTesting = ref(false)
 async function fetchCustomRegex() {
   if (savingSettings.value || customRegexLoading.value) return
   const sequence = ++regexRead
+  customRegexError.value = ''
   try {
     const { data } = await request.get('/settings/custom-regex')
     if (sequence !== regexRead) return
@@ -541,7 +543,11 @@ async function fetchCustomRegex() {
       customRegexCompiled.value = data.compiled
     }
   } catch (e: any) {
+    if (sequence !== regexRead) return
+    const msg = e?.response?.data?.error || t('settings.p10.fetchRegexFailed')
+    customRegexError.value = msg
     console.error('获取自定义正则失败', e)
+    window.showToast?.(msg, 'error')
   }
 }
 
@@ -987,6 +993,7 @@ function toggleAutoCheckUpdate() {
     regexRead,
     customRegexCompiled,
     customRegexLoading,
+    customRegexError,
     customRegexSaved,
     regexTestTitle,
     regexTestResult,

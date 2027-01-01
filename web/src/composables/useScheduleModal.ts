@@ -53,6 +53,7 @@ export function useScheduleModal<T extends ScheduleTorrentItem>(opts: UseSchedul
   const selectedItem = ref<T | null>(null) as Ref<T | null>
   const selectedMetadata = ref<{ anime: BangumiAnime; episodes: BangumiEpisode[] } | null>(null)
   const metaLoading = ref(false)
+  const metaError = ref('')
   const modalGroups = ref<MikanGroupOption[]>([])
   const modalGroupsLoading = ref(false)
   const modalGroupsError = ref('')
@@ -78,6 +79,7 @@ export function useScheduleModal<T extends ScheduleTorrentItem>(opts: UseSchedul
     selectedItem.value = item
     modalGroups.value = []
     modalGroupsError.value = ''
+    metaError.value = ''
     modalSubError.value = ''
     modalSelectedSubgroups.value = new Set()
     modalSubscribing.value = false
@@ -86,6 +88,7 @@ export function useScheduleModal<T extends ScheduleTorrentItem>(opts: UseSchedul
 
     if (item.bangumi_id) {
       metaLoading.value = true
+      metaError.value = ''
       selectedMetadata.value = null
       const tasks: Promise<void>[] = []
 
@@ -93,8 +96,11 @@ export function useScheduleModal<T extends ScheduleTorrentItem>(opts: UseSchedul
         try {
           const { data } = await request.get(`/bangumi/subject/${item.bangumi_id}`)
           selectedMetadata.value = data
-        } catch (e) {
+        } catch (e: any) {
+          const msg = e?.response?.data?.error || t('schedule.modal.metadataFailed')
+          metaError.value = msg
           console.error('Failed to fetch bangumi metadata:', e)
+          window.showToast?.(msg, 'error')
         } finally {
           metaLoading.value = false
         }
@@ -225,6 +231,7 @@ export function useScheduleModal<T extends ScheduleTorrentItem>(opts: UseSchedul
     selectedItem,
     selectedMetadata,
     metaLoading,
+    metaError,
     modalGroups,
     modalGroupsLoading,
     modalGroupsError,

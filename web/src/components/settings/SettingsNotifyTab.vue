@@ -31,6 +31,14 @@ defineProps<{ ctx: any }>()
             </div>
           </div>
 
+          <div v-if="ctx.notifyStatsError" role="alert" data-testid="notify-stats-error" class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400 flex items-center justify-between gap-2">
+            <span class="flex items-center gap-1.5 min-w-0">
+              <AlertCircle :size="14" class="shrink-0" />
+              <span class="truncate">{{ ctx.notifyStatsError }}</span>
+            </span>
+            <button type="button" class="v2-btn v2-btn-sm shrink-0" @click="ctx.fetchNotifyStats()">{{ $t('common.retry') }}</button>
+          </div>
+
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class="v2-panel-muted p-3.5">
               <span class="text-[11px] font-semibold text-[var(--v2-ink-subtle)]">{{ $t('settings.p4.totalSent') }}</span>
@@ -97,11 +105,19 @@ defineProps<{ ctx: any }>()
           <div v-if="ctx.notifyLogsLoading" class="py-10 flex justify-center">
             <RefreshCw :size="16" class="animate-spin text-[var(--v2-accent)]" />
           </div>
+          <div v-else-if="ctx.notifyLogsError && ctx.notifyLogs.length === 0" role="alert" data-testid="notify-logs-error" class="text-center py-8 border border-dashed border-red-500/35 bg-red-500/10 rounded-xl text-xs text-red-400 space-y-2">
+            <p class="font-semibold">{{ ctx.notifyLogsError }}</p>
+            <button type="button" class="v2-btn v2-btn-sm" @click="ctx.fetchNotifyLogs()">{{ $t('common.retry') }}</button>
+          </div>
           <div v-else-if="ctx.notifyLogs.length === 0" class="text-center py-8 border border-dashed border-[var(--v2-border-strong)] rounded-xl text-xs text-[var(--v2-ink-muted)] space-y-1">
             <p class="font-semibold">{{ $t('settings.p10.notifyEmptyTitle') }}</p>
             <p class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.p10.notifyEmptyDesc') }}</p>
           </div>
           <div v-else class="space-y-2.5">
+            <div v-if="ctx.notifyLogsError" role="alert" data-testid="notify-logs-error" class="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400 flex items-center justify-between gap-2">
+              <span class="truncate">{{ ctx.notifyLogsError }}</span>
+              <button type="button" class="v2-btn v2-btn-sm shrink-0" @click="ctx.fetchNotifyLogs()">{{ $t('common.retry') }}</button>
+            </div>
             <div v-for="log in ctx.notifyLogs" :key="log.ID" class="v2-panel-muted p-3.5 space-y-2 text-xs">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 flex-wrap">

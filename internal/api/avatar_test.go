@@ -211,3 +211,10 @@ func TestAvatarDirectoryFailurePreservesLegacyImage(t *testing.T) {
 		t.Fatal("file write failure replaced the old avatar")
 	}
 }
+
+func TestAvatarOversizedDoesNotSpillToTempDir(t *testing.T) {
+	s := avatarFixture(t)
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "unwritable-missing-tmpdir"))
+	oversized := append([]byte(testSVG), bytes.Repeat([]byte(" "), maxAvatarBytes-len(testSVG)+1)...)
+	postAvatar(t, s, "large.svg", oversized, http.StatusRequestEntityTooLarge)
+}

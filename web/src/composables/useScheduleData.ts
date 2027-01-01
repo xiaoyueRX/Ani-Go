@@ -271,9 +271,9 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
 
   async function fetchSchedule(allowMikanFallback = false, forceRefresh = false) {
     error.value = ''
-    let endpoint = '/schedule'
+    const endpoint = '/schedule'
     const params: Record<string, any> = { year: selectedYear.value, season: selectedSeason.value }
-    if (scheduleSource.value === 'bangumi') endpoint = '/schedule/bangumi'
+    if (scheduleSource.value === 'bangumi') params.source = 'bangumi'
     else if (scheduleSource.value === 'yuc') params.source = 'yuc'
     else params.source = 'mikan'
     if (forceRefresh) params.refresh = '1'
@@ -308,7 +308,12 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
             applyScheduleData(res.data)
             setViewCache(cacheKey, res.data, extractETag(res.headers))
             return
-          } catch {}
+          } catch (retryErr: any) {
+            if (!cached?.data) {
+              error.value = retryErr?.code === 'ECONNABORTED' ? t('schedule.error.timeout') : t('schedule.error.failed')
+            }
+            return
+          }
         } else {
           if (!cached?.data) error.value = t('schedule.error.offlineMode')
           loading.value = false
@@ -319,8 +324,8 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
       if (allowMikanFallback && scheduleSource.value === 'mikan') {
         try {
           scheduleSource.value = 'bangumi'
-          const res = await request.get('/schedule/bangumi', {
-            params: { year: selectedYear.value, season: selectedSeason.value },
+          const res = await request.get('/schedule', {
+            params: { year: selectedYear.value, season: selectedSeason.value, source: 'bangumi' },
             timeout: 30000,
           })
           applyScheduleData(res.data)

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
+	"github.com/xiaoyueRX/Ani-Go/internal/notifier"
 	"github.com/xiaoyueRX/Ani-Go/internal/notify"
 )
 
@@ -90,6 +91,9 @@ func (s *Server) handleCreateNotificationChannel(w http.ResponseWriter, r *http.
 		writeNotifyError(w, err)
 		return
 	}
+	if s.notifyMgr != nil {
+		s.notifyMgr.ReloadNotifiers(notifier.BuildAllNotifiersFromSettingsAndEnv())
+	}
 	writeJSON(w, http.StatusCreated, ch)
 }
 
@@ -117,6 +121,9 @@ func (s *Server) handleUpdateNotificationChannel(w http.ResponseWriter, r *http.
 		writeNotifyError(w, err)
 		return
 	}
+	if s.notifyMgr != nil {
+		s.notifyMgr.ReloadNotifiers(notifier.BuildAllNotifiersFromSettingsAndEnv())
+	}
 	writeJSON(w, http.StatusOK, ch)
 }
 
@@ -137,6 +144,9 @@ func (s *Server) handleDeleteNotificationChannel(w http.ResponseWriter, r *http.
 	if err := bus.DeleteChannel(r.Context(), id); err != nil {
 		writeNotifyError(w, err)
 		return
+	}
+	if s.notifyMgr != nil {
+		s.notifyMgr.ReloadNotifiers(notifier.BuildAllNotifiersFromSettingsAndEnv())
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": id})
 }

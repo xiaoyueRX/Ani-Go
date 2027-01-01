@@ -52,7 +52,7 @@ const {
 })
 
 const {
-  selectedItem, selectedMetadata, metaLoading, modalGroups, modalGroupsLoading, modalGroupsError,
+  selectedItem, selectedMetadata, metaLoading, metaError, modalGroups, modalGroupsLoading, modalGroupsError,
   modalSelectedSubgroups, modalSubscribing, modalSubError, subgroupPromptMode, highlightSubgroupList,
   abortModalGroups, handleItemClick, toggleModalSubgroup, focusModalSubgroupList,
   openDefaultSubgroupEditor, subscribeFromModal, openCustomFormFromModal,
@@ -138,7 +138,7 @@ onUnmounted(() => {
     <ScheduleBatchBar :visible="batchMode" :selected-count="selectedCount" :default-subgroups="defaultSubgroups" :batch-submitting="batchSubmitting" @cancel="exitBatchMode" @confirm="confirmBatchSubscribe" />
     <ScheduleSubgroupModals :common-subgroups="COMMON_SUBGROUPS" :default-subgroup-picker-open="defaultSubgroupPickerOpen" :subgroup-picker-open="subgroupPickerOpen" :subgroup-picker-item-title="subgroupPickerItem?.title" :current-subgroup-set="currentSubgroupSet" :custom-subgroup-input="customSubgroupInput" :batch-mode="batchMode" :batch-result-modal="batchResultModal" :batch-result="batchResult" :subgroup-prompt-mode="subgroupPromptMode" :default-subgroups="defaultSubgroups" :modal-subscribing="modalSubscribing" @toggle-subgroup="toggleSubgroup" @update:custom-subgroup-input="customSubgroupInput = $event" @add-custom-subgroup="addCustomSubgroup" @clear-subgroups="currentSubgroupSet = new Set()" @skip-default-subgroups="skipDefaultSubgroups" @confirm-default-subgroups="confirmDefaultSubgroups" @cancel-subgroup-picker="cancelSubgroupPicker" @confirm-subgroup-picker="confirmSubgroupPicker" @close-batch-result="batchResultModal = false" @close-subgroup-prompt="subgroupPromptMode = null" @focus-modal-subgroup-list="focusModalSubgroupList" @open-default-subgroup-editor="openDefaultSubgroupEditor" @subscribe-any-subgroup="subscribeFromModal({ allowUnrestricted: true })" />
     <ScheduleDetailModal
-      :selected-item="selectedItem" :selected-metadata="selectedMetadata" :meta-loading="metaLoading"
+      :selected-item="selectedItem" :selected-metadata="selectedMetadata" :meta-loading="metaLoading" :meta-error="metaError"
       :is-authenticated="isAuthenticated" :is-subscribed="selectedItem ? isItemSubscribed(selectedItem) : false"
       :subscribed-id="selectedItem ? resolveSubscribedId(selectedItem) : null"
       :cover-url="selectedItem ? getItemCover(selectedItem) : ''" :default-subgroups="defaultSubgroups"

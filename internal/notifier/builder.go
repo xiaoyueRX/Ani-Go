@@ -183,6 +183,7 @@ func BuildAllNotifiersFromSettingsAndEnv() []v2.Notifier {
 		}
 		return ""
 	})
+	notifiers = append(notifiers, loadEnabledQQBotNotifiers()...)
 	log.Printf("🔔 [通知中心] 已根据环境变量与数据库加载 %d 个通知渠道", len(notifiers))
 	return notifiers
 }

@@ -4,6 +4,7 @@ package source
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -16,6 +17,9 @@ import (
 // ============================================================
 // 镜像延迟测试结果
 // ============================================================
+
+// ErrNotFound 表示上游镜像均返回 HTTP 404（条目不存在或已下架）
+var ErrNotFound = errors.New("资源不存在")
 
 // MirrorLatency 镜像延迟测试结果
 type MirrorLatency struct {
@@ -164,10 +168,12 @@ func (m *MikanSource) tryMirrors(ctx context.Context, path string) (*http.Respon
 	}
 
 	var lastErr error
+	var sawNotFound, sawOtherErr bool
 	for _, d := range domains {
 		url := fmt.Sprintf("https://%s%s", d, path)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
+			sawOtherErr = true
 			lastErr = err
 			continue
 		}
@@ -175,6 +181,7 @@ func (m *MikanSource) tryMirrors(ctx context.Context, path string) (*http.Respon
 
 		resp, err := fastClient.Do(req)
 		if err != nil {
+			sawOtherErr = true
 			lastErr = err
 			continue
 		}
@@ -184,7 +191,16 @@ func (m *MikanSource) tryMirrors(ctx context.Context, path string) (*http.Respon
 			return resp, nil
 		}
 		resp.Body.Close()
-		lastErr = fmt.Errorf("镜像 %s 返回状态码: %d", d, resp.StatusCode)
+		if resp.StatusCode == http.StatusNotFound {
+			sawNotFound = true
+			lastErr = fmt.Errorf("镜像 %s 返回状态码: %d", d, resp.StatusCode)
+		} else {
+			sawOtherErr = true
+			lastErr = fmt.Errorf("镜像 %s 返回状态码: %d", d, resp.StatusCode)
+		}
+	}
+	if sawNotFound && !sawOtherErr {
+		return nil, fmt.Errorf("所有镜像均返回 404: %w", ErrNotFound)
 	}
 	return nil, fmt.Errorf("所有镜像均不可达: %w", lastErr)
 }

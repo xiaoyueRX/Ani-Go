@@ -3,6 +3,7 @@ package source
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"math"
 	"strings"
@@ -231,8 +232,70 @@ func (ms *MultiSource) FetchRSS(ctx context.Context, url string) ([]core.Torrent
 // SourceWarning 描述多源聚合搜索中单个失败或处于冷却熔断状态的资源站信息。
 type SourceWarning struct {
 	Source string `json:"source"`
-	Status string `json:"status"` // "cooldown" | "timeout" | "error"
+	Status string `json:"status"` // "cooldown" | "timeout" | "error" | "disabled"
 	Error  string `json:"error"`
+}
+
+// CanonicalSourceKey 将资源站名称或常见别名归一化为标准标识（mikan / nyaa / acgrip / animetosho）。
+func CanonicalSourceKey(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "mikan":
+		return "mikan", true
+	case "nyaa":
+		return "nyaa", true
+	case "acgrip", "acg.rip", "acg-rip", "acg_rip":
+		return "acgrip", true
+	case "animetosho", "anime-tosho", "anime_tosho", "tosho":
+		return "animetosho", true
+	default:
+		return "", false
+	}
+}
+
+// ParseSourceFilter 解析查询参数 source（支持单个、逗号分隔或重复参数）。
+// 为空或为 "all" 时返回 nil, nil（表示不限制来源）。
+func ParseSourceFilter(rawValues ...string) ([]string, error) {
+	var tokens []string
+	for _, raw := range rawValues {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		for _, part := range strings.Split(trimmed, ",") {
+			tokens = append(tokens, strings.TrimSpace(part))
+		}
+	}
+	if len(tokens) == 0 {
+		return nil, nil
+	}
+
+	seen := make(map[string]struct{}, len(tokens))
+	selected := make([]string, 0, len(tokens))
+	hasAll := false
+	for _, tok := range tokens {
+		if tok == "" {
+			continue
+		}
+		if strings.EqualFold(tok, "all") {
+			hasAll = true
+			continue
+		}
+		canon, ok := CanonicalSourceKey(tok)
+		if !ok {
+			return nil, fmt.Errorf("无效的 source 参数 %q，可选值: all, mikan, nyaa, acgrip, animetosho", tok)
+		}
+		if _, dup := seen[canon]; !dup {
+			seen[canon] = struct{}{}
+			selected = append(selected, canon)
+		}
+	}
+	if hasAll {
+		return nil, nil
+	}
+	if len(selected) == 0 {
+		return nil, fmt.Errorf("无效的 source 参数，可选值: all, mikan, nyaa, acgrip, animetosho")
+	}
+	return selected, nil
 }
 
 func (ms *MultiSource) SearchAnime(ctx context.Context, title string) ([]core.TorrentItem, error) {
@@ -242,9 +305,65 @@ func (ms *MultiSource) SearchAnime(ctx context.Context, title string) ([]core.To
 
 // SearchAnimeWithWarnings 在所有可用资源站上并发执行搜索，并返回失败或熔断冷却中的资源站告警。
 func (ms *MultiSource) SearchAnimeWithWarnings(ctx context.Context, title string) ([]core.TorrentItem, []SourceWarning, error) {
-	return ms.searchAllWithWarnings(ctx, func(s core.Source) ([]core.TorrentItem, error) {
+	return ms.SearchAnimeFilteredWithWarnings(ctx, title, nil)
+}
+
+// SearchAnimeFilteredWithWarnings 支持按标准 source 列表（mikan / nyaa / acgrip / animetosho）精确过滤搜索。
+// 若请求的源未启用或未配置，将在 warnings 中返回 status="disabled" 告警，不静默吞错。
+func (ms *MultiSource) SearchAnimeFilteredWithWarnings(ctx context.Context, title string, onlySources []string) ([]core.TorrentItem, []SourceWarning, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	active := ms.getActiveSources()
+	if len(onlySources) == 0 {
+		return ms.searchSourcesWithWarnings(ctx, active, func(s core.Source) ([]core.TorrentItem, error) {
+			return s.SearchAnime(ctx, title)
+		}, title)
+	}
+
+	wanted := make(map[string]struct{}, len(onlySources))
+	for _, s := range onlySources {
+		if canon, ok := CanonicalSourceKey(s); ok {
+			wanted[canon] = struct{}{}
+		}
+	}
+	matched := make([]core.Source, 0, len(wanted))
+	foundKeys := make(map[string]struct{}, len(wanted))
+	for _, src := range active {
+		if canon, ok := CanonicalSourceKey(src.Name()); ok {
+			if _, want := wanted[canon]; want {
+				matched = append(matched, src)
+				foundKeys[canon] = struct{}{}
+			}
+		}
+	}
+
+	var preWarnings []SourceWarning
+	for _, s := range onlySources {
+		canon, ok := CanonicalSourceKey(s)
+		if !ok {
+			continue
+		}
+		if _, found := foundKeys[canon]; !found {
+			preWarnings = append(preWarnings, SourceWarning{
+				Source: canon,
+				Status: "disabled",
+				Error:  "资源站未启用或未配置",
+			})
+		}
+	}
+
+	if len(matched) == 0 {
+		return []core.TorrentItem{}, preWarnings, nil
+	}
+
+	items, warnings, err := ms.searchSourcesWithWarnings(ctx, matched, func(s core.Source) ([]core.TorrentItem, error) {
 		return s.SearchAnime(ctx, title)
 	}, title)
+	if len(preWarnings) > 0 {
+		warnings = append(preWarnings, warnings...)
+	}
+	return items, warnings, err
 }
 
 func (ms *MultiSource) FetchHistory(ctx context.Context, bangumiID string, filter core.Filter) ([]core.TorrentItem, error) {
@@ -264,7 +383,13 @@ func (ms *MultiSource) searchAllWithWarnings(ctx context.Context, search func(co
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
-	sources := ms.getActiveSources()
+	return ms.searchSourcesWithWarnings(ctx, ms.getActiveSources(), search, query)
+}
+
+func (ms *MultiSource) searchSourcesWithWarnings(ctx context.Context, sources []core.Source, search func(core.Source) ([]core.TorrentItem, error), query string) ([]core.TorrentItem, []SourceWarning, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	if len(sources) == 0 {
 		return nil, nil, nil
 	}

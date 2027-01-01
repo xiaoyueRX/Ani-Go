@@ -58,6 +58,15 @@ func (s *Server) handleSearchAnime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	selectedSources, parseErr := source.ParseSourceFilter(r.URL.Query()["source"]...)
+	if parseErr != nil {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: parseErr.Error()})
+		return
+	}
+
+	type searchFilteredWithWarningsSource interface {
+		SearchAnimeFilteredWithWarnings(ctx context.Context, title string, onlySources []string) ([]core.TorrentItem, []source.SourceWarning, error)
+	}
 	type searchWithWarningsSource interface {
 		SearchAnimeWithWarnings(ctx context.Context, title string) ([]core.TorrentItem, []source.SourceWarning, error)
 	}
@@ -66,7 +75,31 @@ func (s *Server) handleSearchAnime(w http.ResponseWriter, r *http.Request) {
 		warnings []source.SourceWarning
 		err      error
 	)
-	if sw, ok := s.multiSrc.(searchWithWarningsSource); ok {
+	if len(selectedSources) > 0 {
+		if sfw, ok := s.multiSrc.(searchFilteredWithWarningsSource); ok {
+			items, warnings, err = sfw.SearchAnimeFilteredWithWarnings(r.Context(), q, selectedSources)
+		} else {
+			if sw, ok := s.multiSrc.(searchWithWarningsSource); ok {
+				items, warnings, err = sw.SearchAnimeWithWarnings(r.Context(), q)
+			} else {
+				items, err = s.multiSrc.SearchAnime(r.Context(), q)
+			}
+			// 兜底：若底层实现不支持前置过滤，则在结果层按 Source 过滤（不吞告警）
+			wanted := make(map[string]struct{}, len(selectedSources))
+			for _, k := range selectedSources {
+				wanted[k] = struct{}{}
+			}
+			filtered := make([]core.TorrentItem, 0, len(items))
+			for _, it := range items {
+				if canon, ok := source.CanonicalSourceKey(it.SourceName); ok {
+					if _, want := wanted[canon]; want {
+						filtered = append(filtered, it)
+					}
+				}
+			}
+			items = filtered
+		}
+	} else if sw, ok := s.multiSrc.(searchWithWarningsSource); ok {
 		items, warnings, err = sw.SearchAnimeWithWarnings(r.Context(), q)
 	} else {
 		items, err = s.multiSrc.SearchAnime(r.Context(), q)
@@ -106,6 +139,10 @@ func (s *Server) handleMikanGroups(w http.ResponseWriter, r *http.Request) {
 
 	groups, err := s.mikanSrc.FetchSubgroups(r.Context(), bangumiID)
 	if err != nil {
+		if errors.Is(err, source.ErrNotFound) {
+			writeJSON(w, http.StatusNotFound, errorResponse{Error: "未找到该番剧或已下架"})
+			return
+		}
 		log.Printf("⚠️  获取 Mikan 字幕组失败 [%s]: %v", bangumiID, err)
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "获取字幕组失败: " + err.Error()})
 		return
@@ -133,13 +170,15 @@ func (s *Server) getBGMProvider() *metadata.BGMTVProvider {
 		}
 	}
 	var token string
-	var setting database.Setting
-	if err := database.DB.Where("key = ?", "BGMTV_USER_TOKEN").First(&setting).Error; err == nil {
-		token = setting.Value
-	}
 	var mirrors []string
-	if err := database.DB.Where("key = ?", "BGMTV_MIRROR_DOMAINS").First(&setting).Error; err == nil && setting.Value != "" {
-		mirrors = strings.Split(setting.Value, ",")
+	if database.DB != nil {
+		var setting database.Setting
+		if err := database.DB.Where("key = ?", "BGMTV_USER_TOKEN").First(&setting).Error; err == nil {
+			token = setting.Value
+		}
+		if err := database.DB.Where("key = ?", "BGMTV_MIRROR_DOMAINS").First(&setting).Error; err == nil && setting.Value != "" {
+			mirrors = strings.Split(setting.Value, ",")
+		}
 	}
 	if len(mirrors) == 0 {
 		mirrors = []string{"api.bgm.tv", "api.bangumi.tv", "api.chii.in"}
@@ -263,7 +302,7 @@ func (s *Server) fallbackPreviousSeason(ctx context.Context, year, season, maxBa
 		}
 		cancel()
 
-		if len(candidate) > 0 {
+		if len(candidate) > 0 && countScheduleItems(candidate) > 0 {
 			return candidate, fy, fs
 		}
 	}
@@ -274,6 +313,10 @@ func (s *Server) handleSchedule(w http.ResponseWriter, r *http.Request) {
 	year, _ := strconv.Atoi(r.URL.Query().Get("year"))
 	season, _ := strconv.Atoi(r.URL.Query().Get("season"))
 	sourceParam := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source")))
+	if sourceParam == "bangumi" {
+		s.handleScheduleBangumi(w, r)
+		return
+	}
 	if sourceParam != "yuc" {
 		sourceParam = "mikan"
 	}
@@ -329,6 +372,10 @@ func (s *Server) handleSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	if cacheStatus != "" {
 		w.Header().Set("X-Cache-Status", cacheStatus)
+	}
+	if snap.FallbackSource != "" {
+		resp["fallback_source"] = snap.FallbackSource
+		w.Header().Set("X-Schedule-Fallback-Source", snap.FallbackSource)
 	}
 	// 若发生过季度回退，附带标记，前端据此提示用户实际展示的季度
 	if fallbackYear > 0 {

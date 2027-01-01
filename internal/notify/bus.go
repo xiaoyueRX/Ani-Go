@@ -121,6 +121,7 @@ func EnsureSchema(db *gorm.DB) error {
 		&database.Setting{},
 		&database.NotificationChannel{},
 		&database.NotificationAlert{},
+		&database.NotificationLog{},
 	)
 }
 
@@ -129,6 +130,33 @@ func (b *Bus) dbOrDefault() *gorm.DB {
 		return b.db
 	}
 	return database.DB
+}
+
+func (b *Bus) recordDeliveryLog(ctx context.Context, channelType, eventType, title, content string, sendErr error) {
+	db := b.dbOrDefault()
+	if db == nil {
+		return
+	}
+	if !db.Migrator().HasTable(&database.NotificationLog{}) {
+		return
+	}
+	status := "success"
+	errMsg := ""
+	if sendErr != nil {
+		status = "failed"
+		errMsg = sendErr.Error()
+	}
+	entry := database.NotificationLog{
+		EventType: strings.TrimSpace(eventType),
+		Channel:   strings.ToLower(strings.TrimSpace(channelType)),
+		Title:     strings.TrimSpace(title),
+		Content:   content,
+		Status:    status,
+		ErrorMsg:  errMsg,
+	}
+	if err := db.WithContext(ctx).Create(&entry).Error; err != nil {
+		log.Printf("⚠️  [NotifyBus] 写入通知日志失败 [%s/%s]: %v", channelType, eventType, err)
+	}
 }
 
 // GetCooldownSeconds 热读取当前同类故障冷却去重窗口（秒），未配置时返回 1800。
@@ -429,6 +457,7 @@ func (b *Bus) dispatchChannels(ctx context.Context, channels []loadedChannel, ev
 			sendCtx, cancel := context.WithTimeout(ctx, defaultDeliveryTimeout)
 			err := plugin.Send(sendCtx, b.httpClient, item.cfg, ev)
 			cancel()
+			b.recordDeliveryLog(ctx, item.model.Type, ev.Type, ev.Title, ev.Message, err)
 			res.LatencyMS = time.Since(start).Milliseconds()
 			if err != nil {
 				res.Error = err.Error()
@@ -784,6 +813,7 @@ func (b *Bus) TestChannel(ctx context.Context, id uint, customTitle, customMessa
 	sendCtx, cancel := context.WithTimeout(ctx, defaultDeliveryTimeout)
 	sendErr := plugin.Send(sendCtx, b.httpClient, ch.cfg, ev)
 	cancel()
+	b.recordDeliveryLog(ctx, row.Type, EventSystemTest, title, message, sendErr)
 
 	result := &TestChannelResult{
 		Success:     sendErr == nil,

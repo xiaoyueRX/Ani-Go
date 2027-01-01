@@ -10,6 +10,7 @@ defineProps<{
   loading: boolean
   filterType: ListFilter
   deletedLoading: boolean
+  deletedError?: string
   deletedSubsCount: number
   filteredSubs: SubscriptionItem[]
   totalSubsCount: number
@@ -26,6 +27,7 @@ const emit = defineEmits<{
   (e: 'back-to-active'): void
   (e: 'discover'): void
   (e: 'clear-filters'): void
+  (e: 'retry-deleted'): void
   (e: 'restore', ids: number[]): void
   (e: 'toggle-select', id: number): void
   (e: 'open-detail', id: number): void
@@ -46,6 +48,18 @@ const emit = defineEmits<{
     class="grid gap-4 sm:gap-5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 animate-pulse"
   >
     <div v-for="i in 6" :key="i" class="aspect-[2/3] bg-[var(--v2-surface-2)] rounded-xl animate-pulse"></div>
+  </div>
+
+  <div
+    v-else-if="filterType === 'recycle' && deletedError && deletedSubsCount === 0"
+    role="alert"
+    data-testid="recycle-load-error"
+    class="v2-panel py-14 px-6 text-center space-y-3 border-red-500/30 bg-red-500/5"
+  >
+    <p class="text-sm font-semibold text-red-400">{{ deletedError }}</p>
+    <button type="button" class="v2-btn v2-btn-sm" @click="emit('retry-deleted')">
+      {{ $t('common.retry') }}
+    </button>
   </div>
 
   <SubscriptionsEmptyState

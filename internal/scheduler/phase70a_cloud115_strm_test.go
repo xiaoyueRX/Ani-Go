@@ -3,13 +3,18 @@ package scheduler
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/cloud115"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
+	"github.com/xiaoyueRX/Ani-Go/internal/mediasync"
 	"github.com/xiaoyueRX/Ani-Go/internal/plugin"
 )
 
@@ -204,4 +209,94 @@ func TestPhase70A_PollCloud115StrmPreservesConcurrentManualExport(t *testing.T) 
 		t.Fatalf("expected manual LastRefreshError preserved, got %q", got.LastRefreshError)
 	}
 	_ = filepath.Clean(outDir)
+}
+
+type phase80BPagingErrorClient struct {
+	tasks  []cloud115.Task
+	videos map[string][]cloud115.CloudFile
+}
+
+func (c *phase80BPagingErrorClient) List(_ context.Context, _ string, page int) (cloud115.TaskPage, error) {
+	if page == 1 {
+		return cloud115.TaskPage{Page: 1, PageCount: 2, Tasks: c.tasks}, nil
+	}
+	return cloud115.TaskPage{}, errors.New("upstream page 2 timeout")
+}
+
+func (c *phase80BPagingErrorClient) CollectTaskVideos(_ context.Context, _ string, fileID string) ([]cloud115.CloudFile, error) {
+	return c.videos[fileID], nil
+}
+
+func TestPhase80B_PollCloud115StrmRefreshesOnPaginationError(t *testing.T) {
+	var refreshCalls int32
+	embySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/Library/Refresh" {
+			atomic.AddInt32(&refreshCalls, 1)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer embySrv.Close()
+
+	client := &phase80BPagingErrorClient{
+		tasks: []cloud115.Task{
+			{
+				InfoHash: "p80b-hash-page1",
+				FileID:   "fid-p80b-1",
+				Name:     "[ANi] 葬送的芙莉莲 - 01 [1080P].mkv",
+				Status:   "completed",
+			},
+		},
+		videos: map[string][]cloud115.CloudFile{
+			"fid-p80b-1": {
+				{
+					FileID:    "v-p80b-1",
+					Name:      "[ANi] 葬送的芙莉莲 - 01 [1080P].mkv",
+					CloudPath: "/云下载/[ANi] 葬送的芙莉莲 - 01 [1080P].mkv",
+				},
+			},
+		},
+	}
+
+	s, outDir := newPhase31Cloud115Scheduler(t, &phase31Cloud115Client{})
+	s.pluginManager.GetPluginContext(plugin.Cloud115ID).SetService(plugin.Cloud115Service, client)
+
+	rawCfg, _ := json.Marshal(cloud115.StrmConfig{
+		Enabled:                   true,
+		Preset:                    cloud115.StrmPresetLocalMount,
+		BasePrefix:                "/mnt/115",
+		StripPrefix:               "/云下载",
+		OutputDir:                 outDir,
+		Overwrite:                 true,
+		AutoExport:                true,
+		AutoExportIntervalMinutes: 10,
+		RefreshMediaLibrary:       true,
+	})
+	upsertSetting(t, cloud115.SettingKeyStrmConfig, string(rawCfg))
+	upsertSetting(t, mediasync.SettingAdapter, string(mediasync.AdapterEmby))
+	upsertSetting(t, mediasync.SettingURL, embySrv.URL)
+	upsertSetting(t, mediasync.SettingToken, "p80b-emby-token")
+
+	s.pollCloud115Strm(context.Background())
+
+	if atomic.LoadInt32(&refreshCalls) != 1 {
+		t.Fatalf("expected Emby refresh triggered once even when page 2 fails, got %d", atomic.LoadInt32(&refreshCalls))
+	}
+	st := loadCloud115StrmAutoState()
+	if !st.LastRefreshed || st.LastRefreshAt == "" {
+		t.Fatalf("expected LastRefreshed=true and LastRefreshAt set, got %+v", st)
+	}
+	if st.LastExported != 1 {
+		t.Fatalf("expected LastExported=1, got %d", st.LastExported)
+	}
+	if !strings.Contains(st.LastError, "upstream page 2 timeout") {
+		t.Fatalf("expected LastError to record page 2 error, got %q", st.LastError)
+	}
+	if st.LastSuccessAt != "" {
+		t.Fatalf("expected LastSuccessAt unchanged on pagination error, got %q", st.LastSuccessAt)
+	}
+	if _, ok := st.Records["p80b-hash-page1"]; !ok {
+		t.Fatalf("expected page 1 task record persisted, got %+v", st.Records)
+	}
 }

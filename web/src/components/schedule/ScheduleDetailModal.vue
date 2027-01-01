@@ -10,6 +10,7 @@ const props = defineProps<{
   selectedItem: any | null
   selectedMetadata: any | null
   metaLoading: boolean
+  metaError?: string
   isAuthenticated: boolean
   isSubscribed: boolean
   subscribedId: string | number | null
@@ -95,6 +96,9 @@ useFocusTrap(dialogBoxRef, {
             <div class="h-3 w-11/12 rounded bg-[var(--v2-surface-2)]"></div>
             <div class="h-3 w-2/3 rounded bg-[var(--v2-surface-2)]"></div>
           </div>
+          <p v-else-if="metaError" role="alert" data-testid="schedule-detail-meta-error" class="text-xs text-red-400 bg-red-500/10 border border-red-500/25 rounded-lg px-2.5 py-1.5 break-words">
+            {{ metaError }}
+          </p>
           <p v-else-if="selectedMetadata?.anime?.description" class="text-xs text-[var(--v2-ink-muted)] leading-relaxed line-clamp-3 md:line-clamp-4 break-words">
             {{ selectedMetadata.anime.description }}
           </p>
