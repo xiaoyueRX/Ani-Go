@@ -112,12 +112,8 @@ func (s *Server) handleCloud115Tasks(w http.ResponseWriter, r *http.Request, cli
 
 func loadCloud115StrmConfig() cloud115.StrmConfig {
 	cfg := cloud115.DefaultStrmConfig()
-	if database.DB == nil {
-		return cfg
-	}
-	var row database.Setting
-	if err := database.DB.Where("key = ?", cloud115.SettingKeyStrmConfig).First(&row).Error; err == nil && strings.TrimSpace(row.Value) != "" {
-		norm, perr := cloud115.ParseAndValidateStrmConfigJSON(row.Value)
+	if raw, ok, err := database.GetSettingOptional(database.DB, cloud115.SettingKeyStrmConfig); err == nil && ok && strings.TrimSpace(raw) != "" {
+		norm, perr := cloud115.ParseAndValidateStrmConfigJSON(raw)
 		if perr != nil {
 			log.Printf("⚠️ [115 .strm] %v，已安全降级为默认配置", perr)
 			return cfg

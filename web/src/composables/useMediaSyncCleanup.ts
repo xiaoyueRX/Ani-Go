@@ -526,12 +526,18 @@ export function useMediaSyncCleanup(bgmRefreshTick?: () => number | undefined) {
       lastSyncReport.value = data
       if (data?.bgm_token_status) {
         bgmStatus.value = { ...bgmStatus.value, status: data.bgm_token_status }
+        emitBgmStatusUpdated(data.bgm_token_status, bgmStatus.value)
       }
       window.showToast?.(data.message || t('settings.syncCleanup.syncDone'), data.failed_count > 0 ? 'error' : 'success')
     } catch (err: any) {
       const msg = extractErrMsg(err, 'settings.syncCleanup.syncFailed')
       if (err?.response?.data?.report) {
         lastSyncReport.value = err.response.data.report
+      }
+      const errBgmStatus = err?.response?.data?.report?.bgm_token_status || err?.response?.data?.bgm_token_status
+      if (errBgmStatus) {
+        bgmStatus.value = { ...bgmStatus.value, status: errBgmStatus }
+        emitBgmStatusUpdated(errBgmStatus, bgmStatus.value)
       }
       syncError.value = msg
       panelError.value = msg

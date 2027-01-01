@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -366,6 +368,15 @@ func (s *Server) handleCreateDownload(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func writeDownloadActionError(w http.ResponseWriter, dl core.Downloader, actionLabel string, err error) {
+	msg := fmt.Sprintf("%s失败: %v", actionLabel, err)
+	if cooldownSec := downloader.CooldownRemainingSeconds(err, dl); cooldownSec > 0 {
+		w.Header().Set("Retry-After", fmt.Sprintf("%d", cooldownSec))
+		msg = fmt.Sprintf("%s失败，下载器冷却熔断中，请 %d 秒后重试", actionLabel, cooldownSec)
+	}
+	writeJSON(w, http.StatusBadGateway, errorResponse{Error: msg})
+}
+
 // handleDeleteDownload 删除下载任务
 // DELETE /api/downloads/{hash}
 func (s *Server) handleDeleteDownload(w http.ResponseWriter, r *http.Request) {
@@ -387,7 +398,7 @@ func (s *Server) handleDeleteDownload(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.downloader.Delete(r.Context(), hash, deleteFiles); err != nil {
 		log.Printf("❌ 删除下载任务失败 [%s]: %v", hash, err)
-		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: fmt.Sprintf("删除下载任务失败: %v", err)})
+		writeDownloadActionError(w, s.downloader, "删除下载任务", err)
 		return
 	}
 
@@ -414,7 +425,7 @@ func (s *Server) handlePauseDownload(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.downloader.Pause(r.Context(), hash); err != nil {
 		log.Printf("❌ 暂停下载任务失败 [%s]: %v", hash, err)
-		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: fmt.Sprintf("暂停任务失败: %v", err)})
+		writeDownloadActionError(w, s.downloader, "暂停任务", err)
 		return
 	}
 
@@ -440,7 +451,7 @@ func (s *Server) handleResumeDownload(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.downloader.Resume(r.Context(), hash); err != nil {
 		log.Printf("❌ 恢复下载任务失败 [%s]: %v", hash, err)
-		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: fmt.Sprintf("恢复任务失败: %v", err)})
+		writeDownloadActionError(w, s.downloader, "恢复任务", err)
 		return
 	}
 
@@ -485,7 +496,12 @@ func (req *testDownloaderRequest) useSavedCredentials(cfg config.DownloadersConf
 // POST /api/downloader/test
 func (s *Server) handleTestDownloader(w http.ResponseWriter, r *http.Request) {
 	var req testDownloaderRequest
-	_ = json.NewDecoder(r.Body).Decode(&req)
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "无效的请求体 JSON"})
+			return
+		}
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
@@ -494,6 +510,10 @@ func (s *Server) handleTestDownloader(w http.ResponseWriter, r *http.Request) {
 
 	req.Type = strings.ToLower(strings.TrimSpace(req.Type))
 	if req.ReuseCredentials && req.Host != "" {
+		if database.DB == nil {
+			writeJSON(w, http.StatusServiceUnavailable, errorResponse{Error: "数据库未初始化"})
+			return
+		}
 		values, err := settingValues(database.DB.WithContext(ctx))
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "读取下载器配置失败"})
@@ -522,7 +542,7 @@ func (s *Server) handleTestDownloader(w http.ResponseWriter, r *http.Request) {
 		default: // qbittorrent
 			host := req.Host
 			if host == "" {
-				host = "http://localhost:8081"
+				host = "http://localhost:8080"
 			}
 			cat := req.Category
 			if cat == "" {
@@ -591,6 +611,9 @@ func (s *Server) changeDownloadStates(w http.ResponseWriter, r *http.Request, pa
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, errorResponse{Error: fmt.Sprintf("获取任务列表失败: %v", err)})
 		return
+	}
+	if len(tasks) > 0 && !strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("scope")), "all") {
+		tasks = downloader.FilterManagedTasks(r.Context(), dl, database.DB, tasks)
 	}
 
 	action, eligible, label := dl.Resume, downloader.CanResume, "恢复"

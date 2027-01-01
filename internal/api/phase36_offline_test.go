@@ -443,8 +443,8 @@ func TestPhase36_NotificationAlertsAndCloud115AndDownloadsOffline(t *testing.T) 
 		req.SetPathValue("hash", "hash123")
 		r := httptest.NewRecorder()
 		tc.fn(r, req)
-		if r.Code != http.StatusInternalServerError {
-			t.Fatalf("%s error expected 500, got %d", tc.name, r.Code)
+		if r.Code != http.StatusBadGateway {
+			t.Fatalf("%s error expected 502, got %d", tc.name, r.Code)
 		}
 	}
 }

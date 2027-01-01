@@ -89,17 +89,23 @@ func (f *bangumiFlows) consume(r *http.Request, redirectURI string) bool {
 	if username == "" {
 		return false
 	}
+	if database.DB == nil {
+		return false
+	}
 	var count int64
 	err = database.DB.WithContext(r.Context()).Model(&database.User{}).Where("username = ? AND token_version = ?", username, tokenVersion).Count(&count).Error
 	return err == nil && count == 1
 }
 
 func (s *Server) handleBangumiAuthLink(w http.ResponseWriter, r *http.Request) {
+	if database.DB == nil {
+		writeJSON(w, http.StatusServiceUnavailable, errorResponse{Error: "数据库未初始化"})
+		return
+	}
 	clientID := os.Getenv("BANGUMI_CLIENT_ID")
 	if clientID == "" {
-		var setting database.Setting
-		if err := database.DB.Where("key = ?", "BANGUMI_CLIENT_ID").First(&setting).Error; err == nil && setting.Value != "" {
-			clientID = setting.Value
+		if val, ok, err := database.GetSettingOptional(database.DB, "BANGUMI_CLIENT_ID"); err == nil && ok && val != "" {
+			clientID = val
 		}
 	}
 	if clientID == "" {
@@ -111,13 +117,13 @@ func (s *Server) handleBangumiAuthLink(w http.ResponseWriter, r *http.Request) {
 
 	claims, ok := r.Context().Value("claims").(*auth.Claims)
 	if !ok || claims == nil {
-		http.Error(w, "管理员会话无效", http.StatusUnauthorized)
+		writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "管理员会话无效"})
 		return
 	}
 	redirectURI := s.getPublicBaseURL(r) + bangumiCallbackPath
 	state, err := s.bgmFlows.start(w, claims, redirectURI)
 	if err != nil {
-		http.Error(w, "无法创建授权会话", http.StatusInternalServerError)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "无法创建授权会话"})
 		return
 	}
 	params := url.Values{"client_id": {clientID}, "response_type": {"code"}, "redirect_uri": {redirectURI}, "state": {state}}
@@ -126,35 +132,37 @@ func (s *Server) handleBangumiAuthLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleBangumiAuthCallback(w http.ResponseWriter, r *http.Request) {
+	if database.DB == nil {
+		writeJSON(w, http.StatusServiceUnavailable, errorResponse{Error: "数据库未初始化"})
+		return
+	}
 	code := r.URL.Query().Get("code")
 	if code == "" {
-		http.Error(w, "missing code", http.StatusBadRequest)
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "missing code"})
 		return
 	}
 
 	redirectURI := s.getPublicBaseURL(r) + bangumiCallbackPath
 	if !s.bgmFlows.consume(r, redirectURI) {
-		http.Error(w, "授权会话无效或已过期，请从设置页重新授权", http.StatusBadRequest)
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "授权会话无效或已过期，请从设置页重新授权"})
 		return
 	}
 	clientID := os.Getenv("BANGUMI_CLIENT_ID")
 	if clientID == "" {
-		var setting database.Setting
-		if err := database.DB.Where("key = ?", "BANGUMI_CLIENT_ID").First(&setting).Error; err == nil && setting.Value != "" {
-			clientID = setting.Value
+		if val, ok, err := database.GetSettingOptional(database.DB, "BANGUMI_CLIENT_ID"); err == nil && ok && val != "" {
+			clientID = val
 		}
 	}
 
 	clientSecret := os.Getenv("BANGUMI_CLIENT_SECRET")
 	if clientSecret == "" {
-		var setting database.Setting
-		if err := database.DB.Where("key = ?", "BANGUMI_CLIENT_SECRET").First(&setting).Error; err == nil && setting.Value != "" {
-			clientSecret = setting.Value
+		if val, ok, err := database.GetSettingOptional(database.DB, "BANGUMI_CLIENT_SECRET"); err == nil && ok && val != "" {
+			clientSecret = val
 		}
 	}
 
 	if clientID == "" || clientSecret == "" {
-		http.Error(w, "BANGUMI_CLIENT_ID 或 BANGUMI_CLIENT_SECRET 未配置", http.StatusInternalServerError)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "BANGUMI_CLIENT_ID 或 BANGUMI_CLIENT_SECRET 未配置"})
 		return
 	}
 
@@ -167,40 +175,40 @@ func (s *Server) handleBangumiAuthCallback(w http.ResponseWriter, r *http.Reques
 
 	exchange, err := http.NewRequestWithContext(r.Context(), http.MethodPost, "https://bgm.tv/oauth/access_token", strings.NewReader(data.Encode()))
 	if err != nil {
-		http.Error(w, "创建授权请求失败", http.StatusInternalServerError)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "创建授权请求失败"})
 		return
 	}
 	exchange.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	httpClient := bangumiOAuthHTTPClient()
 	resp, err := httpClient.Do(exchange)
 	if err != nil {
-		http.Error(w, "连接 Bangumi 授权服务失败", http.StatusBadGateway)
+		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "连接 Bangumi 授权服务失败"})
 		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		http.Error(w, "Bangumi 拒绝了授权请求", http.StatusBadRequest)
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "Bangumi 拒绝了授权请求"})
 		return
 	}
 	var tokenResp struct {
 		AccessToken string `json:"access_token"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&tokenResp); err != nil || tokenResp.AccessToken == "" {
-		http.Error(w, "Bangumi 返回的授权令牌无效", http.StatusBadGateway)
+		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "Bangumi 返回的授权令牌无效"})
 		return
 	}
 	meCtx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	meReq, err := http.NewRequestWithContext(meCtx, http.MethodGet, "https://api.bgm.tv/v0/me", nil)
 	if err != nil {
-		http.Error(w, "创建账户查询失败", http.StatusInternalServerError)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "创建账户查询失败"})
 		return
 	}
 	meReq.Header.Set("Authorization", "Bearer "+tokenResp.AccessToken)
 	meReq.Header.Set("User-Agent", "Ani-Go/1.0")
 	meResp, err := httpClient.Do(meReq)
 	if err != nil {
-		http.Error(w, "无法确认 Bangumi 账户", http.StatusBadGateway)
+		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "无法确认 Bangumi 账户"})
 		return
 	}
 	defer meResp.Body.Close()
@@ -209,7 +217,7 @@ func (s *Server) handleBangumiAuthCallback(w http.ResponseWriter, r *http.Reques
 		ID       int    `json:"id"`
 	}
 	if meResp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(meResp.Body, 1<<20)).Decode(&me) != nil || (me.Username == "" && me.ID <= 0) {
-		http.Error(w, "无法确认 Bangumi 账户", http.StatusBadGateway)
+		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "无法确认 Bangumi 账户"})
 		return
 	}
 	if me.Username == "" {
@@ -228,7 +236,7 @@ func (s *Server) handleBangumiAuthCallback(w http.ResponseWriter, r *http.Reques
 		return nil
 	})
 	if err != nil {
-		http.Error(w, "无法保存 Bangumi 账户绑定", http.StatusInternalServerError)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "无法保存 Bangumi 账户绑定"})
 		return
 	}
 	if p, ok := s.md.(*metadata.BGMTVProvider); ok {

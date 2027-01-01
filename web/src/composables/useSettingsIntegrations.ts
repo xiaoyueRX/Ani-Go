@@ -599,11 +599,15 @@ async function executeMigration() {
 // 备份管理操作
 async function fetchBackupList() {
   backupLoading.value = true
+  error.value = ''
   try {
     const { data } = await request.get('/backup/list')
     backupList.value = data || []
+    error.value = ''
   } catch (e: any) {
-    error.value = e.response?.data?.error || t('settings.p10.fetchBackupsFailed')
+    const msg = e.response?.data?.error || t('settings.p10.fetchBackupsFailed')
+    error.value = msg
+    window.showToast?.(msg, 'error')
   } finally {
     backupLoading.value = false
   }

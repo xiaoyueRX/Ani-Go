@@ -194,9 +194,15 @@ func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 	linesStr := r.URL.Query().Get("lines")
 	lines := 100
 	if linesStr != "" {
-		if n, err := strconv.Atoi(linesStr); err == nil && n > 0 && n <= 500 {
-			lines = n
+		n, err := strconv.Atoi(strings.TrimSpace(linesStr))
+		if err != nil || n <= 0 {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "lines 参数必须是正整数"})
+			return
 		}
+		if n > 500 {
+			n = 500
+		}
+		lines = n
 	}
 
 	f, err := os.Open(s.logPath)
