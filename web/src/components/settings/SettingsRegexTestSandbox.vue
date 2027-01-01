@@ -44,6 +44,14 @@ defineProps<{ ctx: any }>()
       </button>
     </div>
 
+    <div
+      v-if="ctx.regexTestStale && !ctx.regexTestResult && ctx.regexTestTitle?.trim()"
+      data-testid="regex-test-stale-hint"
+      class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-300"
+    >
+      {{ $t('settings.customRegexTab.testStaleHint') }}
+    </div>
+
     <div v-if="ctx.regexTestResult" data-testid="regex-test-result" class="v2-panel-muted p-4 space-y-3">
       <div class="flex items-center justify-between border-b border-[var(--v2-border)] pb-2 text-xs">
         <span class="font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.customRegexTab.parseResult') }}</span>

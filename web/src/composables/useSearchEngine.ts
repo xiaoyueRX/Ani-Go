@@ -42,9 +42,16 @@ function normalizeSourceWarnings(list: unknown): string[] {
       if (typeof item === 'string') return item.trim()
       if (item && typeof item === 'object') {
         const src = String((item as any).source || (item as any).name || '').trim()
+        const status = String((item as any).status || '').trim()
         const msg = String((item as any).error || (item as any).reason || (item as any).message || '').trim()
-        if (src && msg) return `${src}: ${msg}`
-        return src || msg
+        const detail = msg || status
+        if (src && detail) {
+          if (status && msg && status.toLowerCase() === 'cooldown' && !msg.toLowerCase().includes('cooldown')) {
+            return `${src}: cooldown (${msg})`
+          }
+          return `${src}: ${detail}`
+        }
+        return src || detail
       }
       return ''
     })

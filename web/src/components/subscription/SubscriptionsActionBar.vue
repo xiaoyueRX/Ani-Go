@@ -101,9 +101,11 @@ const emit = defineEmits<{
         data-testid="heal-covers-btn"
         class="v2-btn v2-btn-sm shrink-0"
         :disabled="loading || healingCovers"
-        :title="coverHealStatus && coverHealStatus.total_needs_heal > 0
-          ? $t('subs.healCovers.tooltipCount', { total: coverHealStatus.total_needs_heal, missing: coverHealStatus.missing_count, mikan: coverHealStatus.mikan_count })
-          : $t('subs.healCovers.tooltip')"
+        :title="coverHealStatus?.degraded
+          ? $t('subs.healCovers.tooltipDegraded', { total: missingCoverCount })
+          : (coverHealStatus && coverHealStatus.total_needs_heal > 0
+            ? $t('subs.healCovers.tooltipCount', { total: coverHealStatus.total_needs_heal, missing: coverHealStatus.missing_count, mikan: coverHealStatus.mikan_count })
+            : $t('subs.healCovers.tooltip'))"
         @click="emit('trigger-heal-covers')"
       >
         <RefreshCw v-if="healingCovers" :size="13" class="animate-spin text-[var(--v2-accent)]" />
@@ -113,8 +115,10 @@ const emit = defineEmits<{
           v-if="missingCoverCount > 0 && !healingCovers"
           data-testid="heal-covers-badge"
           class="font-mono text-[10px] leading-none px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 tabular-nums"
+          :class="coverHealStatus?.degraded ? 'border border-dashed border-amber-400/60' : ''"
+          :title="coverHealStatus?.degraded ? $t('subs.healCovers.tooltipDegraded', { total: missingCoverCount }) : undefined"
         >
-          {{ missingCoverCount }}
+          {{ coverHealStatus?.degraded ? `~${missingCoverCount}` : missingCoverCount }}
         </span>
       </button>
 

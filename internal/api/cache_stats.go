@@ -62,9 +62,9 @@ type CacheLayerStats struct {
 	L1Hits      uint64  `json:"l1_hits,omitempty"`
 	L1Misses    uint64  `json:"l1_misses,omitempty"`
 	L1HitRate   float64 `json:"l1_hit_rate,omitempty"`
-	DBHits      uint64  `json:"db_hits,omitempty"`
+	DBHits      uint64  `json:"db_hits"`
 	DBMisses    uint64  `json:"db_misses,omitempty"`
-	DBHitRate   float64 `json:"db_hit_rate,omitempty"`
+	DBHitRate   float64 `json:"db_hit_rate"`
 	MemEntries  int64   `json:"mem_entries,omitempty"`
 	DBEntries   int64   `json:"db_entries,omitempty"`
 }
@@ -186,14 +186,26 @@ func (s *Server) buildCacheStatsResponse() SystemCacheStatsResponse {
 		database.DB.Model(&database.ParserCache{}).Count(&dbParserEntries)
 	}
 	memParserEntries := int64(parser.MemCacheLen())
+	parserEntryCount := memParserEntries
+	if dbParserEntries > parserEntryCount {
+		parserEntryCount = dbParserEntries
+	}
+	parserMisses := pStats.Misses
+	if pStats.L1Misses > 0 && pStats.DBMisses > 0 {
+		if pStats.DBMisses <= pStats.L1Misses {
+			parserMisses = pStats.L1Misses
+		} else {
+			parserMisses = pStats.DBMisses
+		}
+	}
 	parserStats := CacheLayerStats{
 		Hits:        pStats.Hits,
-		Misses:      pStats.Misses,
+		Misses:      parserMisses,
 		NotModified: pStats.NotModified,
 		Errors:      pStats.Errors,
-		HitRate:     calcHitRate(pStats.Hits, pStats.Misses),
+		HitRate:     calcHitRate(pStats.Hits, parserMisses),
 		DiskBytes:   0,
-		EntryCount:  dbParserEntries + memParserEntries,
+		EntryCount:  parserEntryCount,
 		L1Hits:      pStats.L1Hits,
 		L1Misses:    pStats.L1Misses,
 		L1HitRate:   calcHitRate(pStats.L1Hits, pStats.L1Misses),

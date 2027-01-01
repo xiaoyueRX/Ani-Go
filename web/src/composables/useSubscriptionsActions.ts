@@ -46,6 +46,7 @@ export interface CoverHealStatus {
   missing_count: number
   mikan_count: number
   total_needs_heal: number
+  degraded?: boolean
 }
 
 export interface UseSubscriptionsActionsOptions<T extends SubscriptionActionTarget> {
@@ -82,6 +83,7 @@ export function useSubscriptionsActions<T extends SubscriptionActionTarget>({
   const healingCovers = ref(false)
   const coverHealResult = ref<CoverHealResult | null>(null)
   const coverHealStatus = ref<CoverHealStatus | null>(null)
+  const coverHealStatusDegraded = ref(false)
 
   const missingCoverCount = computed(() => {
     if (coverHealStatus.value) return coverHealStatus.value.total_needs_heal
@@ -92,15 +94,31 @@ export function useSubscriptionsActions<T extends SubscriptionActionTarget>({
     try {
       const { data } = await request.get<CoverHealStatus>('/subscriptions/heal-covers/status')
       if (data && typeof data.total_needs_heal === 'number') {
+        coverHealStatusDegraded.value = false
         coverHealStatus.value = {
           total_subscriptions: Number(data.total_subscriptions ?? 0),
           missing_count: Number(data.missing_count ?? 0),
           mikan_count: Number(data.mikan_count ?? 0),
           total_needs_heal: Number(data.total_needs_heal ?? 0),
+          degraded: false,
         }
       }
     } catch {
-      // Fallback to local count derived from loaded subscriptions.
+      coverHealStatusDegraded.value = true
+      let missing = 0
+      let mikan = 0
+      for (const sub of subs.value) {
+        const u = (sub.cover_url || '').trim().toLowerCase()
+        if (!u) missing++
+        else if (u.includes('mikanime.tv') || u.includes('mikanani.')) mikan++
+      }
+      coverHealStatus.value = {
+        total_subscriptions: subs.value.length,
+        missing_count: missing,
+        mikan_count: mikan,
+        total_needs_heal: missing + mikan,
+        degraded: true,
+      }
     }
   }
 
@@ -156,11 +174,13 @@ export function useSubscriptionsActions<T extends SubscriptionActionTarget>({
       const remaining = Number(data?.remaining ?? 0)
       coverHealResult.value = { checked, healed, failed, remaining }
       if (healed > 0 && failed > 0) {
-        window.showToast(t('subs.healCovers.partial', { checked, healed, failed }), 'info')
+        window.showToast(t('subs.healCovers.partial', { checked, healed, failed, remaining }), 'info')
       } else if (healed > 0) {
-        window.showToast(t('subs.healCovers.done', { checked, healed }), 'success')
+        window.showToast(t('subs.healCovers.done', { checked, healed, remaining }), 'success')
+      } else if (failed > 0) {
+        window.showToast(t('subs.healCovers.allFailed', { checked, healed, failed, remaining }), 'error')
       } else {
-        window.showToast(t('subs.healCovers.noChanges', { checked }), 'info')
+        window.showToast(t('subs.healCovers.noChanges', { checked, remaining }), 'info')
       }
       if (healed > 0) await fetchSubscriptions()
       await fetchCoverHealStatus()
@@ -194,6 +214,7 @@ export function useSubscriptionsActions<T extends SubscriptionActionTarget>({
     healingCovers,
     coverHealResult,
     coverHealStatus,
+    coverHealStatusDegraded,
     missingCoverCount,
     needsCoverHealLocal,
     fetchCoverHealStatus,

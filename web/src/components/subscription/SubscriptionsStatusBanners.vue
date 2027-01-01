@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { AlertTriangle, Check, ImagePlus, RefreshCw, X } from 'lucide-vue-next'
+import type { CoverHealResult } from '../../composables/useSubscriptionsActions'
 
 defineProps<{
   healingCovers: boolean
-  coverHealResult: { healed: number; failed: number; total?: number } | null
+  coverHealResult: CoverHealResult | null
   error: string
   undoBarVisible: boolean
   remainingSeconds: number
@@ -23,22 +24,27 @@ const emit = defineEmits<{
   <Transition name="fade">
     <div
       v-if="healingCovers || coverHealResult"
+      data-testid="cover-heal-banner"
       class="v2-panel px-4 py-3 flex items-center justify-between gap-3 border"
-      :class="healingCovers ? 'border-[var(--v2-accent)]/35 bg-[var(--v2-accent)]/10 text-[var(--v2-ink)]' : (coverHealResult && coverHealResult.healed > 0 ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400' : 'border-[var(--v2-border-strong)] bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)]')"
+      :class="healingCovers ? 'border-[var(--v2-accent)]/35 bg-[var(--v2-accent)]/10 text-[var(--v2-ink)]' : (coverHealResult && coverHealResult.healed > 0 ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-400' : (coverHealResult && coverHealResult.healed === 0 && coverHealResult.failed > 0 ? 'border-amber-500/35 bg-amber-500/10 text-amber-400' : 'border-[var(--v2-border-strong)] bg-[var(--v2-surface-2)] text-[var(--v2-ink-muted)]'))"
     >
       <div class="flex items-center gap-2.5 text-xs font-medium min-w-0">
         <RefreshCw v-if="healingCovers" :size="15" class="animate-spin text-[var(--v2-accent)] shrink-0" />
         <Check v-else-if="coverHealResult && coverHealResult.healed > 0" :size="15" class="shrink-0" />
+        <AlertTriangle v-else-if="coverHealResult && coverHealResult.healed === 0 && coverHealResult.failed > 0" :size="15" class="shrink-0" />
         <ImagePlus v-else :size="15" class="shrink-0" />
         <span v-if="healingCovers">{{ $t('subs.healCovers.running') }}</span>
         <span v-else-if="coverHealResult && coverHealResult.healed > 0 && coverHealResult.failed > 0">
-          {{ $t('subs.healCovers.partial', coverHealResult) }}
+          {{ $t('subs.healCovers.partial', { ...coverHealResult }) }}
         </span>
         <span v-else-if="coverHealResult && coverHealResult.healed > 0">
-          {{ $t('subs.healCovers.done', coverHealResult) }}
+          {{ $t('subs.healCovers.done', { ...coverHealResult }) }}
+        </span>
+        <span v-else-if="coverHealResult && coverHealResult.healed === 0 && coverHealResult.failed > 0">
+          {{ $t('subs.healCovers.allFailed', { ...coverHealResult }) }}
         </span>
         <span v-else-if="coverHealResult">
-          {{ $t('subs.healCovers.noChanges', coverHealResult) }}
+          {{ $t('subs.healCovers.noChanges', { ...coverHealResult }) }}
         </span>
       </div>
       <button v-if="!healingCovers" type="button" class="p-1 rounded hover:bg-black/10 shrink-0" :aria-label="$t('common.close')" @click="emit('dismiss-cover-heal')">

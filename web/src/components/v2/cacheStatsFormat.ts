@@ -7,6 +7,14 @@ export interface CacheLayerStats {
   hit_rate: number
   disk_bytes: number
   entry_count: number
+  l1_hits?: number
+  l1_misses?: number
+  l1_hit_rate?: number
+  db_hits?: number
+  db_misses?: number
+  db_hit_rate?: number
+  mem_entries?: number
+  db_entries?: number
 }
 
 export interface SourceHealthStats {

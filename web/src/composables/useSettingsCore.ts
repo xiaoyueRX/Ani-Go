@@ -522,6 +522,23 @@ const customRegexSaved = ref(false)
 const regexTestTitle = ref('')
 const regexTestResult = ref<any>(null)
 const regexTesting = ref(false)
+const regexTestStale = ref(false)
+
+watch(regexTestTitle, (next) => {
+  if (regexTestResult.value !== null) {
+    regexTestResult.value = null
+    regexTestStale.value = next.trim().length > 0
+  } else if (!next.trim()) {
+    regexTestStale.value = false
+  }
+})
+
+watch(customRegexList, () => {
+  if (regexTestResult.value !== null) {
+    regexTestResult.value = null
+    regexTestStale.value = regexTestTitle.value.trim().length > 0
+  }
+}, { deep: true })
 
 async function fetchCustomRegex() {
   if (savingSettings.value || customRegexLoading.value) return
@@ -610,6 +627,10 @@ async function saveCustomRegex() {
     }
     customRegexCompiled.value = Array.isArray(data?.compiled) ? data.compiled : []
     customRegexSaved.value = true
+    if (regexTestResult.value !== null) {
+      regexTestResult.value = null
+      regexTestStale.value = regexTestTitle.value.trim().length > 0
+    }
     window.showToast?.(t('settings.updateSuccess'), 'success')
     setTimeout(() => { customRegexSaved.value = false }, 3000)
   } catch (e: any) {
@@ -629,6 +650,7 @@ async function runRegexTest() {
   }
   regexTesting.value = true
   regexTestResult.value = null
+  regexTestStale.value = false
   try {
     const { data } = await request.post('/settings/custom-regex/test', {
       title: regexTestTitle.value.trim()
@@ -1009,6 +1031,7 @@ function toggleAutoCheckUpdate() {
     regexTestTitle,
     regexTestResult,
     regexTesting,
+    regexTestStale,
     rssInspectUrl,
     rssInspectResult,
     rssInspectLoading,

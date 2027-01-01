@@ -74,6 +74,24 @@ defineProps<{
         </span>
       </div>
       <div
+        v-if="layerKey === 'parser'"
+        data-testid="cache-parser-layers"
+        class="col-span-2 mt-0.5 pt-1.5 border-t border-[var(--v2-border)] space-y-1 text-[10px]"
+      >
+        <div class="flex items-center justify-between gap-2 text-[var(--v2-ink-muted)]">
+          <span>{{ t('cacheStats.l1Label') }}</span>
+          <span class="font-mono text-[var(--v2-ink)]">
+            {{ data.l1_hits ?? 0 }}/{{ data.l1_misses ?? 0 }} ({{ (data.l1_hit_rate ?? 0).toFixed(1) }}%) · {{ t('cacheStats.entriesShort', { count: data.mem_entries ?? 0 }) }}
+          </span>
+        </div>
+        <div class="flex items-center justify-between gap-2 text-[var(--v2-ink-muted)]">
+          <span>{{ t('cacheStats.l2Label') }}</span>
+          <span class="font-mono text-[var(--v2-ink)]">
+            {{ data.db_hits ?? 0 }}/{{ data.db_misses ?? 0 }} ({{ (data.db_hit_rate ?? 0).toFixed(1) }}%) · {{ t('cacheStats.entriesShort', { count: data.db_entries ?? 0 }) }}
+          </span>
+        </div>
+      </div>
+      <div
         v-if="(data.stale_hits ?? 0) > 0"
         data-testid="cache-stale-hits"
         class="col-span-2 flex items-center justify-between text-[var(--v2-ink-muted)]"
