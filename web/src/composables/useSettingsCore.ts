@@ -539,9 +539,7 @@ async function fetchCustomRegex() {
       savedRegex = list
       savedRegexVersion.value++
     }
-    if (data.compiled && Array.isArray(data.compiled)) {
-      customRegexCompiled.value = data.compiled
-    }
+    customRegexCompiled.value = Array.isArray(data?.compiled) ? data.compiled : []
   } catch (e: any) {
     if (sequence !== regexRead) return
     const msg = e?.response?.data?.error || t('settings.p10.fetchRegexFailed')
@@ -610,9 +608,7 @@ async function saveCustomRegex() {
       window.showToast?.(msg, 'error')
       return
     }
-    if (data?.compiled && Array.isArray(data.compiled)) {
-      customRegexCompiled.value = data.compiled
-    }
+    customRegexCompiled.value = Array.isArray(data?.compiled) ? data.compiled : []
     customRegexSaved.value = true
     window.showToast?.(t('settings.updateSuccess'), 'success')
     setTimeout(() => { customRegexSaved.value = false }, 3000)
@@ -1026,3 +1022,4 @@ function toggleAutoCheckUpdate() {
     toggleAutoCheckUpdate,
   }
 }
+

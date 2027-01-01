@@ -85,7 +85,14 @@ func Init(dbPath string) error {
 			WHERE deleted_at IS NULL AND (` + OrganizerQueuePredicate + ` OR move_source_path <> '')`).Error; err != nil {
 			return err
 		}
-		if err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_episode_download_work ON episodes(status, deleted_at)
+		var downloadIdxSQL string
+		_ = tx.Raw("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_episode_download_work'").Scan(&downloadIdxSQL).Error
+		if downloadIdxSQL != "" && !strings.Contains(strings.ToLower(downloadIdxSQL), "episodes(status, deleted_at, torrent_hash)") {
+			if err := tx.Exec(`DROP INDEX IF EXISTS idx_episode_download_work`).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_episode_download_work ON episodes(status, deleted_at, torrent_hash)
 			WHERE deleted_at IS NULL AND (` + DownloadQueuePredicate + `)`).Error; err != nil {
 			return err
 		}

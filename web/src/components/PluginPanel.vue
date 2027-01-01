@@ -9,7 +9,7 @@ const props = defineProps<{ plugin: PanelPlugin }>()
 const {
   t, official, isCloud115, config, available, tokenInput, inputs, pages, actions,
   busy, activeActionId, notice, noticeFromAction, error,
-  strmOpen, strmLoaded, strmBusy, strmNotice, strmError, strmConfig,
+  strmOpen, strmLoaded, strmBusy, strmNotice, strmError, strmConflictHint, strmConfig,
   strmAutoStatus, strmExportResult, toggleStrmPanel, loadStrmConfig, saveStrmConfig, exportTaskStrm,
   label, copy, loadConfig, updateToken, execute,
 } = usePluginPanel(() => props.plugin)
@@ -46,6 +46,7 @@ const {
         :busy="strmBusy"
         :notice="strmNotice"
         :error="strmError"
+        :conflict-hint="strmConflictHint"
         :config="strmConfig"
         :auto-status="strmAutoStatus"
         :placeholder="t('settings.cloud115.strmStripPrefixPlaceholder')"

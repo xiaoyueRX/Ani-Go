@@ -141,6 +141,7 @@ func SetCustomRegexSlots(patterns []string) error {
 	customSlotMu.Lock()
 	customSlotRegex = compiled
 	customSlotMu.Unlock()
+	InvalidateTitleParseCache()
 	return nil
 }
 
@@ -154,6 +155,7 @@ func SetCustomRegexSlot(slot int, pattern string) error {
 		customSlotMu.Lock()
 		customSlotRegex[slot] = nil
 		customSlotMu.Unlock()
+		InvalidateTitleParseCache()
 		return nil
 	}
 	if len(p) > maxCustomRegexLen {
@@ -170,6 +172,7 @@ func SetCustomRegexSlot(slot int, pattern string) error {
 	customSlotMu.Lock()
 	customSlotRegex[slot] = re
 	customSlotMu.Unlock()
+	InvalidateTitleParseCache()
 	return nil
 }
 
@@ -192,6 +195,7 @@ func ClearCustomRegexSlots() {
 	customSlotMu.Lock()
 	customSlotRegex = [maxCustomRegexSlots]*regexp.Regexp{}
 	customSlotMu.Unlock()
+	InvalidateTitleParseCache()
 }
 
 // LoadCustomRegexSlots 从配置读取器加载 custom_regex_0 ~ custom_regex_9

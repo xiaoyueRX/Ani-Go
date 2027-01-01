@@ -75,6 +75,19 @@ export function createDefaultStrmConfig(): StrmConfig {
   }
 }
 
+function extractHttpError(cause: unknown): { status?: number; message?: string } {
+  const resp = isAxiosError(cause)
+    ? cause.response
+    : (cause && typeof cause === 'object' && 'response' in cause
+      ? (cause as { response?: { status?: number; data?: { error?: unknown } } }).response
+      : undefined)
+  if (!resp) return {}
+  const status = typeof resp.status === 'number' ? resp.status : undefined
+  const raw = (resp.data as { error?: unknown } | undefined)?.error
+  const message = typeof raw === 'string' && raw.trim() ? raw.trim() : undefined
+  return { status, message }
+}
+
 export function useCloud115Strm(options: UseCloud115StrmOptions) {
   const { isCloud115, busy, t } = options
 
@@ -83,15 +96,28 @@ export function useCloud115Strm(options: UseCloud115StrmOptions) {
   const strmBusy = ref(false)
   const strmNotice = ref('')
   const strmError = ref('')
+  const strmConflictHint = ref('')
   const strmConfig = ref<StrmConfig>(createDefaultStrmConfig())
   const strmAutoStatus = ref<StrmAutoStatus | null>(null)
   const strmExportResult = ref<StrmExportResult | null>(null)
+
+  function applyStrmFailure(cause: unknown, fallbackKey: string) {
+    const { status, message } = extractHttpError(cause)
+    if (status === 409) {
+      strmConflictHint.value = message || t('settings.cloud115.strmPluginDisabledHint')
+      strmError.value = ''
+      return
+    }
+    strmConflictHint.value = ''
+    strmError.value = message || t(fallbackKey)
+  }
 
   async function loadStrmConfig() {
     if (!isCloud115.value || strmBusy.value) return
     strmBusy.value = true
     strmNotice.value = ''
     strmError.value = ''
+    strmConflictHint.value = ''
     try {
       const { data } = await request.get<Partial<StrmConfig>>('/plugins/cloud-115/strm/config')
       strmConfig.value = {
@@ -109,8 +135,8 @@ export function useCloud115Strm(options: UseCloud115StrmOptions) {
       }
       strmAutoStatus.value = data.auto_status ?? null
       strmLoaded.value = true
-    } catch {
-      strmError.value = t('settings.cloud115.strmLoadFailed')
+    } catch (cause) {
+      applyStrmFailure(cause, 'settings.cloud115.strmLoadFailed')
     } finally {
       strmBusy.value = false
     }
@@ -129,6 +155,7 @@ export function useCloud115Strm(options: UseCloud115StrmOptions) {
     strmBusy.value = true
     strmNotice.value = ''
     strmError.value = ''
+    strmConflictHint.value = ''
     try {
       const { data } = await request.put<StrmConfig>('/plugins/cloud-115/strm/config', strmConfig.value)
       const { auto_status, ...rest } = data
@@ -137,8 +164,7 @@ export function useCloud115Strm(options: UseCloud115StrmOptions) {
       strmLoaded.value = true
       strmNotice.value = t('settings.cloud115.strmSaved')
     } catch (cause) {
-      const msg = isAxiosError(cause) ? (cause.response?.data as { error?: string } | undefined)?.error : undefined
-      strmError.value = msg || t('settings.cloud115.strmSaveFailed')
+      applyStrmFailure(cause, 'settings.cloud115.strmSaveFailed')
     } finally {
       strmBusy.value = false
     }
@@ -149,6 +175,7 @@ export function useCloud115Strm(options: UseCloud115StrmOptions) {
     strmBusy.value = true
     strmNotice.value = ''
     strmError.value = ''
+    strmConflictHint.value = ''
     strmExportResult.value = null
     try {
       const { data } = await request.post<StrmExportResult>('/plugins/cloud-115/strm/export', {
@@ -178,8 +205,7 @@ export function useCloud115Strm(options: UseCloud115StrmOptions) {
         }
       }
     } catch (cause) {
-      const msg = isAxiosError(cause) ? (cause.response?.data as { error?: string } | undefined)?.error : undefined
-      strmError.value = msg || t('settings.cloud115.strmExportFailed')
+      applyStrmFailure(cause, 'settings.cloud115.strmExportFailed')
     } finally {
       strmBusy.value = false
     }
@@ -191,6 +217,7 @@ export function useCloud115Strm(options: UseCloud115StrmOptions) {
     strmBusy,
     strmNotice,
     strmError,
+    strmConflictHint,
     strmConfig,
     strmAutoStatus,
     strmExportResult,

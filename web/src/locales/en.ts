@@ -783,6 +783,8 @@ export default {
         strmSaved: '.strm export configuration saved.',
         strmLoadFailed: 'Failed to load .strm configuration.',
         strmSaveFailed: 'Failed to save .strm configuration. Check your prefix or template.',
+        strmPluginDisabledHint: 'The 115 Cloud Download plugin is not enabled yet, so .strm settings are unavailable.',
+        strmEnablePluginGuide: 'Enable the 115 Cloud Download plugin above, then click Retry.',
         strmPreviewBtn: 'Preview .strm',
         strmExportBtn: 'Export .strm',
         strmPreviewDone: 'Dry-run preview: {count} .strm file(s) planned (no files written).',

@@ -18,11 +18,17 @@ const (
 	maxCacheTitleRunes = 1000
 	// minCacheConfidence 允许写入持久化缓存的最低置信度阈值（防毒策略）
 	minCacheConfidence = 0.2
+	// maxMemTitleCacheEntries 内存标题解析缓存上限，避免 RSS 长期运行导致内存无界增长
+	maxMemTitleCacheEntries = 2048
 )
 
 var (
 	// cacheWriteMu 互斥锁，保障 SQLite 并发写入时杜绝 FirstOrCreate 唯一索引冲突
 	cacheWriteMu sync.Mutex
+
+	// memTitleCache 内存级标题解析缓存（避免高频重复解析每次都回源正则/SQLite）
+	memTitleCacheMu sync.RWMutex
+	memTitleCache   = make(map[string]any, 256)
 
 	parserCacheHits   atomic.Uint64
 	parserCacheMisses atomic.Uint64
@@ -46,11 +52,58 @@ func GetCacheStats() CacheStats {
 	}
 }
 
-// ResetCacheStats 重置标题解析缓存统计计数器（主要用于单元测试）
+// ResetCacheStats 重置标题解析缓存统计计数器与内存缓存（主要用于单元测试）
 func ResetCacheStats() {
 	parserCacheHits.Store(0)
 	parserCacheMisses.Store(0)
 	parserCacheErrors.Store(0)
+	InvalidateTitleParseCache()
+}
+
+// LookupTitleParseCache 查询内存级标题解析缓存并记录命中/未命中统计。
+func LookupTitleParseCache(rawTitle string) (any, bool) {
+	key := NormalizeCacheTitle(rawTitle)
+	if key == "" {
+		return nil, false
+	}
+	memTitleCacheMu.RLock()
+	val, ok := memTitleCache[key]
+	memTitleCacheMu.RUnlock()
+	if ok {
+		parserCacheHits.Add(1)
+		return val, true
+	}
+	parserCacheMisses.Add(1)
+	return nil, false
+}
+
+// StoreTitleParseCache 写入内存级标题解析缓存（超过上限时整体轮换以控制内存占用）。
+func StoreTitleParseCache(rawTitle string, value any) {
+	key := NormalizeCacheTitle(rawTitle)
+	if key == "" || value == nil {
+		return
+	}
+	memTitleCacheMu.Lock()
+	if len(memTitleCache) >= maxMemTitleCacheEntries {
+		memTitleCache = make(map[string]any, 256)
+	}
+	memTitleCache[key] = value
+	memTitleCacheMu.Unlock()
+}
+
+// InvalidateTitleParseCache 清空内存级标题解析缓存（自定义正则热更新或清空缓存时调用）。
+func InvalidateTitleParseCache() {
+	memTitleCacheMu.Lock()
+	memTitleCache = make(map[string]any, 256)
+	memTitleCacheMu.Unlock()
+}
+
+// MemCacheLen 返回内存级标题解析缓存当前条目数。
+func MemCacheLen() int {
+	memTitleCacheMu.RLock()
+	n := len(memTitleCache)
+	memTitleCacheMu.RUnlock()
+	return n
 }
 
 func silentDB() *gorm.DB {
@@ -201,8 +254,9 @@ func DeleteCachedTitleResult(rawTitle string) error {
 	return database.DB.Where("raw_title = ?", title).Delete(&database.ParserCache{}).Error
 }
 
-// ClearParserCache 清空全部持久化标题缓存
+// ClearParserCache 清空全部持久化标题缓存与内存缓存
 func ClearParserCache() error {
+	InvalidateTitleParseCache()
 	if database.DB == nil {
 		return nil
 	}

@@ -783,6 +783,8 @@ export default {
         strmSaved: '.strm 输出配置已热生效。',
         strmLoadFailed: '读取 .strm 配置失败。',
         strmSaveFailed: '保存 .strm 配置失败，请检查前缀或模板格式。',
+        strmPluginDisabledHint: '115 云下载插件尚未启用，暂无法读取或保存 .strm 配置。',
+        strmEnablePluginGuide: '请先在上方插件列表中启用「115 云下载」插件，完成后点击重试。',
         strmPreviewBtn: '预览 .strm',
         strmExportBtn: '生成 .strm',
         strmPreviewDone: '预演完成：预计生成 {count} 个 .strm 文件（未写入磁盘）。',

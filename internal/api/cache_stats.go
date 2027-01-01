@@ -171,12 +171,13 @@ func (s *Server) buildCacheStatsResponse() SystemCacheStatsResponse {
 		EntryCount:  schedEntries,
 	}
 
-	// 3. 标题解析持久化缓存（SQLite）
+	// 3. 标题解析缓存（内存 L1 + SQLite L2）
 	pStats := parser.GetCacheStats()
 	var parserEntries int64
 	if database.DB != nil {
 		database.DB.Model(&database.ParserCache{}).Count(&parserEntries)
 	}
+	parserEntries += int64(parser.MemCacheLen())
 	parserStats := CacheLayerStats{
 		Hits:        pStats.Hits,
 		Misses:      pStats.Misses,

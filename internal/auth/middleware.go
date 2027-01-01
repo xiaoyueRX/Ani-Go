@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"gorm.io/gorm"
 	"log"
@@ -134,6 +135,12 @@ func CORSMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 	}
 }
 
+func writeAuthJSONError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
+}
+
 // AuthMiddleware JWT 鉴权中间件
 // 拦截 /api/* 路径，放行 /api/login 和 /api/health
 func AuthMiddleware(next http.Handler) http.Handler {
@@ -158,13 +165,13 @@ func AuthMiddleware(next http.Handler) http.Handler {
 
 		authHeader := r.Header.Get("Authorization")
 		if authHeader == "" {
-			http.Error(w, `{"error":"缺少 Authorization 头"}`, http.StatusUnauthorized)
+			writeAuthJSONError(w, http.StatusUnauthorized, "缺少 Authorization 头")
 			return
 		}
 
 		parts := strings.SplitN(authHeader, " ", 2)
 		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-			http.Error(w, `{"error":"Authorization 格式错误，应为 Bearer <token>"}`, http.StatusUnauthorized)
+			writeAuthJSONError(w, http.StatusUnauthorized, "Authorization 格式错误，应为 Bearer <token>")
 			return
 		}
 
@@ -173,18 +180,18 @@ func AuthMiddleware(next http.Handler) http.Handler {
 		if err != nil {
 			clientHost := extractClientHost(r.RemoteAddr)
 			defaultAuthLogFolder.logFolded(r.RemoteAddr, "jwt_invalid", "⚠️  JWT 校验失败: %v (来源: %s)", err, clientHost)
-			http.Error(w, `{"error":"Token 无效或已过期"}`, http.StatusUnauthorized)
+			writeAuthJSONError(w, http.StatusUnauthorized, "Token 无效或已过期")
 			return
 		}
 
 		var user database.User
 		if err := database.DB.WithContext(r.Context()).Where("username = ? AND token_version = ?", claims.Username, claims.TokenVersion).First(&user).Error; err != nil {
 			if !errors.Is(err, gorm.ErrRecordNotFound) {
-				http.Error(w, `{"error":"账户数据暂时不可用"}`, http.StatusServiceUnavailable)
+				writeAuthJSONError(w, http.StatusServiceUnavailable, "账户数据暂时不可用")
 				return
 			}
 			defaultAuthLogFolder.logFolded(r.RemoteAddr, "token_version_mismatch", "⚠️  Token 版本不匹配或用户已失效: %s", claims.Username)
-			http.Error(w, `{"error":"登录已过期，请重新登录"}`, http.StatusUnauthorized)
+			writeAuthJSONError(w, http.StatusUnauthorized, "登录已过期，请重新登录")
 			return
 		}
 

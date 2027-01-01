@@ -9,6 +9,7 @@ const props = defineProps<{
   loaded: boolean
   busy: boolean
   error: string
+  conflictHint?: string
   notice?: string
   config: StrmConfig
   autoStatus: StrmAutoStatus | null
@@ -53,6 +54,27 @@ function patchConfig(partial: Partial<StrmConfig>) {
     </div>
 
     <div
+      v-else-if="open && !loaded && !busy && conflictHint"
+      role="status"
+      data-testid="cloud115-strm-conflict-hint"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3"
+    >
+      <div class="min-w-0 flex-1 space-y-0.5 break-words">
+        <p class="font-medium text-amber-300">{{ conflictHint }}</p>
+        <p class="text-[11px] text-[var(--v2-text-muted)]">{{ t('settings.cloud115.strmEnablePluginGuide') }}</p>
+      </div>
+      <button
+        type="button"
+        data-testid="cloud115-strm-retry"
+        class="v2-btn v2-btn-sm shrink-0"
+        :disabled="busy"
+        @click="emit('retry')"
+      >
+        {{ t('settings.cloud115.strmRetry') }}
+      </button>
+    </div>
+
+    <div
       v-else-if="open && !loaded && !busy"
       class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--v2-border)] p-3"
     >
@@ -91,6 +113,7 @@ function patchConfig(partial: Partial<StrmConfig>) {
       <div class="flex flex-wrap items-center gap-2">
         <button type="submit" class="v2-btn v2-btn-primary v2-btn-sm" :disabled="busy">{{ t('settings.cloud115.strmSave') }}</button>
         <span v-if="notice" role="status" class="text-[11px] text-emerald-400 break-words">{{ notice }}</span>
+        <span v-if="conflictHint" role="status" class="text-[11px] text-amber-300 break-words">{{ conflictHint }}</span>
         <span v-if="error" role="alert" class="text-[11px] text-[var(--v2-error)] break-words">{{ error }}</span>
       </div>
     </form>

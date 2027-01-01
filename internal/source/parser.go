@@ -93,7 +93,7 @@ func SetCustomRegexPatterns(patterns []string) error { return parser.SetCustomRe
 
 // GetCustomRegexPatterns 返回已配置的规则。
 func GetCustomRegexPatterns() []string {
-	var result []string
+	result := make([]string, 0)
 	for _, pattern := range parser.GetCustomRegexSlots() {
 		if pattern != "" {
 			result = append(result, pattern)
@@ -117,6 +117,13 @@ func LoadCustomPatternsFromSettings(getSetting func(key string) (string, bool)) 
 // 参考 ani-rss RenameUtil.rename() 的解析逻辑
 // 优先尝试用户自定义正则，再回退到内置 8 种模式
 func ParseMikanTitle(rawTitle string) TitleInfo {
+	if cached, ok := parser.LookupTitleParseCache(rawTitle); ok {
+		if hit, valid := cached.(TitleInfo); valid {
+			hit.RawTitle = rawTitle
+			return hit
+		}
+	}
+
 	info := TitleInfo{
 		RawTitle: rawTitle,
 		Season:   1,
@@ -184,6 +191,7 @@ func ParseMikanTitle(rawTitle string) TitleInfo {
 	}
 
 	info.Title = strings.TrimSpace(title)
+	parser.StoreTitleParseCache(rawTitle, info)
 	return info
 }
 

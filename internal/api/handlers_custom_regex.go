@@ -81,9 +81,13 @@ func (s *Server) handleGetCustomRegex(w http.ResponseWriter, r *http.Request) {
 	for i := 0; i < 10; i++ {
 		rawPatterns[i] = strings.TrimSpace(m[fmt.Sprintf("custom_regex_%d", i)])
 	}
+	compiled := source.GetCustomRegexPatterns()
+	if compiled == nil {
+		compiled = []string{}
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"patterns":      rawPatterns,
-		"compiled":      source.GetCustomRegexPatterns(),
+		"compiled":      compiled,
 		"builtin_count": 8,
 	})
 }
@@ -99,9 +103,13 @@ func (s *Server) handleReloadCustomRegex(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "自定义正则重载失败: " + err.Error()})
 		return
 	}
+	compiled := source.GetCustomRegexPatterns()
+	if compiled == nil {
+		compiled = []string{}
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"message":  "自定义正则已重新加载",
-		"compiled": source.GetCustomRegexPatterns(),
+		"compiled": compiled,
 	})
 }
 
