@@ -399,7 +399,7 @@ func TestQBittorrentListPerAttemptTimeoutAndBackoff(t *testing.T) {
 
 	qb := NewQBittorrent(srv.URL, "admin", "secret", "Ani-Go")
 	qb.listAttemptTimeout = 80 * time.Millisecond
-	// Keep default backoff (750ms, within 500ms-1s) to verify actual backoff bounds
+	// Keep default backoff (2s) to verify actual backoff bounds
 	start := time.Now()
 	tasks, err := qb.List(context.Background())
 	elapsed := time.Since(start)
@@ -412,8 +412,8 @@ func TestQBittorrentListPerAttemptTimeoutAndBackoff(t *testing.T) {
 	if attempts.Load() != 2 {
 		t.Fatalf("expected 2 attempts, got %d", attempts.Load())
 	}
-	if elapsed < 500*time.Millisecond || elapsed > 2*time.Second {
-		t.Fatalf("expected backoff in [500ms, 1s] (+80ms attempt), got total elapsed %v", elapsed)
+	if elapsed < 1500*time.Millisecond || elapsed > 3500*time.Millisecond {
+		t.Fatalf("expected default backoff ~2s (+80ms attempt), got total elapsed %v", elapsed)
 	}
 }
 

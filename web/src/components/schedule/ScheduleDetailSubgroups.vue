@@ -85,8 +85,29 @@ const emit = defineEmits<{
           </label>
         </div>
       </div>
-      <p v-else-if="modalGroupsError" class="text-[11px] text-amber-400 break-words">{{ modalGroupsError }}</p>
+      <div
+        v-else-if="modalGroupsError"
+        role="alert"
+        data-testid="schedule-subgroups-error"
+        class="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 break-words leading-relaxed"
+      >
+        {{ modalGroupsError }}
+      </div>
+      <div
+        v-else
+        data-testid="schedule-subgroups-empty"
+        class="rounded-lg border border-[var(--v2-border)] bg-[var(--v2-surface-2)]/70 px-3 py-2 text-[11px] text-[var(--v2-ink-muted)] break-words leading-relaxed"
+      >
+        {{ $t('schedule.modal.groupsEmpty') }}
+      </div>
     </template>
+    <div
+      v-else-if="source"
+      data-testid="schedule-non-mikan-hint"
+      class="rounded-lg border border-[var(--v2-border)] bg-[var(--v2-surface-2)]/70 px-3 py-2 text-[11px] text-[var(--v2-ink-muted)] break-words leading-relaxed"
+    >
+      {{ $t('schedule.modal.nonMikanSourceHint', { source }) }}
+    </div>
 
     <!-- 通用字幕组快捷芯片 -->
     <div

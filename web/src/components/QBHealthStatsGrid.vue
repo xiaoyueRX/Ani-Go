@@ -70,9 +70,9 @@ const tiles = computed(() => [
 
 <template>
   <div class="px-3.5 sm:px-5 pb-3.5 pt-2.5 border-t border-[var(--v2-border)] space-y-2.5">
-    <div v-if="isListDegraded" role="status" data-testid="qb-list-degraded-banner" class="rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-400 px-3 py-2 text-xs flex items-center gap-2">
-      <AlertTriangle :size="14" class="shrink-0" />
-      <span>{{ cooldownSec > 0 ? $t('downloads.health.listDegradedWithCooldown', { sec: cooldownSec }) : $t('downloads.health.listDegraded') }}</span>
+    <div v-if="isListDegraded" role="status" data-testid="qb-list-degraded-banner" class="rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-400 px-3 py-2 text-xs flex items-start sm:items-center gap-2">
+      <AlertTriangle :size="14" class="shrink-0 mt-0.5 sm:mt-0" />
+      <span class="min-w-0 break-words leading-relaxed">{{ cooldownSec > 0 ? $t('downloads.health.listDegradedWithCooldown', { sec: cooldownSec }) : $t('downloads.health.listDegraded') }}</span>
     </div>
 
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">

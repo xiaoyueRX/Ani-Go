@@ -45,9 +45,18 @@ func TestPhase41_QBListConnectionRefusedLogAndCooldownErrorWrapping(t *testing.T
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(origOut) })
 
+	// 第一次 List() 失败仅计 1 次，未触发 threshold=2 熔断
 	_, err := qb.List(context.Background())
 	if err == nil {
-		t.Fatal("expected error from List on connection refused")
+		t.Fatal("expected error from 1st List on connection refused")
+	}
+	if errors.Is(err, ErrQBListCooldown) {
+		t.Fatalf("1st List failure must not immediately trip threshold=2 cooldown, got %v", err)
+	}
+	// 第二次 List() 连续失败触发 threshold=2 冷却熔断
+	_, err = qb.List(context.Background())
+	if err == nil {
+		t.Fatal("expected error from 2nd List on connection refused")
 	}
 	if !errors.Is(err, ErrQBListCooldown) {
 		t.Fatalf("expected ErrQBListCooldown when cooldown trips, got %v", err)

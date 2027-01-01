@@ -27,7 +27,7 @@ import (
 
 const (
 	defaultQBListAttemptTimeout   = 20 * time.Second
-	defaultQBListRetryBackoff     = 1 * time.Second
+	defaultQBListRetryBackoff     = 2 * time.Second
 	defaultQBListTimeoutThreshold = 2
 	defaultQBListCooldown         = 20 * time.Second
 	defaultQBListMaxCooldown      = 2 * time.Minute
@@ -380,10 +380,27 @@ func isQBTransientFailureError(err error) bool {
 	if err == nil {
 		return false
 	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "connection refused") ||
-		strings.Contains(msg, "connection reset by peer") ||
-		strings.Contains(msg, "broken pipe")
+		strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "broken pipe") ||
+		strings.Contains(msg, "eof")
+}
+
+func isQBStaleConnError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "eof") ||
+		strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "connection refused")
 }
 
 func (q *QBittorrent) isInLoginCooldown() bool {
@@ -999,13 +1016,11 @@ func (q *QBittorrent) fetchListUncached(parentCtx context.Context) ([]core.Downl
 			if errors.Is(err, ErrQBLoginCooldown) {
 				return nil, fmt.Errorf("查询下载列表失败 (stage=%s): %w", lastStage, lastErr)
 			}
-			enteredCooldown := false
-			if lastStage == "list" && parentCtx.Err() == nil && isQBTransientFailureError(err) {
-				enteredCooldown = q.recordListTimeout(err)
-			} else if lastStage == "login" && q.isInLoginCooldown() {
-				enteredCooldown = true
-			}
-			if !enteredCooldown && attempt < maxAttempts && parentCtx.Err() == nil && isTransientQBListError(err) {
+			inLoginCooldown := lastStage == "login" && q.isInLoginCooldown()
+			if !inLoginCooldown && attempt < maxAttempts && parentCtx.Err() == nil && isTransientQBListError(err) {
+				if isQBStaleConnError(err) && q.httpClient != nil {
+					q.httpClient.CloseIdleConnections()
+				}
 				log.Printf("⚠️ [qBittorrent] 拉取列表发生瞬时异常 (stage=%s, attempt=%d/%d)，%s 后重试: %v", lastStage, attempt, maxAttempts, retryBackoff, err)
 				timer := time.NewTimer(retryBackoff)
 				select {
@@ -1015,6 +1030,13 @@ func (q *QBittorrent) fetchListUncached(parentCtx context.Context) ([]core.Downl
 				case <-timer.C:
 				}
 				continue
+			}
+			enteredCooldown := false
+			if lastStage == "list" && parentCtx.Err() == nil && isQBTransientFailureError(err) {
+				// 整次 List() 所有尝试均失败后再记 1 次熔断计数，避免单次瞬断在一次调用内放大击穿阈值
+				enteredCooldown = q.recordListTimeout(err)
+			} else if inLoginCooldown {
+				enteredCooldown = true
 			}
 			if enteredCooldown {
 				cooldownErr := ErrQBListCooldown

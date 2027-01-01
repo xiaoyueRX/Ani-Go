@@ -15,6 +15,7 @@ defineProps<{
   subscribedSchedule: Record<string, ScheduleItem[]>
   todayWeekday: number
   batchMode: boolean
+  showSourceBadge?: boolean
   isSelected: (item: ScheduleItem) => boolean
   isItemSubscribed: (item: ScheduleItem) => boolean
   getItemCover: (item: ScheduleItem) => string
@@ -50,8 +51,9 @@ const emit = defineEmits<{
             v-for="item in day.items"
             :key="item.title"
             :item="item"
-            variant="schedule"
+            :variant="'schedule'"
             :batch-mode="batchMode"
+            :show-source-badge="showSourceBadge"
             :selected="isSelected(item)"
             :subscribed="isItemSubscribed(item)"
             :cover="getItemCover(item)"

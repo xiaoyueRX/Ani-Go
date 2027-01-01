@@ -106,13 +106,14 @@ export function useScheduleModal<T extends ScheduleTorrentItem>(opts: UseSchedul
         }
       })())
 
-      if (item.source === 'Mikan' && isAuthenticated.value) {
+      const isMikanSource = (item.source || '').trim().toLowerCase() === 'mikan'
+      if (isMikanSource && isAuthenticated.value) {
         modalGroupsLoading.value = true
         const controller = new AbortController()
         modalGroupsController = controller
         tasks.push((async () => {
           try {
-            const { data } = await request.get(`/mikan/groups?bangumi_id=${encodeURIComponent(item.bangumi_id)}`, {
+            const { data } = await request.get(`/mikan/groups?mikan_id=${encodeURIComponent(item.bangumi_id)}`, {
               signal: controller.signal,
               timeout: 15000,
             })
@@ -120,7 +121,11 @@ export function useScheduleModal<T extends ScheduleTorrentItem>(opts: UseSchedul
             modalGroups.value = Array.isArray(data) ? data : []
           } catch (e: any) {
             if (e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED') return
-            modalGroupsError.value = e?.response?.data?.error || t('schedule.modal.groupsFailed')
+            const status = e?.response?.status
+            const serverError = typeof e?.response?.data?.error === 'string' ? e.response.data.error.trim() : ''
+            modalGroupsError.value = status === 404
+              ? (serverError || t('schedule.modal.groupsNotFound'))
+              : (serverError || t('schedule.modal.groupsFailed'))
           } finally {
             if (!controller.signal.aborted) modalGroupsLoading.value = false
           }

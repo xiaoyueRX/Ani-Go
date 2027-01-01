@@ -124,11 +124,14 @@ func (s *Server) handleSearchAnime(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleMikanGroups 获取 Mikan 番剧的字幕组列表
-// GET /api/mikan/groups?bangumi_id=xxx
+// GET /api/mikan/groups?mikan_id=xxx (兼容 ?bangumi_id=xxx)
 func (s *Server) handleMikanGroups(w http.ResponseWriter, r *http.Request) {
-	bangumiID := r.URL.Query().Get("bangumi_id")
-	if bangumiID == "" {
-		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "bangumi_id 不能为空"})
+	mikanID := strings.TrimSpace(r.URL.Query().Get("mikan_id"))
+	if mikanID == "" {
+		mikanID = strings.TrimSpace(r.URL.Query().Get("bangumi_id"))
+	}
+	if mikanID == "" {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "mikan_id 或 bangumi_id 不能为空"})
 		return
 	}
 
@@ -137,13 +140,13 @@ func (s *Server) handleMikanGroups(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	groups, err := s.mikanSrc.FetchSubgroups(r.Context(), bangumiID)
+	groups, err := s.mikanSrc.FetchSubgroups(r.Context(), mikanID)
 	if err != nil {
 		if errors.Is(err, source.ErrNotFound) {
-			writeJSON(w, http.StatusNotFound, errorResponse{Error: "未找到该番剧或已下架"})
+			writeJSON(w, http.StatusNotFound, errorResponse{Error: "未找到对应的 Mikan 番剧，请确认传入的是 Mikan 番剧 ID（而非 Bangumi 条目 ID）或该番剧已下架"})
 			return
 		}
-		log.Printf("⚠️  获取 Mikan 字幕组失败 [%s]: %v", bangumiID, err)
+		log.Printf("⚠️  获取 Mikan 字幕组失败 [%s]: %v", mikanID, err)
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "获取字幕组失败: " + err.Error()})
 		return
 	}

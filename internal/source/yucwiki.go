@@ -270,6 +270,7 @@ func (y *YucWikiSource) parseYucWiki(html string) ([]WeekDayItem, error) {
 				if cover == "" { cover = "/placeholder.jpg" }
 				item.Items = append(item.Items, core.TorrentItem{
 					Title:         t,
+					SourceName:    "Yuc",
 					CoverURL:      cover,
 					TotalEpisodes: metaData.totalEps,
 					IsFinished:    metaData.isFinished,
@@ -324,7 +325,8 @@ func (y *YucWikiSource) FetchSPItems(ctx context.Context, year, season int) ([]c
 					title = regexp.MustCompile(`\s+`).ReplaceAllString(title, " ")
 					if title != "" {
 						spItems = append(spItems, core.TorrentItem{
-							Title: title,
+							Title:      title,
+							SourceName: "Yuc",
 						})
 					}
 				})

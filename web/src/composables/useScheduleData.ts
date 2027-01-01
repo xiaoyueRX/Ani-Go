@@ -28,7 +28,11 @@ export interface UseScheduleDataOptions<T extends ScheduleTorrentItem = Schedule
   hydrateMissingCovers: (days: ScheduleWeekDay<T>[]) => Promise<void> | void
 }
 
-const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 7]
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+function normalizeScheduleDayOfWeek(dow: number): number {
+  return dow === 0 ? 7 : dow
+}
 
 export function normScheduleKey(v?: string): string {
   return (v || '').trim().toLowerCase()
@@ -46,6 +50,8 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
   const isYucPluginEnabled = ref(false)
   const error = ref('')
   const fallbackSourceNotice = ref('')
+  const activeFallbackSource = ref('')
+  const effectiveScheduleSource = computed(() => activeFallbackSource.value || scheduleSource.value)
   const selectedDayFilter = ref<number | 'all'>('all')
   const scheduleSearch = ref('')
   const subStats = ref<Record<number, { downloaded: number; total: number }>>({})
@@ -82,6 +88,7 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
   const seasons = computed(() => (selectedYear.value < currentYear ? allSeasons.value : allSeasons.value.filter(s => s.value <= maxSeason.value)))
 
   const dayNames = computed<Record<number, string>>(() => ({
+    0: t('schedule.days.sunday'),
     1: t('schedule.days.monday'),
     2: t('schedule.days.tuesday'),
     3: t('schedule.days.wednesday'),
@@ -89,6 +96,8 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
     5: t('schedule.days.friday'),
     6: t('schedule.days.saturday'),
     7: t('schedule.days.sunday'),
+    8: t('schedule.days.movie'),
+    9: t('schedule.days.ova'),
   }))
 
   const todayWeekday = computed(() => {
@@ -182,16 +191,26 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
     }
   }
 
-  const sortedDays = computed(() =>
-    [...weekDays.value]
-      .filter(d => d.day_of_week >= 1 && d.day_of_week <= 7)
-      .map(d => ({
-        ...d,
-        label: dayNames.value[d.day_of_week] || d.label,
-        items: (d.items || []).filter(item => item && item.title && item.title.trim().length > 0),
-      }))
-      .sort((a, b) => WEEK_ORDER.indexOf(a.day_of_week) - WEEK_ORDER.indexOf(b.day_of_week)),
-  )
+  const sortedDays = computed(() => {
+    const merged = new Map<number, ScheduleWeekDay<T>>()
+    for (const d of weekDays.value) {
+      const normalizedDow = normalizeScheduleDayOfWeek(d.day_of_week)
+      if (normalizedDow < 1 || normalizedDow > 9) continue
+      const validItems = (d.items || []).filter(item => item && item.title && item.title.trim().length > 0)
+      const existing = merged.get(normalizedDow)
+      if (existing) {
+        existing.items = [...existing.items, ...validItems]
+      } else {
+        merged.set(normalizedDow, {
+          ...d,
+          day_of_week: normalizedDow,
+          label: dayNames.value[normalizedDow] || d.label,
+          items: validItems,
+        })
+      }
+    }
+    return [...merged.values()].sort((a, b) => WEEK_ORDER.indexOf(a.day_of_week) - WEEK_ORDER.indexOf(b.day_of_week))
+  })
 
   const dayCounts = computed(() => {
     const map: Record<number, number> = {}
@@ -218,8 +237,7 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
 
   const subscribedSchedule = computed(() => {
     const map: Record<string, T[]> = {}
-    for (const day of weekDays.value) {
-      if (day.day_of_week < 1 || day.day_of_week > 7) continue
+    for (const day of sortedDays.value) {
       if (selectedDayFilter.value !== 'all' && day.day_of_week !== selectedDayFilter.value) continue
       let items = (day.items || []).filter(i => i && i.title && isItemSubscribed(i))
       if (scheduleSearch.value.trim()) {
@@ -238,6 +256,18 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
     void hydrateMissingCovers(weekDays.value)
     subscribedIds.value = data?.subscribed || {}
     subStats.value = data?.stats || data?.sub_stats || {}
+
+    const fbSource = String(data?.fallback_source || '').trim().toLowerCase()
+    activeFallbackSource.value = fbSource
+    if (fbSource === 'yuc') {
+      fallbackSourceNotice.value = t('schedule.fallbackMikanToYuc')
+    } else if (fbSource === 'bangumi') {
+      fallbackSourceNotice.value = t('schedule.fallbackMikanToBangumi')
+    } else if (fbSource === 'mikan') {
+      fallbackSourceNotice.value = t('schedule.fallbackToMikan')
+    } else {
+      fallbackSourceNotice.value = ''
+    }
 
     const fbYear = Number(data?.fallback_year || 0)
     const fbSeason = Number(data?.fallback_season || 0)
@@ -259,6 +289,7 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
   function setScheduleSource(src: 'mikan' | 'bangumi' | 'yuc') {
     if (scheduleSource.value === src) return
     scheduleSource.value = src
+    activeFallbackSource.value = ''
     fallbackSourceNotice.value = ''
     void fetchSchedule(false)
   }
@@ -350,6 +381,8 @@ export function useScheduleData<T extends ScheduleTorrentItem = ScheduleTorrentI
     subscribedIds,
     loading,
     scheduleSource,
+    activeFallbackSource,
+    effectiveScheduleSource,
     isYucPluginEnabled,
     error,
     fallbackSourceNotice,

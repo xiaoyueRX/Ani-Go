@@ -54,13 +54,28 @@ func TestQBListCooldownTriggersAndRecovers(t *testing.T) {
 	log.SetOutput(&logBuf)
 	defer log.SetOutput(origOut)
 
-	// 第一次 List：2 次尝试均超时，连续超时计数达到阈值 2，触发冷却熔断
+	// 第一次 List：2 次尝试均超时，整次 List 仅记 1 次超时，未达到阈值 2，尚不触发冷却熔断
 	_, err := qb.List(context.Background())
 	if err == nil {
 		t.Fatal("expected timeout error on first List")
 	}
+	if errors.Is(err, ErrQBListCooldown) {
+		t.Fatalf("single List() failure must not immediately trip threshold=2 cooldown, got: %v", err)
+	}
 	if got := infoCalls.Load(); got != 2 {
-		t.Fatalf("expected 2 info attempts before cooldown, got %d", got)
+		t.Fatalf("expected 2 info attempts on first List, got %d", got)
+	}
+
+	// 第二次 List：再次 2 次尝试均超时，连续超时计数达到阈值 2，触发冷却熔断
+	_, err = qb.List(context.Background())
+	if err == nil {
+		t.Fatal("expected timeout error on second List")
+	}
+	if !errors.Is(err, ErrQBListCooldown) {
+		t.Fatalf("expected second consecutive List failure to trip ErrQBListCooldown, got: %v", err)
+	}
+	if got := infoCalls.Load(); got != 4 {
+		t.Fatalf("expected 4 total info attempts across 2 List calls before cooldown, got %d", got)
 	}
 
 	// 冷却窗口内连续调用 2 次：均应快速失败且不触达 HTTP 服务端
@@ -71,7 +86,7 @@ func TestQBListCooldownTriggersAndRecovers(t *testing.T) {
 			t.Fatalf("call %d: expected ErrQBListCooldown, got %v", i+1, cdErr)
 		}
 	}
-	if got := infoCalls.Load(); got != 2 {
+	if got := infoCalls.Load(); got != 4 {
 		t.Fatalf("expected no HTTP calls during cooldown, got %d", got)
 	}
 

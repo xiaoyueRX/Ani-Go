@@ -693,12 +693,23 @@ func seasonToMikanStr(season int) string {
 	}
 }
 
+const minMikanAutoFallbackItems = 5
+
+func countWeekDayItems(days []WeekDayItem) int {
+	total := 0
+	for _, d := range days {
+		total += len(d.Items)
+	}
+	return total
+}
+
 // FetchWeekSchedule 获取指定季度番剧按星期分组列表
-// 如果未指定 year/season (即为0)，则依次尝试当前/上一季度，直到拿到数据为止
+// 如果未指定 year/season (即为0)，则依次尝试当前/上一季度，直到拿到达到稀疏阈值的完整数据为止
 func (m *MikanSource) FetchWeekSchedule(ctx context.Context, year, season int) ([]WeekDayItem, error) {
 	weekLabel := map[int]string{
+		0: "星期日",
 		1: "星期一", 2: "星期二", 3: "星期三", 4: "星期四",
-		5: "星期五", 6: "星期六", 7: "星期日",
+		5: "星期五", 6: "星期六", 7: "剧场版", 8: "OVA",
 	}
 
 	if year > 0 && season > 0 {
@@ -710,7 +721,9 @@ func (m *MikanSource) FetchWeekSchedule(ctx context.Context, year, season int) (
 	year = now.Year()
 	season = getSeason(now.Month())
 
-	// 最多尝试 3 个季度（当前、上季、上上季）
+	// 最多尝试 3 个季度（当前、上季、上上季），校验稀疏阈值避免仅 1 部剧就提前停止回退
+	var bestResult []WeekDayItem
+	bestCount := 0
 	for i := 0; i < 3; i++ {
 		s := season - i
 		y := year
@@ -721,9 +734,19 @@ func (m *MikanSource) FetchWeekSchedule(ctx context.Context, year, season int) (
 
 		path := fmt.Sprintf("/Home/BangumiCoverFlowByDayOfWeek?year=%d&seasonStr=%s", y, url.QueryEscape(seasonToMikanStr(s)))
 		result, err := m.fetchPath(ctx, path, weekLabel)
-		if err == nil && len(result) > 0 {
-			return result, nil
+		if err == nil {
+			cnt := countWeekDayItems(result)
+			if cnt >= minMikanAutoFallbackItems {
+				return result, nil
+			}
+			if cnt > bestCount {
+				bestResult = result
+				bestCount = cnt
+			}
 		}
+	}
+	if bestCount > 0 {
+		return bestResult, nil
 	}
 	return nil, fmt.Errorf("failed to fetch schedule from Mikan")
 }
@@ -813,8 +836,33 @@ func (m *MikanSource) fetchPath(ctx context.Context, path string, weekLabel map[
 		if !exists {
 			return
 		}
-		dow, _ := strconv.Atoi(dowStr)
-		label := weekLabel[dow]
+		dowStr = strings.TrimSpace(dowStr)
+		rawDow, parseErr := strconv.Atoi(dowStr)
+		if parseErr != nil {
+			return
+		}
+		label := weekLabel[rawDow]
+		dow := rawDow
+		switch rawDow {
+		case 0:
+			// Mikan 页面中 data-dayofweek="0" 表示周日，按现有周日约定归一化为 DayOfWeek=7 / 星期日
+			dow = 7
+			if label == "" {
+				label = "星期日"
+			}
+		case 7:
+			// Mikan 页面中 data-dayofweek="7" 表示剧场版，归入 8 避免与周日(7)冲突
+			dow = 8
+			if label == "" {
+				label = "剧场版"
+			}
+		case 8:
+			// Mikan 页面中 data-dayofweek="8" 表示 OVA，归入 9 避免与剧场版(8)冲突
+			dow = 9
+			if label == "" {
+				label = "OVA"
+			}
+		}
 		if label == "" {
 			label = dowStr
 		}
@@ -938,6 +986,14 @@ func (m *MikanSource) FetchSubgroups(ctx context.Context, bangumiID string) ([]S
 			RSSURL: rssURL,
 		})
 	})
+
+	if len(groups) == 0 && doc.Find(".leftbar-item").Length() == 0 {
+		hasDetailMarkers := doc.Find(".bangumi-title, .bangumi-info, .leftbar-nav").Length() > 0
+		hasHomeMarkers := doc.Find(".sk-bangumi").Length() > 0
+		if !hasDetailMarkers && hasHomeMarkers {
+			return nil, fmt.Errorf("mikan 番剧页面不存在 (id=%s): %w", bangumiID, ErrNotFound)
+		}
+	}
 
 	m.setCachedSubgroups(cacheKey, groups)
 	return slices.Clone(groups), nil

@@ -141,6 +141,38 @@ func (st *scheduleSnapshotStore) endRefresh(key string) {
 	st.mu.Unlock()
 }
 
+func normalizeScheduleSnapshot(snap *scheduleSnapshot, src string) {
+	if snap == nil || len(snap.Days) == 0 {
+		return
+	}
+	effective := strings.ToLower(strings.TrimSpace(snap.FallbackSource))
+	if effective == "" {
+		effective = strings.ToLower(strings.TrimSpace(src))
+	}
+	defaultSourceName := ""
+	switch effective {
+	case "yuc":
+		defaultSourceName = "Yuc"
+	case "bangumi":
+		defaultSourceName = "BGM.tv"
+	case "mikan":
+		defaultSourceName = "Mikan"
+	}
+	for i := range snap.Days {
+		if snap.Days[i].DayOfWeek == 0 && (snap.Days[i].Label == "" || snap.Days[i].Label == "0") {
+			snap.Days[i].DayOfWeek = 7
+			snap.Days[i].Label = "星期日"
+		}
+		if defaultSourceName != "" {
+			for j := range snap.Days[i].Items {
+				if strings.TrimSpace(snap.Days[i].Items[j].SourceName) == "" {
+					snap.Days[i].Items[j].SourceName = defaultSourceName
+				}
+			}
+		}
+	}
+}
+
 func (st *scheduleSnapshotStore) loadFromDisk() {
 	if st == nil || st.diskPath == "" {
 		return
@@ -161,6 +193,11 @@ func (st *scheduleSnapshotStore) loadFromDisk() {
 		if len(v.Days) == 0 || now.Sub(v.UpdatedAt) > 7*24*time.Hour {
 			continue
 		}
+		srcKey := ""
+		if idx := strings.Index(k, ":"); idx > 0 {
+			srcKey = k[:idx]
+		}
+		normalizeScheduleSnapshot(&v, srcKey)
 		st.entries[k] = v
 	}
 }
@@ -363,13 +400,15 @@ func (s *Server) fetchScheduleLive(ctx context.Context, src string, year, season
 		return scheduleSnapshot{}, err
 	}
 
-	return scheduleSnapshot{
+	snap := scheduleSnapshot{
 		Days:           schedule,
 		FallbackSource: fallbackSource,
 		FallbackYear:   fallbackYear,
 		FallbackSeason: fallbackSeason,
 		UpdatedAt:      time.Now(),
-	}, nil
+	}
+	normalizeScheduleSnapshot(&snap, src)
+	return snap, nil
 }
 
 // getOrFetchSchedule 采用 Stale-While-Revalidate 策略返回时间表：

@@ -13,6 +13,7 @@ defineProps<{
   batchMode: boolean
   hasFilter: boolean
   scheduleSource: string
+  showSourceBadge?: boolean
   isSelected: (item: ScheduleTorrentItem) => boolean
   isItemSubscribed: (item: ScheduleTorrentItem) => boolean
   getItemCover: (item: ScheduleTorrentItem) => string
@@ -42,6 +43,7 @@ const emit = defineEmits<{
     :subscribed-schedule="subscribedSchedule"
     :today-weekday="todayWeekday"
     :batch-mode="batchMode"
+    :show-source-badge="showSourceBadge"
     :is-selected="isSelected"
     :is-item-subscribed="isItemSubscribed"
     :get-item-cover="getItemCover"

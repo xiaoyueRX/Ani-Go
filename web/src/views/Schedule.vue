@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import OnboardingModal from '../components/OnboardingModal.vue'
 import ChangelogModal from '../components/ChangelogModal.vue'
@@ -24,22 +24,21 @@ const { isAuthenticated, isOfflineMode, authStatus, authError, initAuth, checkAu
 type TorrentItem = ScheduleTorrentItem
 
 const router = useRouter()
-const weekOrder = [1, 2, 3, 4, 5, 6, 7]
 const activeTab = ref<'schedule' | 'mysub'>('schedule')
 const { defaultSubgroups, loadDefaultSubgroups, saveDefaultSubgroups, isDefaultSubgroup } = useDefaultSubgroups()
 const COMMON_SUBGROUPS = [
   '桜都字幕组', '千夏字幕组', '喵萌奶茶屋', 'LoliHouse', 'Airota', 'ANi',
   '极影字幕社', 'SweetSub', 'Haruhana', 'MingY', '星空字幕组',
 ]
-
 const { getItemCover, handleCoverError, hydrateMissingCovers } = useScheduleCovers<TorrentItem>()
 const {
-  weekDays, subscribedIds, loading, scheduleSource, isYucPluginEnabled, error, fallbackSourceNotice,
+  weekDays, subscribedIds, loading, scheduleSource, activeFallbackSource, effectiveScheduleSource, isYucPluginEnabled, error, fallbackSourceNotice,
   selectedDayFilter, scheduleSearch, seasonNotice, seasonNoticeDetail, selectedYear, selectedSeason,
   years, seasons, dayNames, todayWeekday, dayCounts, totalEntriesCount, filteredDays,
   subscribedSchedule, subscribedCount, registerSubId, loadSubscribedMap, resolveSubscribedId,
   isItemSubscribed, getItemStats, checkYucPlugin, setScheduleSource, gotoPreviousSeason, fetchSchedule,
 } = useScheduleData<TorrentItem>({ t, isAuthenticated, checkAuth, hydrateMissingCovers })
+const weekOrder = computed(() => [1, 2, 3, 4, 5, 6, 7, ...[8, 9].filter(d => (dayCounts.value[d] || 0) > 0)])
 
 const {
   batchMode, selectedCount, subgroupPickerOpen, subgroupPickerItem, currentSubgroupSet,
@@ -128,7 +127,7 @@ onUnmounted(() => {
     <ScheduleWeekGrid
       :loading="loading" :active-tab="activeTab" :filtered-days="filteredDays"
       :subscribed-schedule="subscribedSchedule" :today-weekday="todayWeekday" :batch-mode="batchMode"
-      :has-filter="Boolean(scheduleSearch || selectedDayFilter !== 'all')" :schedule-source="scheduleSource"
+      :has-filter="Boolean(scheduleSearch || selectedDayFilter !== 'all')" :schedule-source="effectiveScheduleSource" :show-source-badge="Boolean(activeFallbackSource)"
       :is-selected="isSelected" :is-item-subscribed="isItemSubscribed" :get-item-cover="getItemCover"
       :get-item-stats="getItemStats" :handle-cover-error="handleCoverError"
       @goto-previous-season="gotoPreviousSeason" @reset-filters="scheduleSearch = ''; selectedDayFilter = 'all'"

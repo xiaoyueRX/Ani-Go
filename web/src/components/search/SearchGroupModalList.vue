@@ -26,8 +26,16 @@ const emit = defineEmits<{
     <p class="text-xs text-[var(--v2-ink-muted)]">{{ $t('search.modal.fetching') }}</p>
   </div>
 
-  <div v-else-if="groupError" role="alert" class="v2-panel-muted border border-red-500/30 text-red-400 p-4 text-center text-xs">
-    {{ groupError }}
+  <div v-else-if="groupError" role="alert" data-testid="search-groups-error" class="v2-panel-muted border border-red-500/30 text-red-400 p-4 text-center text-xs space-y-3">
+    <p class="break-words leading-relaxed">{{ groupError }}</p>
+    <div class="flex flex-wrap justify-center gap-2">
+      <button type="button" class="v2-btn v2-btn-ghost v2-btn-sm" :disabled="groupSubmitting" @click="emit('close')">
+        {{ $t('search.modal.cancel') }}
+      </button>
+      <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" :disabled="groupSubmitting" @click="emit('subscribe-empty')">
+        {{ $t('search.modal.proceed') }}
+      </button>
+    </div>
   </div>
 
   <div v-else-if="subgroups.length === 0" class="text-center py-6 space-y-4">

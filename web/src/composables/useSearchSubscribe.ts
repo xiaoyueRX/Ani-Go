@@ -256,7 +256,8 @@ export function useSearchSubscribe(opts: UseSearchSubscribeOptions): {
   async function openSubscribe(item: TorrentItem) {
     if (groupSubmitting.value) return
     closeGroups()
-    if (!item.bangumi_id || item.source !== 'Mikan') {
+    const isMikanSource = (item.source || '').trim().toLowerCase() === 'mikan'
+    if (!item.bangumi_id || !isMikanSource) {
       reviewItems.value = [item]
       return
     }
@@ -271,14 +272,22 @@ export function useSearchSubscribe(opts: UseSearchSubscribeOptions): {
     groupLoading.value = true
     try {
       const { data } = await request.get('/mikan/groups', {
-        params: { bangumi_id: item.bangumi_id },
+        params: { mikan_id: item.bangumi_id },
         timeout: 15000,
         signal: current.signal,
       })
       if (!current.signal.aborted) subgroups.value = data || []
     } catch (e: any) {
       if (!current.signal.aborted) {
-        groupError.value = t(e.code === 'ECONNABORTED' ? 'schedule.error.timeout' : 'schedule.error.failed')
+        const status = e?.response?.status
+        const serverError = typeof e?.response?.data?.error === 'string' ? e.response.data.error.trim() : ''
+        if (status === 404) {
+          groupError.value = serverError || t('schedule.modal.groupsNotFound')
+        } else if (e?.code === 'ECONNABORTED') {
+          groupError.value = t('schedule.error.timeout')
+        } else {
+          groupError.value = serverError || t('schedule.modal.groupsFailed')
+        }
       }
     } finally {
       if (groupRequest === current) groupLoading.value = false
