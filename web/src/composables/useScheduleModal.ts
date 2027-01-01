@@ -51,7 +51,7 @@ export function useScheduleModal<T extends ScheduleTorrentItem>(opts: UseSchedul
   } = opts
 
   const selectedItem = ref<T | null>(null) as Ref<T | null>
-  const selectedMetadata = ref<{ anime: BangumiAnime; episodes: BangumiEpisode[] } | null>(null)
+  const selectedMetadata = ref<{ anime: BangumiAnime; episodes: BangumiEpisode[]; episodes_error?: string } | null>(null)
   const metaLoading = ref(false)
   const metaError = ref('')
   const modalGroups = ref<MikanGroupOption[]>([])

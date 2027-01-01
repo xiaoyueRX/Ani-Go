@@ -46,6 +46,9 @@ const emit = defineEmits<{
         <span v-else-if="coverHealResult">
           {{ $t('subs.healCovers.noChanges', { ...coverHealResult }) }}
         </span>
+        <span v-if="!healingCovers && coverHealResult && coverHealResult.timed_out" class="text-amber-400">
+          {{ $t('subs.healCovers.timedOutWarning') }}
+        </span>
       </div>
       <button v-if="!healingCovers" type="button" class="p-1 rounded hover:bg-black/10 shrink-0" :aria-label="$t('common.close')" @click="emit('dismiss-cover-heal')">
         <X :size="14" />

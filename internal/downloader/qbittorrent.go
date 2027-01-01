@@ -695,8 +695,11 @@ func (q *QBittorrent) addWithRetry(ctx context.Context, item core.TorrentItem, s
 	body, _ := io.ReadAll(resp.Body)
 	log.Printf("📥 添加种子响应: 状态码=%d, body=%s", resp.StatusCode, string(body))
 
-	// qBittorrent API: 200 OK = 成功；201 Created = 成功；202 Accepted = 已接受（待处理）；204 No Content = 成功（无返回体）；403/401 = 未认证；409 = 已存在（幂等）；其他均视为需重试
+	// qBittorrent API: 200 OK = 成功（但正文为 "Fails." 表示业务拒绝）；201 Created = 成功；202 Accepted = 已接受（待处理）；204 No Content = 成功（无返回体）；403/401 = 未认证；409 = 已存在（幂等）；非瞬态 4xx 直接报错不重试；其他均视为需重试
 	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusCreated || resp.StatusCode == http.StatusAccepted || resp.StatusCode == http.StatusNoContent {
+		if resp.StatusCode == http.StatusOK && strings.EqualFold(strings.TrimSpace(string(body)), "Fails.") {
+			return fmt.Errorf("qBittorrent 拒绝添加种子 (%s): %s", item.Title, strings.TrimSpace(string(body)))
+		}
 		q.invalidateListCache()
 		log.Printf("📥 已添加下载: %s", item.Title)
 		return nil
@@ -706,6 +709,15 @@ func (q *QBittorrent) addWithRetry(ctx context.Context, item core.TorrentItem, s
 	if resp.StatusCode == http.StatusConflict {
 		log.Printf("📥 种子已存在，跳过: %s", item.Title)
 		return nil
+	}
+
+	// 非瞬态 4xx（如 400 Bad Request / 415 Unsupported Media Type）直接返回错误，不再盲目重试
+	if resp.StatusCode >= 400 && resp.StatusCode < 500 &&
+		resp.StatusCode != http.StatusUnauthorized &&
+		resp.StatusCode != http.StatusForbidden &&
+		resp.StatusCode != http.StatusRequestTimeout &&
+		resp.StatusCode != http.StatusTooManyRequests {
+		return fmt.Errorf("添加种子失败 (状态码 %d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 
 	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized {

@@ -1,4 +1,5 @@
 import { computed, ref, watch } from 'vue'
+import request from '../utils/request'
 
 export interface SubscriptionCoverTarget {
   id: number
@@ -32,17 +33,15 @@ export function useSubscriptionCover(getSub: () => SubscriptionCoverTarget) {
   const coverSrc = computed(() => proxySubscriptionImage(fallbackCoverUrl.value || getSub().cover_url))
 
   async function resolveFallbackCover(): Promise<boolean> {
-    if (fallbackTried.value || typeof fetch === 'undefined') return false
+    if (fallbackTried.value) return false
     const sub = getSub()
     const title = (sub.title_cn || sub.title_jp || sub.title_en || '').trim()
     if (!title) return false
     fallbackTried.value = true
     try {
-      const resp = await fetch(`/api/schedule/hd-cover?title=${encodeURIComponent(title)}`, {
-        credentials: 'same-origin',
+      const { data } = await request.get('/schedule/hd-cover', {
+        params: { title },
       })
-      if (!resp.ok) return false
-      const data = await resp.json()
       if (data?.cover_url && data.cover_url !== sub.cover_url) {
         fallbackCoverUrl.value = data.cover_url
         return true

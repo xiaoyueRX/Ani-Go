@@ -56,6 +56,7 @@ export interface MediaSyncConfigView {
   bgm_token_check_interval: string
   last_report?: MediaSyncReport | null
   history_count: number
+  env_overridden?: string[]
 }
 
 export interface ConnectionTestResult {
@@ -102,6 +103,7 @@ export interface SeedCleanupReport {
   skip_reasons: Record<string, number>
   items: CleanupCandidate[]
   message: string
+  watched_sync_warning?: string
 }
 
 export interface SeedCleanupConfig {
@@ -135,6 +137,7 @@ export interface SyncFormState {
   sync_interval: string
   bgm_token_check_interval: string
   history_count: number
+  env_overridden?: string[]
 }
 
 export interface CleanupFormState {
@@ -194,6 +197,9 @@ export function applySyncConfigView(
     syncForm.bgm_token_check_interval = data.bgm_token_check_interval
   }
   if (typeof data.history_count === 'number') syncForm.history_count = data.history_count
+  syncForm.env_overridden = Array.isArray(data.env_overridden)
+    ? data.env_overridden.filter((k): k is string => typeof k === 'string' && k.trim().length > 0)
+    : []
   if (data.last_report !== undefined && onLastReport) onLastReport(data.last_report || null)
 }
 
@@ -299,6 +305,7 @@ export function useMediaSyncCleanup(bgmRefreshTick?: () => number | undefined) {
     sync_interval: '30m',
     bgm_token_check_interval: '6h',
     history_count: 0,
+    env_overridden: [],
   })
   const savingSync = ref(false)
   const testingMedia = ref(false)

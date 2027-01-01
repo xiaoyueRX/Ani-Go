@@ -112,9 +112,9 @@ func TestExportStrmFilesPartialFailuresAndSkip(t *testing.T) {
 
 	files := []CloudFile{
 		{Name: "", CloudPath: ""},
-		{Name: "fail-resolve.mkv", CloudPath: "/云下载/fail-resolve.mkv"},
-		{Name: "escape.mkv", CloudPath: "/云下载/escape.mkv"},
-		{Name: "existing.mkv", CloudPath: "/云下载/existing.mkv"},
+		{Name: "fail-resolve-ep01.mkv", CloudPath: "/云下载/fail-resolve-ep01.mkv"},
+		{Name: "escape-ep03.mkv", CloudPath: "/云下载/escape-ep03.mkv"},
+		{Name: "existing-ep01.mkv", CloudPath: "/云下载/existing-ep01.mkv"},
 		{Name: "good-ep02.mkv", CloudPath: "/云下载/good-ep02.mkv"},
 	}
 

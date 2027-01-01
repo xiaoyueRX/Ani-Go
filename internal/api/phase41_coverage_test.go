@@ -639,8 +639,8 @@ func TestPhase41_CreateDownloadMigrateAndScheduleWarmOffline(t *testing.T) {
 	dl.addErr = errors.New("qb offline")
 	w500 := httptest.NewRecorder()
 	s.handleCreateDownload(w500, httptest.NewRequest(http.MethodPost, "/api/downloads", strings.NewReader(`{"url":"https://example.invalid/b.torrent"}`)))
-	if w500.Code != http.StatusInternalServerError {
-		t.Fatalf("expected 500 on downloader error, got %d", w500.Code)
+	if w500.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 on downloader error, got %d", w500.Code)
 	}
 
 	// 2. handleMigrateData offline validation branches

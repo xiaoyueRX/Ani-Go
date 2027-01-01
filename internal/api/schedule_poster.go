@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -493,10 +494,12 @@ func (s *Server) handleHealSubscriptionCovers(w http.ResponseWriter, r *http.Req
 	defer cancel()
 	checked, healed, failed := s.healMissingSubscriptionCoversDetailed(ctx, forceMikan)
 	remaining := countSubscriptionCoversNeedingHeal(ctx).TotalNeedsHeal
-	writeJSON(w, http.StatusOK, map[string]int{
+	timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
+	writeJSON(w, http.StatusOK, map[string]any{
 		"checked":   checked,
 		"healed":    healed,
 		"failed":    failed,
 		"remaining": remaining,
+		"timed_out": timedOut,
 	})
 }

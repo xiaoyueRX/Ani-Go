@@ -49,6 +49,10 @@ defineEmits<{
       </button>
     </div>
 
+    <div v-if="syncForm.env_overridden?.length" data-testid="media-sync-env-overridden-banner" class="rounded-xl border border-amber-500/30 bg-amber-500/8 px-3 py-2 text-xs text-amber-300">
+      {{ $t('settings.syncCleanup.envOverriddenNotice', { fields: syncForm.env_overridden.join(', ') }) }}
+    </div>
+
     <div class="grid sm:grid-cols-2 gap-3.5">
       <div class="space-y-1">
         <label class="text-xs font-semibold text-[var(--v2-ink-muted)]">{{ $t('settings.syncCleanup.adapterLabel') }}</label>

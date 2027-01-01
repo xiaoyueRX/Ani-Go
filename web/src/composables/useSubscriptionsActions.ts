@@ -39,6 +39,7 @@ export interface CoverHealResult {
   healed: number
   failed: number
   remaining: number
+  timed_out?: boolean
 }
 
 export interface CoverHealStatus {
@@ -139,6 +140,7 @@ export function useSubscriptionsActions<T extends SubscriptionActionTarget>({
       sub.enabled = !sub.enabled
     } catch (e: any) {
       error.value = e.response?.data?.error || t('subs.error.op')
+      window.showToast(error.value, 'error')
     }
   }
 
@@ -172,15 +174,19 @@ export function useSubscriptionsActions<T extends SubscriptionActionTarget>({
       const healed = Number(data?.healed ?? 0)
       const failed = Number(data?.failed ?? 0)
       const remaining = Number(data?.remaining ?? 0)
-      coverHealResult.value = { checked, healed, failed, remaining }
+      const timedOut = data?.timed_out === true
+      coverHealResult.value = timedOut
+        ? { checked, healed, failed, remaining, timed_out: true }
+        : { checked, healed, failed, remaining }
+      const timedOutSuffix = timedOut ? t('subs.healCovers.timedOutWarning') : ''
       if (healed > 0 && failed > 0) {
-        window.showToast(t('subs.healCovers.partial', { checked, healed, failed, remaining }), 'info')
+        window.showToast(t('subs.healCovers.partial', { checked, healed, failed, remaining }) + timedOutSuffix, 'info')
       } else if (healed > 0) {
-        window.showToast(t('subs.healCovers.done', { checked, healed, remaining }), 'success')
+        window.showToast(t('subs.healCovers.done', { checked, healed, remaining }) + timedOutSuffix, timedOut ? 'info' : 'success')
       } else if (failed > 0) {
-        window.showToast(t('subs.healCovers.allFailed', { checked, healed, failed, remaining }), 'error')
+        window.showToast(t('subs.healCovers.allFailed', { checked, healed, failed, remaining }) + timedOutSuffix, 'error')
       } else {
-        window.showToast(t('subs.healCovers.noChanges', { checked, remaining }), 'info')
+        window.showToast(t('subs.healCovers.noChanges', { checked, remaining }) + timedOutSuffix, 'info')
       }
       if (healed > 0) await fetchSubscriptions()
       await fetchCoverHealStatus()

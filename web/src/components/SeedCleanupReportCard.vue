@@ -51,6 +51,14 @@ function actionLabel(action: string): string {
       </button>
     </div>
     <p class="text-[var(--v2-ink-muted)] break-words">{{ report.message }}</p>
+    <div
+      v-if="report.watched_sync_warning?.trim()"
+      role="status"
+      data-testid="cleanup-watched-sync-warning"
+      class="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-300 break-words"
+    >
+      {{ $t('settings.syncCleanup.watchedSyncWarning', { warning: report.watched_sync_warning }) }}
+    </div>
 
     <slot v-if="!report.items?.length" name="empty">
       <p class="text-[11px] text-[var(--v2-ink-subtle)]">{{ $t('settings.syncCleanup.cleanupEmpty') }}</p>

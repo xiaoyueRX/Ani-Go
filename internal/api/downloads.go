@@ -142,14 +142,18 @@ func loadDownloadEnricher(ctx context.Context) *downloadEnricher {
 	}
 	db := database.DB.WithContext(ctx)
 	var subs []database.Subscription
-	if err := db.Find(&subs).Error; err == nil {
+	if err := db.Find(&subs).Error; err != nil {
+		log.Printf("⚠️  加载下载队列关联订阅失败: %v", err)
+	} else {
 		e.subs = subs
 		for _, sub := range subs {
 			e.subByID[sub.ID] = sub
 		}
 	}
 	var eps []database.Episode
-	if err := db.Order("updated_at DESC, id DESC").Find(&eps).Error; err == nil {
+	if err := db.Order("updated_at DESC, id DESC").Find(&eps).Error; err != nil {
+		log.Printf("⚠️  加载下载队列关联剧集失败: %v", err)
+	} else {
 		for _, ep := range eps {
 			if h := strings.ToLower(strings.TrimSpace(ep.TorrentHash)); h != "" {
 				if _, exists := e.episodeByHash[h]; !exists {
@@ -357,7 +361,7 @@ func (s *Server) handleCreateDownload(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.downloader.Add(r.Context(), item, req.SavePath); err != nil {
 		log.Printf("❌ 直接添加下载任务失败: %v", err)
-		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: fmt.Sprintf("添加下载失败: %v", err)})
+		writeDownloadActionError(w, s.downloader, "添加下载任务", err)
 		return
 	}
 

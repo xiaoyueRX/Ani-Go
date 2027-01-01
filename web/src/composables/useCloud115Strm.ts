@@ -170,7 +170,7 @@ export function useCloud115Strm(options: UseCloud115StrmOptions) {
     }
   }
 
-  async function exportTaskStrm(task: { info_hash: string; name: string }, dryRun: boolean) {
+  async function exportTaskStrm(task: { info_hash: string; file_id?: string; name: string }, dryRun: boolean) {
     if (!isCloud115.value || strmBusy.value || busy.value) return
     strmBusy.value = true
     strmNotice.value = ''
@@ -178,16 +178,26 @@ export function useCloud115Strm(options: UseCloud115StrmOptions) {
     strmConflictHint.value = ''
     strmExportResult.value = null
     try {
-      const { data } = await request.post<StrmExportResult>('/plugins/cloud-115/strm/export', {
+      const payload: Record<string, unknown> = {
         info_hash: task.info_hash,
         task_name: task.name,
         dry_run: dryRun,
-      })
+      }
+      if (task.file_id && task.file_id.trim()) {
+        payload.file_id = task.file_id.trim()
+      }
+      const { data } = await request.post<StrmExportResult>('/plugins/cloud-115/strm/export', payload)
       strmExportResult.value = data
       if (data.total === 0) {
         strmNotice.value = t('settings.cloud115.strmEmptyVideos')
       } else if (dryRun) {
         strmNotice.value = t('settings.cloud115.strmPreviewDone', { count: data.generated })
+      } else if (data.generated === 0 && data.failed > 0) {
+        strmError.value = t('settings.cloud115.strmExportDone', {
+          generated: data.generated,
+          skipped: data.skipped,
+          failed: data.failed,
+        })
       } else {
         strmNotice.value = t('settings.cloud115.strmExportDone', {
           generated: data.generated,

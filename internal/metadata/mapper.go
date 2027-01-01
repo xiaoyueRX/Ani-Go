@@ -24,6 +24,7 @@ const (
 	defaultARMBaseCooldown     = 15 * time.Minute
 	defaultARMBadReqCooldown   = 30 * time.Minute
 	defaultARMMaxCooldown      = 2 * time.Hour
+	defaultARMNegativeCacheTTL = 6 * time.Hour
 )
 
 type armEndpointState struct {
@@ -32,7 +33,7 @@ type armEndpointState struct {
 	cooldownUntil    time.Time
 }
 
-// 包级共享 ARM 冷却与日志折叠状态（按 hostKey 隔离），确保每次创建 Mapper 实例时仍跨番剧生效
+// 包级共享 ARM 冷却、负缓存与日志折叠状态，确保每次创建 Mapper 实例时仍跨番剧生效
 var (
 	sharedARMWarnMu     sync.Mutex
 	sharedARMWarnLastAt = make(map[string]time.Time)
@@ -40,6 +41,9 @@ var (
 
 	sharedARMStateMu sync.Mutex
 	sharedARMStates  = make(map[string]*armEndpointState)
+
+	sharedARMNegCacheMu sync.Mutex
+	sharedARMNegCache   = make(map[string]time.Time)
 )
 
 // Mapper 提供 Bangumi ID 到 TMDB/IMDB 及统一系列的自动映射
@@ -65,10 +69,20 @@ func NewMapper(tmdb *TMDBProvider) *Mapper {
 
 // MapBangumiToExternal 将 Bangumi ID 映射为 TMDB/IMDB ID
 func (m *Mapper) MapBangumiToExternal(ctx context.Context, bgmID string, title string, year int) (tmdbID, imdbID string) {
+	cleanID := strings.TrimSpace(bgmID)
+	// 若未配置 TMDB 且该 bgmID 命中负缓存，直接返回空以避免每轮调度反复请求上游及刷屏告警
+	if m.tmdb == nil && cleanID != "" && m.isARMNegCached(cleanID) {
+		return "", ""
+	}
+
 	// 1. 优先查社区在线映射表 (API: arm.moe)
 	tmdbID, imdbID = m.queryARM(ctx, bgmID)
 	if tmdbID != "" {
+		m.clearARMNegCache(cleanID)
 		return tmdbID, imdbID
+	}
+	if m.tmdb == nil && imdbID == "" && cleanID != "" {
+		m.setARMNegCache(cleanID)
 	}
 
 	// 2. 兜底：使用 TMDB TV 搜索
@@ -174,6 +188,49 @@ func (m *Mapper) recordARMSuccess(endpointKey string) {
 	sharedARMStateMu.Lock()
 	defer sharedARMStateMu.Unlock()
 	delete(sharedARMStates, endpointKey)
+}
+
+func (m *Mapper) isARMNegCached(bgmID string) bool {
+	if bgmID == "" {
+		return false
+	}
+	sharedARMNegCacheMu.Lock()
+	defer sharedARMNegCacheMu.Unlock()
+	until, ok := sharedARMNegCache[bgmID]
+	if !ok {
+		return false
+	}
+	if m.now().Before(until) {
+		return true
+	}
+	delete(sharedARMNegCache, bgmID)
+	return false
+}
+
+func (m *Mapper) setARMNegCache(bgmID string) {
+	if bgmID == "" {
+		return
+	}
+	now := m.now()
+	sharedARMNegCacheMu.Lock()
+	defer sharedARMNegCacheMu.Unlock()
+	if len(sharedARMNegCache) > 4096 {
+		for k, exp := range sharedARMNegCache {
+			if !now.Before(exp) {
+				delete(sharedARMNegCache, k)
+			}
+		}
+	}
+	sharedARMNegCache[bgmID] = now.Add(defaultARMNegativeCacheTTL)
+}
+
+func (m *Mapper) clearARMNegCache(bgmID string) {
+	if bgmID == "" {
+		return
+	}
+	sharedARMNegCacheMu.Lock()
+	defer sharedARMNegCacheMu.Unlock()
+	delete(sharedARMNegCache, bgmID)
 }
 
 func (m *Mapper) recordARMFailure(endpointKey string, immediate bool) (tripped bool, cooldown time.Duration) {

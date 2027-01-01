@@ -211,15 +211,24 @@ func (s *Server) handleGetBangumiSubject(w http.ResponseWriter, r *http.Request)
 
 	// 2. 获取剧集列表 (Episode 结构)
 	episodes, err := p.GetEpisodes(r.Context(), id, 1)
+	var episodesError string
 	if err != nil {
 		log.Printf("⚠️  获取 BGM 剧集列表失败 [%s]: %v", id, err)
+		errMsg := err.Error()
+		if !strings.Contains(errMsg, "未找到") && !strings.Contains(errMsg, "404") {
+			episodesError = errMsg
+		}
 		episodes = []core.Episode{}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	resp := map[string]interface{}{
 		"anime":    anime,
 		"episodes": episodes,
-	})
+	}
+	if episodesError != "" {
+		resp["episodes_error"] = episodesError
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleScheduleBangumi(w http.ResponseWriter, r *http.Request) {
@@ -683,7 +692,7 @@ func (s *Server) handleSmartSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil && len(items) == 0 {
 		log.Printf("⚠️ 智能搜索失败 [%s]: %v", req.Query, err)
-		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "资源站搜索失败"})
+		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "资源站搜索失败: " + err.Error()})
 		return
 	}
 	if items == nil {

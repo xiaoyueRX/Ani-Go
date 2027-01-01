@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -87,6 +88,51 @@ func validateOptionalJSONField(raw, label string) error {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed != "" && !json.Valid([]byte(trimmed)) {
 		return fmt.Errorf("%s必须是有效的 JSON", label)
+	}
+	return nil
+}
+
+// validateFilterJSON 校验 filter_json 是否为合法 JSON，且其中正则字段均可正常编译。
+func validateFilterJSON(raw string) error {
+	if err := validateOptionalJSONField(raw, "过滤规则"); err != nil {
+		return err
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(trimmed), &obj); err != nil {
+		return nil
+	}
+	for k, v := range obj {
+		lk := strings.ToLower(k)
+		if !strings.Contains(lk, "regex") && !strings.Contains(lk, "pattern") {
+			continue
+		}
+		tv := bytes.TrimSpace(v)
+		if len(tv) == 0 || bytes.Equal(tv, []byte("null")) {
+			continue
+		}
+		var single string
+		if err := json.Unmarshal(tv, &single); err == nil {
+			if single != "" {
+				if _, err := regexp.Compile(single); err != nil {
+					return fmt.Errorf("过滤规则正则字段 %s 无效: %v", k, err)
+				}
+			}
+			continue
+		}
+		var list []string
+		if err := json.Unmarshal(tv, &list); err == nil {
+			for _, pat := range list {
+				if pat != "" {
+					if _, err := regexp.Compile(pat); err != nil {
+						return fmt.Errorf("过滤规则正则字段 %s 无效: %v", k, err)
+					}
+				}
+			}
+		}
 	}
 	return nil
 }
@@ -527,7 +573,7 @@ func (s *Server) handleCreateSubscription(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "总集数不能为负数"})
 		return
 	}
-	if err := validateOptionalJSONField(req.FilterJSON, "过滤规则"); err != nil {
+	if err := validateFilterJSON(req.FilterJSON); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
 		return
 	}
@@ -836,7 +882,7 @@ func (s *Server) handleUpdateSubscription(w http.ResponseWriter, r *http.Request
 			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
 			return
 		}
-		if err := validateOptionalJSONField(v, "过滤规则"); err != nil {
+		if err := validateFilterJSON(v); err != nil {
 			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
 			return
 		}

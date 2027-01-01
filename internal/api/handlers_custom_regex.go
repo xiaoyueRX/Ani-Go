@@ -76,7 +76,11 @@ func loadCustomPatternsFromDB() error {
 // handleGetCustomRegex 获取当前自定义正则规则
 // GET /api/settings/custom-regex
 func (s *Server) handleGetCustomRegex(w http.ResponseWriter, r *http.Request) {
-	m := loadCustomRegexSettingsMap()
+	m, err := loadCustomRegexSettingsMapWithErr()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: err.Error()})
+		return
+	}
 	rawPatterns := make([]string, 10)
 	for i := 0; i < 10; i++ {
 		rawPatterns[i] = strings.TrimSpace(m[fmt.Sprintf("custom_regex_%d", i)])

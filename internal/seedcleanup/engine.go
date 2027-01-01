@@ -64,9 +64,10 @@ type CleanupReport struct {
 	RejectedPathCount int                `json:"rejected_path_count"`
 	FailedCount       int                `json:"failed_count"`
 	ReclaimedBytes    int64              `json:"reclaimed_bytes"`
-	SkipReasons       map[string]int     `json:"skip_reasons"`
-	Items             []CleanupCandidate `json:"items"`
-	Message           string             `json:"message"`
+	SkipReasons        map[string]int     `json:"skip_reasons"`
+	Items              []CleanupCandidate `json:"items"`
+	Message            string             `json:"message"`
+	WatchedSyncWarning string             `json:"watched_sync_warning,omitempty"`
 }
 
 var nowSource = time.Now
@@ -142,7 +143,11 @@ func Run(ctx context.Context, db *gorm.DB, dl core.Downloader, opts RunOptions) 
 	// 可选叠加外部媒体服务器实时已看状态
 	liveWatched := map[WatchedEpisodeKey]bool{}
 	if opts.WatchedProvider != nil {
-		if fetched, err := opts.WatchedProvider(ctx); err == nil && len(fetched) > 0 {
+		if fetched, err := opts.WatchedProvider(ctx); err != nil {
+			warn := fmt.Sprintf("同步媒体服务器已看状态失败: %v", err)
+			report.WatchedSyncWarning = warn
+			log.Printf("⚠️ [清旧种] %s", warn)
+		} else if len(fetched) > 0 {
 			liveWatched = fetched
 		}
 	}

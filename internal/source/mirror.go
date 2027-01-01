@@ -94,7 +94,7 @@ func (m *MikanSource) TestLatency(ctx context.Context) []MirrorLatency {
 			}
 			statusCode := resp.StatusCode
 			resp.Body.Close()
-			if statusCode == http.StatusMethodNotAllowed {
+			if statusCode == http.StatusMethodNotAllowed || statusCode == http.StatusNotImplemented || statusCode == http.StatusForbidden {
 				getReq, gerr := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 				if gerr != nil {
 					results[idx] = MirrorLatency{Domain: d, Latency: time.Since(start).Milliseconds(), OK: false}

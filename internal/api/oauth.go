@@ -200,7 +200,7 @@ func (s *Server) handleBangumiAuthCallback(w http.ResponseWriter, r *http.Reques
 	meCtx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	meProvider := s.resolveLiveBGMProvider(tokenResp.AccessToken)
-	if httpClient != nil && httpClient != httpx.Default {
+	if httpClient != nil {
 		meProvider.SetHTTPClient(httpClient)
 	}
 	meProfile, _, err := meProvider.ValidateToken(meCtx)

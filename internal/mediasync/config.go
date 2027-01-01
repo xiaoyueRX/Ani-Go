@@ -74,6 +74,7 @@ type ConfigView struct {
 	SyncDirection         string      `json:"sync_direction"`
 	SyncInterval          string      `json:"sync_interval"`
 	BGMTokenCheckInterval string      `json:"bgm_token_check_interval"`
+	EnvOverridden         []string    `json:"env_overridden"`
 	LastReport            *SyncReport `json:"last_report,omitempty"`
 	HistoryCount          int64       `json:"history_count"`
 }
@@ -294,6 +295,31 @@ func SaveConfig(db *gorm.DB, upd ConfigUpdate) (Config, bool, error) {
 	return next, intervalChanged, nil
 }
 
+var envTrackedSettings = []string{
+	SettingAdapter,
+	SettingURL,
+	SettingToken,
+	SettingUsername,
+	SettingPassword,
+	SettingUserID,
+	SettingSQLitePath,
+	SettingWatchedThreshold,
+	SettingSyncEnabled,
+	SettingSyncDirection,
+	SettingSyncInterval,
+	SettingBGMTokenCheckInterval,
+}
+
+func envOverriddenSettings() []string {
+	overridden := make([]string, 0)
+	for _, key := range envTrackedSettings {
+		if strings.TrimSpace(os.Getenv(key)) != "" {
+			overridden = append(overridden, key)
+		}
+	}
+	return overridden
+}
+
 // ToView 将配置转换为脱敏视图并附带最近同步摘要与历史计数
 func (c Config) ToView(db *gorm.DB) ConfigView {
 	view := ConfigView{
@@ -309,6 +335,7 @@ func (c Config) ToView(db *gorm.DB) ConfigView {
 		SyncDirection:         c.SyncDirection,
 		SyncInterval:          c.SyncInterval,
 		BGMTokenCheckInterval: c.BGMTokenCheckInterval,
+		EnvOverridden:         envOverriddenSettings(),
 		LastReport:            LoadLastSyncReport(db),
 	}
 	if db != nil && db.Migrator().HasTable(&database.MediaSyncHistory{}) {

@@ -258,11 +258,16 @@ func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 
 	f, err := os.Open(s.logPath)
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"lines":     []string{},
-			"total":     0,
-			"truncated": false,
-		})
+		if errors.Is(err, os.ErrNotExist) {
+			writeJSON(w, http.StatusOK, map[string]interface{}{
+				"lines":     []string{},
+				"total":     0,
+				"truncated": false,
+			})
+			return
+		}
+		log.Printf("⚠️  读取系统日志失败 [%s]: %v", s.logPath, err)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "读取系统日志失败"})
 		return
 	}
 	defer f.Close()

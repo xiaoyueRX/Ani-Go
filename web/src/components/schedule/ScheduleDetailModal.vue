@@ -102,6 +102,7 @@ useFocusTrap(dialogBoxRef, {
           <p v-else-if="selectedMetadata?.anime?.description" class="text-xs text-[var(--v2-ink-muted)] leading-relaxed line-clamp-3 md:line-clamp-4 break-words">
             {{ selectedMetadata.anime.description }}
           </p>
+          <p v-if="!metaLoading && !metaError && selectedMetadata?.episodes_error?.trim()" role="alert" data-testid="schedule-detail-episodes-error" class="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/35 rounded-lg px-2.5 py-1.5 break-words">{{ $t('schedule.modal.episodesLoadFailed', { error: selectedMetadata.episodes_error }) }}</p>
           <div v-if="isSubscribed" class="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 text-xs font-semibold text-emerald-400 flex items-center gap-2">
             <Check :size="14" class="shrink-0" />
             <span>{{ $t('schedule.modal.alreadySubscribed') }}</span>

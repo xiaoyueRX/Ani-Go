@@ -9,11 +9,29 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
 	"github.com/xiaoyueRX/Ani-Go/internal/parser"
 )
+
+var nonEpisodeBonusASCIIRe = regexp.MustCompile(`(?i)(?:^|[\s._\-\[\]()])(?:ncop\d*|nced\d*|creditless|pv\d*|cm\d*|menu\d*|trailer|teaser|preview|promo|bonus|extra)(?:$|[\s._\-\[\]()])`)
+
+var nonEpisodeBonusCJK = []string{"特典", "花絮", "映像特典", "ノンクレジット", "メニュー", "予告"}
+
+func isNonEpisodeBonusFile(fileName string) bool {
+	stem := strings.TrimSuffix(filepath.Base(fileName), filepath.Ext(fileName))
+	if nonEpisodeBonusASCIIRe.MatchString(stem) {
+		return true
+	}
+	for _, kw := range nonEpisodeBonusCJK {
+		if strings.Contains(stem, kw) {
+			return true
+		}
+	}
+	return false
+}
 
 const (
 	SettingKeyStrmConfig    = "CLOUD115_STRM_CONFIG"
@@ -299,7 +317,14 @@ func ExportStrmFiles(
 		}
 		item.TargetURL = targetURL
 
-		anime, ep := inferAnimeAndEpisode(ctx, taskParser, file.Name, req, idx+1)
+		anime, ep, skipReason := inferAnimeAndEpisodeWithMode(ctx, taskParser, file.Name, req, idx+1, len(files) > 1)
+		if skipReason != "" {
+			item.Status = "skipped"
+			item.Error = skipReason
+			res.Skipped++
+			res.Items = append(res.Items, item)
+			continue
+		}
 		virtualStrm := strings.TrimSuffix(file.Name, filepath.Ext(file.Name)) + ".strm"
 		plan, err := resolvePath(ctx, virtualStrm, anime, ep)
 		if err != nil {
@@ -370,6 +395,18 @@ func inferAnimeAndEpisode(
 	req StrmExportRequest,
 	fallbackEp int,
 ) (core.Anime, core.Episode) {
+	anime, ep, _ := inferAnimeAndEpisodeWithMode(ctx, taskParser, fileName, req, fallbackEp, false)
+	return anime, ep
+}
+
+func inferAnimeAndEpisodeWithMode(
+	ctx context.Context,
+	taskParser core.TaskParser,
+	fileName string,
+	req StrmExportRequest,
+	fallbackEp int,
+	isMultiFile bool,
+) (core.Anime, core.Episode, string) {
 	parsed, _ := taskParser.Parse(ctx, fileName)
 	title := strings.TrimSpace(req.AnimeTitle)
 	if title == "" {
@@ -399,6 +436,12 @@ func inferAnimeAndEpisode(
 	}
 
 	if epNum <= 0 {
+		if isNonEpisodeBonusFile(fileName) {
+			return core.Anime{}, core.Episode{}, "非正片/特典文件且无明确集号，已跳过自动赋号"
+		}
+		if isMultiFile {
+			return core.Anime{}, core.Episode{}, "多文件任务未识别出集号，已跳过按序号自动赋号以避免覆盖正片"
+		}
 		epNum = float32(fallbackEp)
 	}
 
@@ -424,7 +467,7 @@ func inferAnimeAndEpisode(
 		Number: epNum,
 		Title:  strings.TrimSuffix(fileName, filepath.Ext(fileName)),
 	}
-	return anime, ep
+	return anime, ep, ""
 }
 
 func cleanCloudPath(raw string) string {

@@ -218,11 +218,17 @@ func TestPhase36_HealMissingSubscriptionCoversOffline(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("handleHealSubscriptionCovers status = %d, want 200", rec.Code)
 	}
-	var resp map[string]int
+	var resp struct {
+		Checked   int  `json:"checked"`
+		Healed    int  `json:"healed"`
+		Failed    int  `json:"failed"`
+		Remaining int  `json:"remaining"`
+		TimedOut  bool `json:"timed_out"`
+	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode resp: %v", err)
 	}
-	if resp["checked"] != 1 || resp["healed"] != 1 {
+	if resp.Checked != 1 || resp.Healed != 1 || resp.TimedOut {
 		t.Fatalf("unexpected heal response: %+v", resp)
 	}
 

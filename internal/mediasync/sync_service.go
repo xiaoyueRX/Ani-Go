@@ -228,7 +228,7 @@ func RunSync(ctx context.Context, db *gorm.DB, cfg Config, adapter MediaServerAd
 
 		if targetBGMEp.UserStatus == 2 {
 			// Bangumi 远端已看过：记录同步历史确保后续幂等，不重复发写请求
-			recordSyncHistory(db, database.MediaSyncHistory{
+			if err := recordSyncHistory(db, database.MediaSyncHistory{
 				SyncKey:        syncKey,
 				Direction:      "media_to_bgm",
 				Adapter:        string(adapter.Type()),
@@ -242,7 +242,9 @@ func RunSync(ctx context.Context, db *gorm.DB, cfg Config, adapter MediaServerAd
 				Message:        "already_watched_on_bgm",
 				WatchedAt:      item.WatchedAt,
 				SyncedAt:       nowSource().UTC(),
-			})
+			}); err != nil {
+				report.Warnings = append(report.Warnings, fmt.Sprintf("写入同步历史失败 (%s E%d): %s", subjectID, item.Episode, sanitizeError(err)))
+			}
 			report.SkippedDuplicate++
 			report.Details = append(report.Details, SyncActionItem{
 				Direction:    "media_to_bgm",
@@ -258,8 +260,18 @@ func RunSync(ctx context.Context, db *gorm.DB, cfg Config, adapter MediaServerAd
 		}
 
 		if !ensuredCollection[subjectID] {
-			_ = bgm.EnsureSubjectCollection(ctx, subjectID, 3)
-			ensuredCollection[subjectID] = true
+			if err := bgm.EnsureSubjectCollection(ctx, subjectID, 3); err != nil {
+				if errors.Is(err, metadata.ErrBGMUnauthorized) {
+					bgmTokenExpiredNow = true
+					report.BGMTokenStatus = BGMTokenStatusExpired
+					MarkBGMTokenExpired(db, 401, err, "sync")
+					report.Errors = append(report.Errors, "Bangumi Token 已失效 (401)，已中止后续点格子写入")
+					break
+				}
+				report.Warnings = append(report.Warnings, fmt.Sprintf("确保 BGM 追番收藏失败 (subject=%s): %s", subjectID, sanitizeError(err)))
+			} else {
+				ensuredCollection[subjectID] = true
+			}
 		}
 
 		if err := bgm.UpdateEpisodeCollection(ctx, targetBGMEp.EpisodeID, 2); err != nil {
@@ -287,7 +299,7 @@ func RunSync(ctx context.Context, db *gorm.DB, cfg Config, adapter MediaServerAd
 
 		// 更新内存缓存中的状态，防止同一批次内重复提交
 		updateCachedBGMEpisodeStatus(bgmEpisodesCache[subjectID], targetBGMEp.EpisodeID, 2)
-		recordSyncHistory(db, database.MediaSyncHistory{
+		if err := recordSyncHistory(db, database.MediaSyncHistory{
 			SyncKey:        syncKey,
 			Direction:      "media_to_bgm",
 			Adapter:        string(adapter.Type()),
@@ -301,7 +313,9 @@ func RunSync(ctx context.Context, db *gorm.DB, cfg Config, adapter MediaServerAd
 			Message:        "pushed_to_bgm",
 			WatchedAt:      item.WatchedAt,
 			SyncedAt:       nowSource().UTC(),
-		})
+		}); err != nil {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("写入同步历史失败 (%s E%d): %s", subjectID, item.Episode, sanitizeError(err)))
+		}
 		report.PushedToBGM++
 		report.Details = append(report.Details, SyncActionItem{
 			Direction:    "media_to_bgm",
@@ -347,6 +361,8 @@ func RunSync(ctx context.Context, db *gorm.DB, cfg Config, adapter MediaServerAd
 						report.Errors = append(report.Errors, "Bangumi Token 已失效 (401)，跳过反向对齐")
 						break
 					}
+					report.FailedCount++
+					report.Warnings = append(report.Warnings, fmt.Sprintf("反向同步获取 BGM 剧集失败 (subject=%s): %s", subjectID, sanitizeError(err)))
 					continue
 				}
 				bgmEpisodesCache[subjectID] = fetched
@@ -433,7 +449,7 @@ func RunSync(ctx context.Context, db *gorm.DB, cfg Config, adapter MediaServerAd
 						}
 						seenIdx[idx] = struct{}{}
 						m := toAlignMeta[idx]
-						recordSyncHistory(db, database.MediaSyncHistory{
+						if err := recordSyncHistory(db, database.MediaSyncHistory{
 							SyncKey:        m.syncKey,
 							Direction:      "bgm_to_media",
 							Adapter:        string(adapter.Type()),
@@ -446,7 +462,9 @@ func RunSync(ctx context.Context, db *gorm.DB, cfg Config, adapter MediaServerAd
 							Status:         "synced",
 							Message:        "aligned_to_media_server",
 							SyncedAt:       nowSource().UTC(),
-						})
+						}); err != nil {
+							report.Warnings = append(report.Warnings, fmt.Sprintf("写入反向同步历史失败 (%s E%d): %s", m.subjectID, m.episodeNum, sanitizeError(err)))
+						}
 					}
 				}
 			}
@@ -685,11 +703,11 @@ func hasSyncedHistory(db *gorm.DB, syncKey string) bool {
 	return count > 0
 }
 
-func recordSyncHistory(db *gorm.DB, row database.MediaSyncHistory) {
+func recordSyncHistory(db *gorm.DB, row database.MediaSyncHistory) error {
 	if db == nil || row.SyncKey == "" {
-		return
+		return nil
 	}
-	_ = db.Clauses(clause.OnConflict{
+	return db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "sync_key"}},
 		DoUpdates: clause.AssignmentColumns([]string{"status", "message", "bgm_episode_id", "watched_at", "synced_at", "updated_at"}),
 	}).Create(&row).Error

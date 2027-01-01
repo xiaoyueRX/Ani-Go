@@ -97,6 +97,7 @@ export function useDownloadsActions({ fetchDownloads, t }: UseDownloadsActionsOp
       fetchDownloads()
     } catch (e: any) {
       addError.value = e.response?.data?.error || t('downloads.action.addFailed')
+      window.showToast?.(addError.value, 'error')
     } finally {
       adding.value = false
     }
