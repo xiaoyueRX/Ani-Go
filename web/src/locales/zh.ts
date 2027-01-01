@@ -806,6 +806,8 @@ export default {
         strmExportRefreshed: '，并已触发媒体库刷新',
         strmRetry: '重试加载配置',
         strmMoreItems: '其余 {count} 条已省略，仅展示前 10 条',
+        strmExpandAll: '展开全部 {total} 条',
+        strmCollapseItems: '收起至前 10 条',
       },
       migrate: {
         title: '从 AutoBangumi / ani-rss 导入数据',

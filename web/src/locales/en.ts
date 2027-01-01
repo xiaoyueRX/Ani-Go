@@ -806,6 +806,8 @@ export default {
         strmExportRefreshed: ' and triggered media library refresh',
         strmRetry: 'Retry loading config',
         strmMoreItems: '{count} more item(s) omitted (showing first 10)',
+        strmExpandAll: 'Show all {total} items',
+        strmCollapseItems: 'Collapse to first 10',
       },
       migrate: {
         title: 'Import Data from AutoBangumi / ani-rss',

@@ -27,7 +27,7 @@ export interface Credential {
 export interface TaskPage {
   page: number
   page_count: number
-  tasks: { info_hash: string; name: string; status: string; progress: number }[]
+  tasks: { info_hash: string; file_id?: string; name: string; status: string; progress: number }[]
 }
 
 export function usePluginPanel(pluginGetter: () => PanelPlugin) {

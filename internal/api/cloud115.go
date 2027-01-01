@@ -282,13 +282,25 @@ func (s *Server) handleCloud115StrmExport(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if len(videos) == 0 {
-		writeJSON(w, http.StatusOK, cloud115.StrmExportResult{
+		emptyRes := cloud115.StrmExportResult{
 			DryRun:   req.DryRun,
 			TaskName: req.TaskName,
 			FileID:   req.FileID,
 			Total:    0,
 			Items:    []cloud115.StrmItemResult{},
-		})
+		}
+		if !req.DryRun && database.DB != nil {
+			task := cloud115.Task{
+				InfoHash: req.InfoHash,
+				FileID:   req.FileID,
+				Name:     req.TaskName,
+				Status:   "completed",
+			}
+			_, _ = cloud115.UpdateStrmAutoState(database.DB, func(st *cloud115.StrmAutoState) {
+				st.RecordExported(task, emptyRes, time.Now().UTC())
+			})
+		}
+		writeJSON(w, http.StatusOK, emptyRes)
 		return
 	}
 

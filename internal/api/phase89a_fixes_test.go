@@ -69,7 +69,7 @@ func TestPhase89A_CacheStatsExposesL1AndDBBreakdown(t *testing.T) {
 	if resp.Parser.DBHits != 1 || resp.Parser.DBMisses != 1 || resp.Parser.DBHitRate != 50 {
 		t.Fatalf("unexpected DB metrics: %+v", resp.Parser)
 	}
-	if resp.Parser.MemEntries != 1 || resp.Parser.DBEntries != 1 {
-		t.Fatalf("unexpected entry counts: %+v", resp.Parser)
+	if resp.Parser.MemEntries != 2 || resp.Parser.DBEntries != 1 {
+		t.Fatalf("unexpected entry counts (DB hit backfills L1): %+v", resp.Parser)
 	}
 }

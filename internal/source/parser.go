@@ -126,10 +126,15 @@ func LoadCustomPatternsFromSettings(getSetting func(key string) (string, bool)) 
 // 参考 ani-rss RenameUtil.rename() 的解析逻辑
 // 优先尝试用户自定义正则，再回退到内置 8 种模式
 func ParseMikanTitle(rawTitle string) TitleInfo {
+	info, _ := parseMikanTitleWithCacheStatus(rawTitle)
+	return info
+}
+
+func parseMikanTitleWithCacheStatus(rawTitle string) (TitleInfo, bool) {
 	if cached, ok := parser.LookupTitleParseCache(rawTitle); ok {
 		if hit, valid := cached.(TitleInfo); valid {
 			hit.RawTitle = rawTitle
-			return hit
+			return hit, true
 		}
 	}
 
@@ -205,16 +210,40 @@ func ParseMikanTitle(rawTitle string) TitleInfo {
 
 	info.Title = strings.TrimSpace(title)
 	parser.StoreTitleParseCache(rawTitle, info)
-	return info
+	return info, false
+}
+
+func cachedEpisodeMatchesCalendar(cached *parser.CachedTitleResult, episodes []core.Episode) bool {
+	if cached == nil || !parser.ValidEpisodeIdentity(cached.Season, cached.Episode) {
+		return false
+	}
+	if len(episodes) == 0 {
+		return true
+	}
+	for _, ep := range episodes {
+		if ep.Season == cached.Season && ep.Number == cached.Episode {
+			return true
+		}
+	}
+	return false
 }
 
 // ParseMikanTitleAdvanced 在本地正则的基础上，利用放送时间戳与 Bangumi 单集日历进行二阶段零成本对齐
 func ParseMikanTitleAdvanced(rawTitle string, pubDate time.Time, episodes []core.Episode) TitleInfo {
-	info := ParseMikanTitle(rawTitle)
+	info, l1Hit := parseMikanTitleWithCacheStatus(rawTitle)
 	if parser.ExtractEpisodeDetailed(rawTitle).MatchedBy == "custom" {
 		return info
 	}
-	if cached, ok := parser.GetCachedTitleResult(rawTitle); ok && cached.ResolvedBy == "airdate" && len(episodes) == 0 {
+	var (
+		cached *parser.CachedTitleResult
+		ok     bool
+	)
+	if l1Hit {
+		cached, ok = parser.GetCachedTitleResult(rawTitle)
+	} else {
+		cached, ok = parser.GetCachedTitleResultAfterL1Miss(rawTitle)
+	}
+	if ok && cached.ResolvedBy == "airdate" && cachedEpisodeMatchesCalendar(cached, episodes) {
 		info.Season, info.Episode = cached.Season, cached.Episode
 		return info
 	}

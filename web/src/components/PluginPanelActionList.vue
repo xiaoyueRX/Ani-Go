@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 interface PanelAction {
@@ -9,6 +10,7 @@ interface PanelAction {
 }
 interface TaskItem {
   info_hash: string
+  file_id?: string
   name: string
   status: string
   progress: number
@@ -48,6 +50,10 @@ const emit = defineEmits<{
 }>()
 
 const { t, te } = useI18n()
+const showAllStrmItems = ref(false)
+watch(() => props.strmExportResult, () => {
+  showAllStrmItems.value = false
+})
 const label = (value: string) => (props.official && te(value) ? t(value) : value)
 const copy = (key: string) => t('settings.pluginPanel.' + key)
 </script>
@@ -88,7 +94,7 @@ const copy = (key: string) => t('settings.pluginPanel.' + key)
       </div>
       <template v-else-if="result">
         <ul v-if="result.tasks.length" class="divide-y divide-[var(--v2-border)]">
-          <li v-for="task in result.tasks" :key="task.info_hash" class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 py-1.5 min-w-0">
+          <li v-for="task in result.tasks" :key="task.info_hash || task.file_id || task.name" class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 py-1.5 min-w-0">
             <span class="min-w-0 flex-1 break-all [overflow-wrap:anywhere]">{{ task.name || task.info_hash }}</span>
             <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0">
               <span class="whitespace-nowrap">{{ copy('status.' + task.status) }} · {{ task.progress }}%</span>
@@ -116,13 +122,21 @@ const copy = (key: string) => t('settings.pluginPanel.' + key)
       <p v-if="strmNotice" role="status" class="text-emerald-400 break-words">{{ strmNotice }}</p>
       <p v-if="strmError" role="alert" class="text-red-400 break-words">{{ strmError }}</p>
       <ul v-if="strmExportResult && strmExportResult.items.length" class="space-y-1 rounded bg-[var(--v2-surface-2)]/60 p-2 font-mono text-[11px] max-h-60 overflow-y-auto">
-        <li v-for="item in strmExportResult.items.slice(0, 10)" :key="item.cloud_path" class="break-all [overflow-wrap:anywhere]">
+        <li v-for="item in (showAllStrmItems ? strmExportResult.items : strmExportResult.items.slice(0, 10))" :key="item.cloud_path" class="break-all [overflow-wrap:anywhere]">
           <span class="font-semibold">[{{ item.status }}]</span> {{ item.strm_path || item.source_name }}
           <span v-if="item.target_url" class="block break-all [overflow-wrap:anywhere] text-[var(--v2-ink-muted)]">→ {{ item.target_url }}</span>
           <span v-if="item.error" class="block text-red-400 break-words">{{ item.error }}</span>
         </li>
-        <li v-if="strmExportResult.items.length > 10" class="text-[var(--v2-ink-muted)]">
-          {{ t('settings.cloud115.strmMoreItems', { count: strmExportResult.items.length - 10 }) }}
+        <li v-if="strmExportResult.items.length > 10" class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[var(--v2-ink-muted)]">
+          <span v-if="!showAllStrmItems">{{ t('settings.cloud115.strmMoreItems', { count: strmExportResult.items.length - 10 }) }}</span>
+          <button
+            type="button"
+            data-testid="strm-toggle-all-btn"
+            class="v2-btn v2-btn-ghost v2-btn-sm shrink-0 font-sans"
+            @click="showAllStrmItems = !showAllStrmItems"
+          >
+            {{ showAllStrmItems ? t('settings.cloud115.strmCollapseItems') : t('settings.cloud115.strmExpandAll', { total: strmExportResult.items.length }) }}
+          </button>
         </li>
       </ul>
     </div>
