@@ -25,6 +25,7 @@ function session(health, update = {}) {
     vue: { ...vue, onMounted: fn => mounted.push(fn) },
     'vue-router': { useRouter: () => ({}), useRoute: () => ({}) },
     'vue-i18n': { useI18n: () => ({}) },
+    '../composables/useAuth': { useAuth: () => ({ logout() {} }) },
     '../i18n': { __esModule: true, default: { global: { t: (k) => k } }, setAppLocale: async () => {} },
     '../components/v2/LayoutDesktopNav.vue': { __esModule: true, default: {} },
     '../components/v2/LayoutMobileHeader.vue': { __esModule: true, default: {} },

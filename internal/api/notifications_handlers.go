@@ -14,6 +14,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"github.com/xiaoyueRX/Ani-Go/internal/notifier"
 	v2 "github.com/xiaoyueRX/Ani-Go/internal/notifier/v2"
+	"github.com/xiaoyueRX/Ani-Go/internal/notify"
 )
 
 // ============================================================
@@ -287,14 +288,48 @@ func (s *Server) getTemplateManager() *v2.TemplateManager {
 	return v2.NewTemplateManagerWithDB(database.DB)
 }
 
-// handleListNotificationTemplates 获取全部通知模板配置（内置与自定义合并）
+var currentEventDefaultTemplates = map[string]string{
+	notify.EventMediaImported:     "🎉 新番入库：{{.AnimeTitle | default .Title}}\n🎞️ 剧集：第 {{.Episode | default 0}} 集\n📍 路径：{{.NewPath | default .SavePath}}",
+	notify.EventMediaWashed:       "🔄 自动洗版替换：{{.AnimeTitle | default .Title}}\n🎞️ 剧集：第 {{.Episode | default 0}} 集\n📍 新路径：{{.NewPath | default .SavePath}}",
+	notify.EventRelayTransferred:  "🚚 慢种中转回传：{{.Title | default .AnimeTitle}}\n💾 大小：{{.Size | default \"未知\"}}",
+	notify.EventFaultBGMToken401:  "🚨 Bangumi Token 失效 (401)：{{.Title | default \"鉴权失败\"}}\n{{.Content | default \"请在设置页重新授权或更新 BGM UserToken\"}}",
+	notify.EventFaultNotInQB:      "⚠️ 推送种子不在 qB：{{.Name | default .Title}}\n{{.Content | default .Error}}",
+	notify.EventFaultQueueStalled: "⚠️ 队列堵塞 / 死种：{{.Name | default .Title}}\n{{.Content | default .Error}}",
+	notify.EventSystemTest:        "🔔 Ani-Go 测试通知：{{.Title | default \"测试事件\"}}\n{{.Content | default \"如果您收到此消息，说明通知配置正常。\"}}",
+}
+
+// handleListNotificationTemplates 获取全部通知模板配置（扁平 JSON，默认事件集合与 /api/notifications/channels 对齐）
 // GET /api/notifications/templates
 func (s *Server) handleListNotificationTemplates(w http.ResponseWriter, r *http.Request) {
 	tm := s.getTemplateManager()
 	catalog := tm.ListTemplates()
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"code": 0,
-		"data": catalog,
+	eventTypes := notify.AllEventTypes()
+	defaults := make(map[string]string, len(eventTypes))
+	items := make([]v2.TemplateInfo, 0, len(eventTypes)+len(catalog.Items))
+	for _, info := range eventTypes {
+		tmpl := currentEventDefaultTemplates[info.Type]
+		if tmpl == "" {
+			tmpl = "{{.Title}}\n{{.Content}}"
+		}
+		defaults[info.Type] = tmpl
+		items = append(items, v2.TemplateInfo{
+			EventType: info.Type,
+			Channel:   "default",
+			Template:  tmpl,
+			IsCustom:  false,
+		})
+	}
+	for _, it := range catalog.Items {
+		if it.IsCustom {
+			items = append(items, it)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"defaults":        defaults,
+		"custom":          catalog.Custom,
+		"items":           items,
+		"event_types":     eventTypes,
+		"legacy_defaults": catalog.Defaults,
 	})
 }
 

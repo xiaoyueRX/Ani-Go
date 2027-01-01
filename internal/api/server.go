@@ -491,6 +491,10 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /mcp/sse", s.mcpServer.HandleSSE)
 	mux.HandleFunc("POST /mcp/messages", s.mcpServer.HandleMessages)
 	mux.HandleFunc("POST /api/mcp/token/generate", s.handleGenerateMCPToken)
+	// 未匹配 /api/* 路径统一返回 404 JSON（不影响 SPA 回退与未鉴权 401 JSON）
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusNotFound, errorResponse{Error: "接口不存在"})
+	})
 }
 
 // ============================================================

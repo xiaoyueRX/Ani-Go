@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import { Calendar, LayoutGrid, Search, Download, Settings } from 'lucide-vue-next'
 import { loadCurrentVersion, useVersion } from '../composables/useVersion'
+import { useAuth } from '../composables/useAuth'
 import { useLayoutShell } from '../composables/useLayoutShell'
 import { setAppLocale } from '../i18n'
 import LayoutDesktopNav from '../components/v2/LayoutDesktopNav.vue'
@@ -14,8 +15,7 @@ import LayoutMobileBottomNav from '../components/v2/LayoutMobileBottomNav.vue'
 import LayoutAlertBanners from '../components/v2/LayoutAlertBanners.vue'
 import LayoutFloatingOverlays from '../components/v2/LayoutFloatingOverlays.vue'
 
-const router = useRouter(), route = useRoute()
-const { t, locale } = useI18n()
+const route = useRoute(), { t, locale } = useI18n(), { logout: authLogout } = useAuth()
 const username = ref(''), userAvatar = ref(''), avatarBroken = ref(false)
 const isDrawerOpen = ref(false), isUserMenuOpen = ref(false)
 const isDefaultPassword = ref(false), dismissDefaultPasswordAlert = ref(false)
@@ -76,10 +76,7 @@ onMounted(async () => {
   } catch { /* ignore when endpoint unavailable */ }
 })
 
-function logout() {
-  isUserMenuOpen.value = false; isDrawerOpen.value = false
-  localStorage.removeItem('token'); router.push('/login')
-}
+function logout() { isUserMenuOpen.value = false; isDrawerOpen.value = false; authLogout() }
 
 const nav = computed(() => [
   { path: '/schedule', label: t('nav.schedule'), icon: Calendar },
