@@ -190,14 +190,8 @@ func (s *Server) buildCacheStatsResponse() SystemCacheStatsResponse {
 	if dbParserEntries > parserEntryCount {
 		parserEntryCount = dbParserEntries
 	}
+	// 直接使用 parser.GetCacheStats() 返回的真实端到端 Misses（L1/DB 分层指标独立保留）
 	parserMisses := pStats.Misses
-	if pStats.L1Misses > 0 && pStats.DBMisses > 0 {
-		if pStats.DBMisses <= pStats.L1Misses {
-			parserMisses = pStats.L1Misses
-		} else {
-			parserMisses = pStats.DBMisses
-		}
-	}
 	parserStats := CacheLayerStats{
 		Hits:        pStats.Hits,
 		Misses:      parserMisses,

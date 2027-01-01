@@ -950,6 +950,7 @@ export default {
         downloading: '正在下载...',
         restore: '从该备份恢复',
         delete: '删除备份',
+        sensitiveHint: '导出的完整备份文件可能包含通知密钥、Webhook 地址等服务凭据（明文），请妥善保管，切勿公开分享或提交至代码仓库。',
       },
       logs: {
         consoleTitle: '实时运行控制台',

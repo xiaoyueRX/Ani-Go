@@ -39,8 +39,8 @@ func TestPhase90B_CacheStatsKeepsZeroDBFieldsAndAvoidsDoubleCount(t *testing.T) 
 
 	// Case 2: L1 + L2 overlap should not double-count entry_count or misses.
 	parser.StoreTitleParseCache("[ANi] Zero DB - 01.mp4", "ok")
-	_, _ = parser.LookupTitleParseCache("[ANi] Zero DB - 01.mp4") // L1 hit
-	_, _ = parser.GetCachedTitleResult("[ANi] Zero DB - 01.mp4") // L2 miss
+	_, _ = parser.LookupTitleParseCache("[ANi] Zero DB - 01.mp4")          // L1 hit
+	_, _ = parser.GetCachedTitleResultAfterL1Miss("[ANi] Zero DB - 01.mp4") // L2 miss after L1 miss (no double-count)
 	if err := parser.SaveCachedTitleResult("[ANi] Zero DB - 01.mp4", "Zero DB", 1, 1, "ANi", "1080p", 0.9, "regex"); err != nil {
 		t.Fatalf("SaveCachedTitleResult: %v", err)
 	}

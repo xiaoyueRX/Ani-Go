@@ -63,6 +63,25 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleUpdateSettings 批量更新设置
+// reloadDownloader 使用最新配置热替换动态下载器实例（供设置更新与恢复备份共用）
+func (s *Server) reloadDownloader(cfg config.DownloadersConfig) {
+	if dyn, ok := s.downloader.(*downloader.DynamicDownloader); ok && dyn != nil {
+		dyn.Swap(downloader.NewConfigured(cfg))
+	}
+}
+
+// reloadSourceAndMetadata 热重载 Mikan 主域名与常驻 Bangumi Provider 的域名/镜像/Token
+func (s *Server) reloadSourceAndMetadata(mikanDomain string, updateMikan bool, updateBGM bool) {
+	if updateMikan && s.mikanSrc != nil {
+		if trimmed := strings.TrimSpace(mikanDomain); trimmed != "" {
+			s.mikanSrc.SetDomain(trimmed)
+		}
+	}
+	if updateBGM {
+		_ = s.resolveLiveBGMProvider("")
+	}
+}
+
 // PUT /api/settings
 func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	var req settingsRequest
@@ -130,8 +149,8 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 热重载下载器实例（支持切换 qBittorrent/Transmission/Aria2 无需重启）
-	if dyn, ok := s.downloader.(*downloader.DynamicDownloader); ok && changed {
-		dyn.Swap(downloader.NewConfigured(cfg))
+	if changed {
+		s.reloadDownloader(cfg)
 	}
 
 	// 热重载自定义正则规则
@@ -152,18 +171,10 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if mikanDomain, mikanDomainUpdated := req.Settings["MIKAN_DOMAIN"]; mikanDomainUpdated && s.mikanSrc != nil {
-		if trimmed := strings.TrimSpace(mikanDomain); trimmed != "" {
-			s.mikanSrc.SetDomain(trimmed)
-		}
-	}
-
+	mikanDomain, mikanDomainUpdated := req.Settings["MIKAN_DOMAIN"]
 	_, bgmDomainUpdated := req.Settings["BGMTV_DOMAIN"]
 	_, bgmMirrorsUpdated := req.Settings["BGMTV_MIRROR_DOMAINS"]
-	if bgmDomainUpdated || bgmMirrorsUpdated {
-		// 当更新了 Bangumi 域名/镜像配置时，立即热更新常驻 s.md 实例域名
-		_ = s.resolveLiveBGMProvider("")
-	}
+	s.reloadSourceAndMetadata(mikanDomain, mikanDomainUpdated, bgmDomainUpdated || bgmMirrorsUpdated)
 
 	// 若更新了 Bangumi Token（跳过前端掩码回传的精确空串 ""；纯空白如 "   " 表示显式清空），立即热更新 BGM 客户端并触发 Token 健康校验
 	if rawTok, bgmTokenUpdated := req.Settings["BGMTV_USER_TOKEN"]; bgmTokenUpdated && rawTok != "" {

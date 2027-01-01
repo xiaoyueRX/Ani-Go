@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -15,7 +16,10 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 )
 
-const defaultAuthLogFoldWindow = 30 * time.Second
+const (
+	defaultAuthLogFoldWindow     = 30 * time.Second
+	defaultAuthLogFoldMaxEntries = 512
+)
 
 type authLogFoldEntry struct {
 	windowStart time.Time
@@ -23,10 +27,11 @@ type authLogFoldEntry struct {
 }
 
 type authLogFolder struct {
-	mu      sync.Mutex
-	window  time.Duration
-	nowFunc func() time.Time
-	entries map[string]*authLogFoldEntry
+	mu         sync.Mutex
+	window     time.Duration
+	maxEntries int
+	nowFunc    func() time.Time
+	entries    map[string]*authLogFoldEntry
 }
 
 func newAuthLogFolder(window time.Duration) *authLogFolder {
@@ -34,9 +39,10 @@ func newAuthLogFolder(window time.Duration) *authLogFolder {
 		window = defaultAuthLogFoldWindow
 	}
 	return &authLogFolder{
-		window:  window,
-		nowFunc: time.Now,
-		entries: make(map[string]*authLogFoldEntry),
+		window:     window,
+		maxEntries: defaultAuthLogFoldMaxEntries,
+		nowFunc:    time.Now,
+		entries:    make(map[string]*authLogFoldEntry),
 	}
 }
 
@@ -68,6 +74,35 @@ func (f *authLogFolder) shouldLog(remoteAddr, errorKind string) (bool, int) {
 	defer f.mu.Unlock()
 	entry, ok := f.entries[key]
 	if !ok {
+		maxEntries := f.maxEntries
+		if maxEntries <= 0 {
+			maxEntries = defaultAuthLogFoldMaxEntries
+		}
+		if len(f.entries) >= maxEntries {
+			// 先回收过期条目
+			for k, e := range f.entries {
+				if now.Sub(e.windowStart) >= f.window {
+					delete(f.entries, k)
+				}
+			}
+			// 若仍达到上限，淘汰最旧键
+			for len(f.entries) >= maxEntries {
+				var oldestKey string
+				var oldestTime time.Time
+				first := true
+				for k, e := range f.entries {
+					if first || e.windowStart.Before(oldestTime) {
+						oldestKey = k
+						oldestTime = e.windowStart
+						first = false
+					}
+				}
+				if first {
+					break
+				}
+				delete(f.entries, oldestKey)
+			}
+		}
 		f.entries[key] = &authLogFoldEntry{windowStart: now}
 		return true, 0
 	}
@@ -200,23 +235,75 @@ func AuthMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// ProxyHeadersMiddleware 处理反向代理转发的头信息
-// 通过 X-Forwarded-For / X-Forwarded-Proto / X-Forwarded-Host 传递原始请求信息
-func ProxyHeadersMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" {
-			r.URL.Scheme = proto
+func parseTrustedProxyCIDRs(raw string) []*net.IPNet {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var out []*net.IPNet
+	for _, part := range strings.Split(raw, ",") {
+		p := strings.TrimSpace(part)
+		if p == "" {
+			continue
 		}
-		if host := r.Header.Get("X-Forwarded-Host"); host != "" {
-			r.Host = host
+		if strings.Contains(p, "/") {
+			if _, cidr, err := net.ParseCIDR(p); err == nil {
+				out = append(out, cidr)
+			}
+			continue
 		}
+		if ip := net.ParseIP(p); ip != nil {
+			bits := 128
+			if ip4 := ip.To4(); ip4 != nil {
+				ip = ip4
+				bits = 32
+			}
+			out = append(out, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+		}
+	}
+	return out
+}
 
-		realIP := r.Header.Get("X-Forwarded-For")
-		if realIP == "" {
-			realIP = r.Header.Get("X-Real-IP")
+func isTrustedProxyAddr(remoteAddr string, extraCIDRs []*net.IPNet) bool {
+	host := extractClientHost(remoteAddr)
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() {
+		return true
+	}
+	for _, cidr := range extraCIDRs {
+		if cidr != nil && cidr.Contains(ip) {
+			return true
 		}
-		if realIP != "" {
-			r.RemoteAddr = realIP
+	}
+	return false
+}
+
+// ProxyHeadersMiddleware 处理反向代理转发的头信息
+// 仅当直连 RemoteAddr 属于可信代理（回环/私网/链路本地或 TRUSTED_PROXIES 配置网段）时采信转发头，
+// 防止公网直连客户端伪造 X-Forwarded-For / X-Real-IP 绕过限流。
+func ProxyHeadersMiddleware(next http.Handler) http.Handler {
+	extraCIDRs := parseTrustedProxyCIDRs(os.Getenv("TRUSTED_PROXIES"))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isTrustedProxyAddr(r.RemoteAddr, extraCIDRs) {
+			if proto := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); proto != "" {
+				r.URL.Scheme = proto
+			}
+			if host := strings.TrimSpace(r.Header.Get("X-Forwarded-Host")); host != "" {
+				r.Host = host
+			}
+
+			realIP := ""
+			if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+				realIP = strings.TrimSpace(strings.Split(xff, ",")[0])
+			}
+			if realIP == "" {
+				realIP = strings.TrimSpace(r.Header.Get("X-Real-IP"))
+			}
+			if realIP != "" {
+				r.RemoteAddr = realIP
+			}
 		}
 
 		next.ServeHTTP(w, r)

@@ -464,12 +464,6 @@ const currentTabSections = computed<SectionDef[]>(() => {
   return sectionsByTab.value[activeTab.value] || []
 })
 
-watch(() => isPluginActive('extended-notifiers'), (active) => {
-  if (!active && activeTab.value === 'notify') {
-    activeTab.value = 'plugins'
-  }
-})
-
 
 
 function getVal(key: string): string {

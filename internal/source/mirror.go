@@ -38,10 +38,10 @@ func (m *MikanSource) MirrorDomains() []string {
 	out := make([]string, 0, 1+len(mirrorDomains))
 	seen := make(map[string]bool)
 	for _, d := range append([]string{domain}, mirrorDomains...) {
-		trimmed := strings.TrimSpace(d)
-		if trimmed != "" && !seen[trimmed] {
-			seen[trimmed] = true
-			out = append(out, trimmed)
+		normalized := strings.ToLower(strings.TrimSpace(d))
+		if normalized != "" && !seen[normalized] {
+			seen[normalized] = true
+			out = append(out, normalized)
 		}
 	}
 	return out
@@ -58,13 +58,14 @@ func (m *MikanSource) TestLatency(ctx context.Context) []MirrorLatency {
 	domains = append(domains, domain)
 	domains = append(domains, mirrorDomains...)
 
-	// 去重
+	// 归一化并去重
 	seen := make(map[string]bool)
 	unique := make([]string, 0, len(domains))
 	for _, d := range domains {
-		if !seen[d] {
-			seen[d] = true
-			unique = append(unique, d)
+		normalized := strings.ToLower(strings.TrimSpace(d))
+		if normalized != "" && !seen[normalized] {
+			seen[normalized] = true
+			unique = append(unique, normalized)
 		}
 	}
 
@@ -149,12 +150,12 @@ func (m *MikanSource) tryMirrors(ctx context.Context, path string) (*http.Respon
 	m.mu.RUnlock()
 
 	domains := make([]string, 0, 1+len(mirrorDomains))
-	if domain != "" {
-		domains = append(domains, domain)
-	}
-	for _, d := range mirrorDomains {
-		if d != domain {
-			domains = append(domains, d)
+	seen := make(map[string]bool)
+	for _, raw := range append([]string{domain}, mirrorDomains...) {
+		normalized := strings.ToLower(strings.TrimSpace(raw))
+		if normalized != "" && !seen[normalized] {
+			seen[normalized] = true
+			domains = append(domains, normalized)
 		}
 	}
 

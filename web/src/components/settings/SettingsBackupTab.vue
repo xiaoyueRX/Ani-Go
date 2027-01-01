@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, Database, Upload, Trash2, Sparkles, RotateCcw, Loader2 } from 'lucide-vue-next'
+import { Download, Database, Upload, Trash2, Sparkles, RotateCcw, Loader2, ShieldAlert } from 'lucide-vue-next'
 import SettingsMigrateModal from './SettingsMigrateModal.vue'
 defineProps<{ ctx: any }>()
 </script>
@@ -41,6 +41,15 @@ defineProps<{ ctx: any }>()
             <span>{{ ctx.creatingBackup ? $t('settings.backup.creating') : $t('settings.backup.createNow') }}</span>
           </button>
         </div>
+      </div>
+
+      <div
+        role="note"
+        data-testid="backup-sensitive-hint"
+        class="flex items-start gap-2.5 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-300/95 leading-relaxed"
+      >
+        <ShieldAlert :size="15" class="shrink-0 mt-0.5 text-amber-400" />
+        <span>{{ $t('settings.backup.sensitiveHint') }}</span>
       </div>
 
       <div class="overflow-x-auto overscroll-x-contain touch-pan-x border border-[var(--v2-border)] rounded-xl">

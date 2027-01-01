@@ -950,6 +950,7 @@ export default {
         downloading: 'Downloading...',
         restore: 'Restore from this backup',
         delete: 'Delete backup',
+        sensitiveHint: 'Exported backup archives may contain plaintext service credentials such as notification keys and webhook URLs. Store them securely and never share them publicly or commit them to a repository.',
       },
       logs: {
         consoleTitle: 'Live Runtime Console',

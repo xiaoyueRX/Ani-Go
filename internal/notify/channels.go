@@ -739,7 +739,11 @@ func (p *barkPlugin) Send(ctx context.Context, client *http.Client, cfg map[stri
 		return err
 	}
 
-	status, respBody, err := doJSONPost(ctx, client, pushURL, rawBody, nil, pushURL)
+	secrets := []string{pushURL}
+	if dk := configString(cfg, "device_key"); dk != "" {
+		secrets = append(secrets, dk)
+	}
+	status, respBody, err := doJSONPost(ctx, client, pushURL, rawBody, nil, secrets...)
 	if err != nil {
 		return fmt.Errorf("bark 推送失败: %w", err)
 	}

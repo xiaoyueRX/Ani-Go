@@ -803,7 +803,7 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 同步热重载内存状态：自定义正则、通知管理器、定时备份计划与轮询周期
+	// 同步热重载内存状态：自定义正则、通知管理器、下载器、Mikan/Bangumi 实例、定时备份计划与轮询周期
 	if err := loadCustomPatternsFromDB(); err != nil {
 		log.Printf("⚠️  恢复备份后重载自定义正则失败: %v", err)
 	}
@@ -811,6 +811,14 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 		s.notifyMgr.ReloadNotifiers(notifier.BuildAllNotifiersFromSettingsAndEnv())
 		if err := s.notifyMgr.ReloadTemplates(); err != nil {
 			log.Printf("⚠️  恢复备份后重载通知模板失败: %v", err)
+		}
+	}
+	if database.DB != nil {
+		if vals, err := settingValues(database.DB.WithContext(r.Context())); err != nil {
+			log.Printf("⚠️  恢复备份后读取设置失败: %v", err)
+		} else {
+			s.reloadDownloader(configuredDownloaders(vals))
+			s.reloadSourceAndMetadata(vals["MIKAN_DOMAIN"], true, true)
 		}
 	}
 	if s.backupManager != nil {
@@ -873,5 +881,7 @@ func (s *Server) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", name))
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeFile(w, r, filePath)
 }
