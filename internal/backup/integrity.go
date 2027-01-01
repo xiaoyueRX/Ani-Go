@@ -11,11 +11,12 @@ const archiveFormat = 1
 
 // 对快照的原始 JSON 字段计算摘要。恢复时使用原始字段，模型将来增加字段也能验证旧文件。
 type archiveBody[T, U, V any] struct {
-	Timestamp     string `json:"timestamp"`
-	Version       string `json:"version"`
-	Settings      T      `json:"settings"`
-	Subscriptions U      `json:"subscriptions"`
-	Episodes      V      `json:"episodes,omitempty"`
+	Timestamp            string          `json:"timestamp"`
+	Version              string          `json:"version"`
+	Settings             T               `json:"settings"`
+	Subscriptions        U               `json:"subscriptions"`
+	NotificationChannels json.RawMessage `json:"notification_channels,omitempty"`
+	Episodes             V               `json:"episodes,omitempty"`
 }
 
 func archiveDigest(body any) (string, error) {

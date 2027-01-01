@@ -45,6 +45,7 @@ const core = useSettingsCore({
 })
 const integrations = useSettingsIntegrations({
   t, locale, settings, activeTab, error: core.error, saved: core.saved, getVal: core.getVal, setVal: core.setVal,
+  fetchSettings: core.fetchSettings, fetchCustomRegex: core.fetchCustomRegex,
 })
 isPluginActiveRef = integrations.isPluginActive
 

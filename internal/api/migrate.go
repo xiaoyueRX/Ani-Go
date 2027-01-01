@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -125,6 +126,11 @@ func (s *Server) handleMigrateData(w http.ResponseWriter, r *http.Request) {
 
 	stats, err := migrate.MigrateFromPath(sourcePath)
 	if err != nil {
+		if errors.Is(err, migrate.ErrInvalidInput) {
+			log.Printf("⚠️  数据迁移输入格式无效: %v", err)
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "迁移文件格式无效: " + err.Error()})
+			return
+		}
 		log.Printf("❌ 数据迁移失败: %v", err)
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "迁移失败: " + err.Error()})
 		return

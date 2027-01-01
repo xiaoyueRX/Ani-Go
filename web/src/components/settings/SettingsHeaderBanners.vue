@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, X } from 'lucide-vue-next'
+import { Check, X, CheckCircle2, AlertCircle } from 'lucide-vue-next'
 
 defineProps<{
   currentVersion: string

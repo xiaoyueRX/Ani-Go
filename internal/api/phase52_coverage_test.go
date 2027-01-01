@@ -593,8 +593,8 @@ func TestPhase52MigrateDataAndMultipartBranches(t *testing.T) {
 	req = httptest.NewRequest(http.MethodPost, "/api/migrate", &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	srv.handleMigrateData(rec, req)
-	if rec.Code != http.StatusOK && rec.Code != http.StatusInternalServerError {
-		t.Fatalf("expected 200 or 500 for json upload, got %d: %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid json upload, got %d: %s", rec.Code, rec.Body.String())
 	}
 
 	// 6. JSON path outside data/ -> 403 (relative & absolute)

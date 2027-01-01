@@ -513,6 +513,7 @@ export default {
       syncCleanup: {
         title: 'Bangumi 同步与清旧种',
         desc: '实时守护 Bangumi 令牌有效性，热切换外部媒体服务器双向点格子，并按安全路径防线自动清理看完或超期旧种',
+        toggleTokenVisibility: '切换令牌可见性',
         bgmStatusValid: 'Token 有效',
         bgmStatusValidUser: 'Token 有效 ({user})',
         bgmStatusExpired: 'Token 已失效 (401)',
@@ -1201,7 +1202,10 @@ export default {
       new: '新增订阅',
       retry: '重试',
       supplementAll: '全量补全',
+      supplementTriggered: '已触发立即补全扫描',
+      supplementAllTriggered: '已触发全量补全扫描',
       mergeCollections: 'TMDB 系列归并',
+      mergeCollectionsDesc: '自动将同属一个 TMDB 系列的跨季订阅合并归类',
       mergeCollectionsSuccess: '已成功归并 {count} 个系列订阅',
       mergeCollectionsNoChanges: '未检测到需要归并的同系列订阅',
       batchDelete: '批量删除',
@@ -1577,6 +1581,7 @@ export default {
         title: '网络故障',
       },
       empty: {
+        all: '暂无下载任务',
         title: '队列为空',
         desc: '当前没有活跃的下载。订阅的番剧在发布新剧集后会自动出现在这里。',
       },

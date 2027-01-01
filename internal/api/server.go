@@ -26,6 +26,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"github.com/xiaoyueRX/Ani-Go/internal/mcp"
+	"github.com/xiaoyueRX/Ani-Go/internal/notifier"
 	"github.com/xiaoyueRX/Ani-Go/internal/notifier/v2"
 	"github.com/xiaoyueRX/Ani-Go/internal/notify"
 	"github.com/xiaoyueRX/Ani-Go/internal/organizer"
@@ -520,14 +521,91 @@ type errorResponse struct {
 // 认证处理器
 // ============================================================
 
+const (
+	loginMaxBodyBytes    = 64 << 10
+	loginRateLimitWindow = time.Minute
+	loginRateLimitMax    = 20
+)
+
+type loginRateLimiter struct {
+	mu       sync.Mutex
+	attempts map[string][]time.Time
+}
+
+var defaultLoginLimiter = &loginRateLimiter{
+	attempts: make(map[string][]time.Time),
+}
+
+func (l *loginRateLimiter) allow(ip string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cutoff := now.Add(-loginRateLimitWindow)
+	// 周期性清理过期 IP 记录，避免内存长期增长
+	if len(l.attempts) > 512 {
+		for k, ts := range l.attempts {
+			var kept []time.Time
+			for _, t := range ts {
+				if t.After(cutoff) {
+					kept = append(kept, t)
+				}
+			}
+			if len(kept) == 0 {
+				delete(l.attempts, k)
+			} else {
+				l.attempts[k] = kept
+			}
+		}
+	}
+	prev := l.attempts[ip]
+	kept := prev[:0]
+	for _, t := range prev {
+		if t.After(cutoff) {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) >= loginRateLimitMax {
+		l.attempts[ip] = kept
+		return false
+	}
+	l.attempts[ip] = append(kept, now)
+	return true
+}
+
+func resetLoginRateLimiter() {
+	defaultLoginLimiter.mu.Lock()
+	defaultLoginLimiter.attempts = make(map[string][]time.Time)
+	defaultLoginLimiter.mu.Unlock()
+}
+
+func clientIPFromRequest(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr)); err == nil && host != "" {
+		return host
+	}
+	if ip := strings.TrimSpace(r.RemoteAddr); ip != "" {
+		return ip
+	}
+	return "unknown"
+}
+
 func handleLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, errorResponse{Error: "仅支持 POST"})
 		return
 	}
 
+	if !defaultLoginLimiter.allow(clientIPFromRequest(r), time.Now()) {
+		writeJSON(w, http.StatusTooManyRequests, errorResponse{Error: "登录尝试过于频繁，请稍后再试"})
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, loginMaxBodyBytes)
 	var req loginRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, errorResponse{Error: "请求体过大"})
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "请求格式错误"})
 		return
 	}
@@ -725,7 +803,26 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{"message": "恢复成功，建议重启服务生效"})
+	// 同步热重载内存状态：自定义正则、通知管理器、定时备份计划与轮询周期
+	if err := loadCustomPatternsFromDB(); err != nil {
+		log.Printf("⚠️  恢复备份后重载自定义正则失败: %v", err)
+	}
+	if s.notifyMgr != nil {
+		s.notifyMgr.ReloadNotifiers(notifier.BuildAllNotifiersFromSettingsAndEnv())
+		if err := s.notifyMgr.ReloadTemplates(); err != nil {
+			log.Printf("⚠️  恢复备份后重载通知模板失败: %v", err)
+		}
+	}
+	if s.backupManager != nil {
+		if err := s.backupManager.ReloadSchedule(); err != nil {
+			log.Printf("⚠️  恢复备份后重载定时备份计划失败: %v", err)
+		}
+	}
+	if s.reloadIntervals != nil {
+		s.reloadIntervals()
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"message": "恢复成功，已同步刷新运行时配置"})
 }
 
 // handleDeleteBackup 删除备份文件

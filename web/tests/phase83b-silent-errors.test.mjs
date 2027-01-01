@@ -23,6 +23,7 @@ function loadTranspiledTs(relPath, mocks = {}, globals = {}) {
   const modExports = {}
   const customRequire = (spec) => {
     if (Object.prototype.hasOwnProperty.call(mocks, spec)) return mocks[spec]
+    if (spec === './useAuth') return { useAuth: () => ({ setToken() {}, logout() {} }) }
     return require(spec)
   }
   runInNewContext(outputText, {

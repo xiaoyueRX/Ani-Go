@@ -10,12 +10,13 @@ import (
 	"io"
 	"time"
 
+	"github.com/xiaoyueRX/Ani-Go/internal/config"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"gorm.io/gorm"
 )
 
 type snapshotCounts struct {
-	settings, subscriptions, episodes int
+	settings, subscriptions, episodes, notificationChannels int
 }
 
 // 同一条 JSON 值只编码一次。v1 摘要取紧凑字节，归档本身保留缩进。
@@ -74,7 +75,7 @@ func (m *BackupManager) writeSnapshot(tx *gorm.DB, file io.Writer, includeEpisod
 		name  string
 		value any
 	}{
-		{"timestamp", now.Format(time.RFC3339)}, {"version", "v0.5.0"}, {"settings", settings},
+		{"timestamp", now.Format(time.RFC3339)}, {"version", config.AppVersion}, {"settings", settings},
 	} {
 		key := fmt.Sprintf("%q", field.name)
 		if i > 0 {
@@ -87,6 +88,9 @@ func (m *BackupManager) writeSnapshot(tx *gorm.DB, file io.Writer, includeEpisod
 	}
 	var err error
 	counts.subscriptions, err = writeSnapshotRows[database.Subscription](tx, &w, "subscriptions", false)
+	if err == nil {
+		counts.notificationChannels, err = writeNotificationChannelsSnapshot(tx, &w)
+	}
 	if err == nil && includeEpisodes {
 		counts.episodes, err = writeSnapshotRows[database.Episode](tx, &w, "episodes", true)
 	}
@@ -97,6 +101,42 @@ func (m *BackupManager) writeSnapshot(tx *gorm.DB, file io.Writer, includeEpisod
 	w.digest.Write([]byte("}\n"))
 	fmt.Fprintf(w.file, ",\n  \"sha256\": \"%x\"\n}\n", w.digest.Sum(nil))
 	return counts, w.file.Flush()
+}
+
+func writeNotificationChannelsSnapshot(tx *gorm.DB, w *snapshotWriter) (int, error) {
+	if !tx.Migrator().HasTable(&database.NotificationChannel{}) {
+		return 0, nil
+	}
+	var rows []database.NotificationChannel
+	if err := tx.Order("id ASC").Find(&rows).Error; err != nil {
+		return 0, err
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	const key = `"notification_channels"`
+	w.syntax(","+key+":[", ",\n  "+key+": [")
+	for i, ch := range rows {
+		if i > 0 {
+			w.syntax(",", ",")
+		}
+		w.file.WriteString("\n    ")
+		dto := BackupNotificationChannel{
+			ID:         ch.ID,
+			Name:       ch.Name,
+			Type:       ch.Type,
+			Enabled:    ch.Enabled,
+			ConfigJSON: ch.ConfigJSON,
+			EventsJSON: ch.EventsJSON,
+			CreatedAt:  ch.CreatedAt,
+			UpdatedAt:  ch.UpdatedAt,
+		}
+		if err := w.value(&dto, "    "); err != nil {
+			return i, err
+		}
+	}
+	w.syntax("]", "\n  ]")
+	return len(rows), nil
 }
 
 func writeSnapshotRows[T any](tx *gorm.DB, w *snapshotWriter, name string, omitEmpty bool) (int, error) {

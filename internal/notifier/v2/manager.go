@@ -946,14 +946,60 @@ type ChannelStatDTO struct {
 	Failed  int64 `json:"failed"`
 }
 
+// channelFilterAliasGroups 定义通知渠道的标准小写枚举及历史中文/旧别名映射。
+// 任一输入值命中同组内任意别名时，查询时均使用 LOWER(channel) IN (...) 匹配整组。
+var channelFilterAliasGroups = [][]string{
+	{"telegram", "tg"},
+	{"dingtalk", "钉钉"},
+	{"wecom", "企业微信"},
+	{"feishu", "飞书"},
+	{"onebot", "qq(onebot)"},
+	{"wechat", "微信"},
+	{"bark"},
+	{"serverchan", "server酱"},
+	{"gotify"},
+	{"ntfy"},
+	{"pushover"},
+	{"webhook"},
+	{"discord"},
+	{"slack"},
+	{"email", "邮件"},
+	{"matrix"},
+	{"line"},
+	{"whatsapp"},
+	{"signal"},
+	{"qqbot", "qq_bot", "qq机器人"},
+}
+
+var channelFilterAliasLookup = func() map[string][]string {
+	m := make(map[string][]string, 48)
+	for _, group := range channelFilterAliasGroups {
+		for _, alias := range group {
+			m[strings.ToLower(alias)] = group
+		}
+	}
+	return m
+}()
+
+func normalizeChannelFilterAliases(raw string) []string {
+	norm := strings.ToLower(strings.TrimSpace(raw))
+	if norm == "" || norm == "all" {
+		return nil
+	}
+	if aliases, ok := channelFilterAliasLookup[norm]; ok {
+		return aliases
+	}
+	return []string{norm}
+}
+
 // GetNotificationLogs 分页查询通知日志
 func GetNotificationLogs(filter NotificationLogFilter) (int64, []database.NotificationLog, error) {
 	if database.DB == nil {
 		return 0, nil, fmt.Errorf("数据库未初始化")
 	}
 	query := database.DB.Model(&database.NotificationLog{})
-	if filter.Channel != "" && filter.Channel != "all" {
-		query = query.Where("channel = ?", filter.Channel)
+	if aliases := normalizeChannelFilterAliases(filter.Channel); len(aliases) > 0 {
+		query = query.Where("LOWER(channel) IN ?", aliases)
 	}
 	if filter.Status != "" && filter.Status != "all" {
 		query = query.Where("status = ?", filter.Status)

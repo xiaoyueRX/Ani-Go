@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,6 +52,9 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if sensitiveSetting(setting.Key) {
+			if strings.TrimSpace(val) == "" {
+				continue
+			}
 			val = ""
 		}
 		result[setting.Key] = val
@@ -184,9 +188,45 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "设置已更新"})
 }
 
+var logRedactionRules = []struct {
+	re   *regexp.Regexp
+	repl string
+}{
+	// Query / key-value credentials: access_token=, token=, api_key=, apikey=, secret=, password=, key= (in URL query)
+	{regexp.MustCompile(`(?i)\b(access_token|api_key|apikey|token|secret|password|passwd)(\s*[=:]\s*)([^\s&'",;\]}]+)`), `${1}${2}[REDACTED]`},
+	{regexp.MustCompile(`(?i)([?&]key=)([^&\s"'\]}]+)`), `${1}[REDACTED]`},
+	// Bearer authorization tokens
+	{regexp.MustCompile(`(?i)\b(Bearer\s+)([A-Za-z0-9._~+/=-]{6,})`), `${1}[REDACTED]`},
+	// Common webhook / bot credential path segments
+	{regexp.MustCompile(`(https?://api\.telegram\.org/bot)([^/\s"'?]+)`), `${1}[REDACTED]`},
+	{regexp.MustCompile(`(https?://(?:discord\.com|discordapp\.com)/api/webhooks/\d+/)([^\s"'?]+)`), `${1}[REDACTED]`},
+	{regexp.MustCompile(`(https?://hooks\.slack\.com/services/)([^\s"'?]+)`), `${1}[REDACTED]`},
+	{regexp.MustCompile(`(https?://open\.feishu\.cn/open-apis/bot/v2/hook/)([^\s"'?]+)`), `${1}[REDACTED]`},
+	{regexp.MustCompile(`(https?://api\.day\.app/)([^/\s"'?]+)`), `${1}[REDACTED]`},
+	{regexp.MustCompile(`(https?://sctapi\.ftqq\.com/)([^/\s"'?.]+)(\.send)`), `${1}[REDACTED]${3}`},
+}
+
+func sanitizeLogLine(line string) string {
+	for _, rule := range logRedactionRules {
+		line = rule.re.ReplaceAllString(line, rule.repl)
+	}
+	return line
+}
+
+func sanitizeLogLines(lines []string) []string {
+	if len(lines) == 0 {
+		return lines
+	}
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		out[i] = sanitizeLogLine(line)
+	}
+	return out
+}
+
 // handleGetLogs 读取系统日志尾部，默认返回最近 100 行。
 // 响应字段说明：
-//   - lines: 最近至多 limit 行日志内容；
+//   - lines: 最近至多 limit 行日志内容（返回前执行轻量凭据脱敏）；
 //   - total: 本次尾部扫描窗口内的总行数（truncated 为 false 时等于文件真实总行数，truncated 为 true 时仅为已读取尾部窗口内的行数，并非全文件总行数）；
 //   - truncated: 若未读到文件开头（pos > 0），为 true，表示存在更早的未扫描日志。
 // GET /api/logs?lines=50
@@ -218,7 +258,7 @@ func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 
 	recent, total, truncated := readLogTail(f, lines)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"lines":     recent,
+		"lines":     sanitizeLogLines(recent),
 		"total":     total,
 		"truncated": truncated,
 	})

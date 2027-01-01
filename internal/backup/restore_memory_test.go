@@ -30,7 +30,13 @@ func TestRestoreReorderedArchiveWithUnknownEpisodeFields(t *testing.T) {
 			if err := database.DB.Create(&database.Setting{Key: "marker", Value: "本机旧值"}).Error; err != nil {
 				t.Fatal(err)
 			}
-			body := archiveBody[json.RawMessage, json.RawMessage, json.RawMessage]{stamp, "future", settings, subs, json.RawMessage(tc.episodes)}
+			body := archiveBody[json.RawMessage, json.RawMessage, json.RawMessage]{
+				Timestamp:     stamp,
+				Version:       "future",
+				Settings:      settings,
+				Subscriptions: subs,
+				Episodes:      json.RawMessage(tc.episodes),
+			}
 			sum, err := archiveDigest(body)
 			if err != nil {
 				t.Fatal(err)

@@ -24,6 +24,7 @@ function loadTranspiledTs(relPath, mocks = {}, globals = {}) {
   const modExports = {}
   const customRequire = (spec) => {
     if (Object.prototype.hasOwnProperty.call(mocks, spec)) return mocks[spec]
+    if (spec === './useAuth') return { useAuth: () => ({ setToken() {}, logout() {} }) }
     return require(spec)
   }
   runInNewContext(outputText, {
@@ -195,7 +196,7 @@ test('Phase 70B P1-2: 剪贴板复制支持 execCommand 降级，失败时绝不
   assert.equal(saved.value, true)
   assert.equal(await integrations.copyAllLogs(), true)
   assert.deepEqual(toasts, [
-    { msg: 'settings.copied', type: 'success' },
+    { msg: 'settings.p10.copiedClipboard', type: 'success' },
     { msg: 'settings.p10.allLogsCopied', type: 'success' },
   ])
 })

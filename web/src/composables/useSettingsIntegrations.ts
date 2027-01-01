@@ -15,10 +15,12 @@ export interface UseSettingsIntegrationsOptions {
   saved: Ref<boolean>
   getVal: (key: string) => string
   setVal: (key: string, val: string) => void
+  fetchSettings?: (force?: boolean) => Promise<void>
+  fetchCustomRegex?: () => Promise<void>
 }
 
 export function useSettingsIntegrations(options: UseSettingsIntegrationsOptions) {
-  const { t, locale, settings, activeTab, error, saved, getVal, setVal } = options
+  const { t, locale, settings, activeTab, error, saved, getVal, setVal, fetchSettings, fetchCustomRegex } = options
 
 // AI 模型列表
 const modelLoading = ref(false)
@@ -188,7 +190,7 @@ async function copyText(text: string) {
   if (copied) {
     saved.value = true
     setTimeout(() => { saved.value = false }, 2000)
-    window.showToast?.(t('settings.copied') || t('settings.p10.copiedClipboard'), 'success')
+    window.showToast?.(t('settings.p10.copiedClipboard'), 'success')
   } else {
     window.showToast?.(t('settings.p10.copyFailed'), 'error')
   }
@@ -638,7 +640,11 @@ async function restoreBackup(name: string) {
     saved.value = true
     window.showToast?.(t('settings.p10.restoreSuccessAlert'), 'success')
     setTimeout(() => { saved.value = false }, 2500)
-    await fetchBackupList()
+    await Promise.all([
+      fetchBackupList(),
+      fetchSettings?.(true),
+      fetchCustomRegex?.(),
+    ])
   } catch (e: any) {
     const msg = e.response?.data?.error || t('settings.p10.restoreBackupFailed')
     error.value = msg

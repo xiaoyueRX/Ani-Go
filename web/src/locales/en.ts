@@ -513,6 +513,7 @@ export default {
       syncCleanup: {
         title: 'Bangumi Sync & Old-Seed Cleanup',
         desc: 'Monitor Bangumi token health, hot-switch media server adapters for bidirectional watch sync, and safely clean watched or aged qBittorrent seeds',
+        toggleTokenVisibility: 'Toggle token visibility',
         bgmStatusValid: 'Token Valid',
         bgmStatusValidUser: 'Token Valid ({user})',
         bgmStatusExpired: 'Token Expired (401)',
@@ -1201,7 +1202,10 @@ export default {
       new: 'New Entry',
       retry: 'Retry',
       supplementAll: 'Supplement All',
+      supplementTriggered: 'Supplement scan triggered',
+      supplementAllTriggered: 'Full supplement scan triggered',
       mergeCollections: 'Merge Collections',
+      mergeCollectionsDesc: 'Automatically group multi-season subscriptions under the same TMDB collection',
       mergeCollectionsSuccess: 'Successfully merged {count} subscriptions into collections',
       mergeCollectionsNoChanges: 'No unmerged collections found',
       batchDelete: 'Batch Delete',
@@ -1577,6 +1581,7 @@ export default {
         title: 'Network Failure',
       },
       empty: {
+        all: 'No download tasks',
         title: 'Queue is Empty',
         desc: 'There are no active downloads at the moment. Subscribed anime will automatically appear here once new episodes are released.',
       },

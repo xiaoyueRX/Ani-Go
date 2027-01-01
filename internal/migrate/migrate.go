@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -17,6 +18,9 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
 	"gorm.io/gorm"
 )
+
+// ErrInvalidInput 表示客户端上传或提供的迁移文件格式非法、损坏或不受支持（HTTP 400）。
+var ErrInvalidInput = errors.New("invalid migration input")
 
 // SourceType 源数据类型
 type SourceType string
@@ -75,7 +79,7 @@ func (abEpisode) TableName() string { return "episode" }
 // MigrateFrom 从源数据库迁移数据，自动检测格式
 func MigrateFrom(sourceDB *gorm.DB) (*Stats, error) {
 	if detectSource(sourceDB) != SourceAutoBangumi {
-		return nil, fmt.Errorf("不支持此 SQLite 结构，需要 AutoBangumi 的 anime 和 episode 表")
+		return nil, fmt.Errorf("%w: 不支持此 SQLite 结构，需要 AutoBangumi 的 anime 和 episode 表", ErrInvalidInput)
 	}
 	var shows []abAnime
 	var episodes []abEpisode
@@ -85,7 +89,7 @@ func MigrateFrom(sourceDB *gorm.DB) (*Stats, error) {
 		}
 		return tx.Find(&episodes).Error
 	}); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: 读取源 SQLite 失败: %v", ErrInvalidInput, err)
 	}
 	return writeMigration(func(tx *gorm.DB, st *Stats) error {
 		return migrateAutoBangumi(tx, st, shows, episodes)
@@ -111,7 +115,7 @@ func writeMigration(write func(*gorm.DB, *Stats) error) (*Stats, error) {
 // importSubscription 返回匹配的目标订阅，不覆盖用户对现有记录的修改。
 func importSubscription(tx *gorm.DB, st *Stats, sub database.Subscription) (uint, error) {
 	if strings.TrimSpace(sub.TitleCN) == "" {
-		return 0, fmt.Errorf("订阅缺少标题")
+		return 0, fmt.Errorf("%w: 订阅缺少标题", ErrInvalidInput)
 	}
 	if sub.Season <= 0 {
 		sub.Season = 1
@@ -167,7 +171,7 @@ func migrateAutoBangumi(tx *gorm.DB, st *Stats, shows []abAnime, episodes []abEp
 	for _, e := range episodes {
 		id, ok := ids[e.AnimeID]
 		if !ok {
-			return fmt.Errorf("剧集 %s 找不到源订阅 %d", e.Title, e.AnimeID)
+			return fmt.Errorf("%w: 剧集 %s 找不到源订阅 %d", ErrInvalidInput, e.Title, e.AnimeID)
 		}
 		ep := database.Episode{SubscriptionID: id, Season: e.Season, Number: e.EpisodeNumber, Title: e.Title, Status: mapABEpisodeStatus(e.Status), TorrentHash: e.TorrentHash, TorrentURL: e.TorrentURL, OriginalName: e.TorrentName, FileSize: e.FileSize}
 		if ep.Season == 0 {
@@ -251,7 +255,7 @@ func MigrateFromPath(sourcePath string) (*Stats, error) {
 		u := url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}
 		sourceDB, err := gorm.Open(sqlite.Open(u.String()), &gorm.Config{})
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: 打开 SQLite 文件失败: %v", ErrInvalidInput, err)
 		}
 		sqlDB, err := sourceDB.DB()
 		if err != nil {
@@ -267,23 +271,23 @@ func MigrateFromPath(sourcePath string) (*Stats, error) {
 		}
 		z, err := zip.NewReader(f, info.Size())
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: 无效的 ZIP 备份文件: %v", ErrInvalidInput, err)
 		}
 		var manifest *zip.File
 		for _, file := range z.File {
 			if file.Name == "ani.v2.json" {
 				if manifest != nil {
-					return nil, fmt.Errorf("备份中有重复的 ani.v2.json")
+					return nil, fmt.Errorf("%w: 备份中有重复的 ani.v2.json", ErrInvalidInput)
 				}
 				manifest = file
 			}
 		}
 		if manifest == nil {
-			return nil, fmt.Errorf("未找到 ani-rss 订阅清单 ani.v2.json")
+			return nil, fmt.Errorf("%w: 未找到 ani-rss 订阅清单 ani.v2.json", ErrInvalidInput)
 		}
 		entry, err := manifest.Open()
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%w: 无法读取 ani.v2.json: %v", ErrInvalidInput, err)
 		}
 		defer entry.Close()
 		return migrateAniRSS(entry)
@@ -299,7 +303,7 @@ func migrateAniRSS(r io.Reader) (*Stats, error) {
 		return nil, err
 	}
 	if len(data) > maxSize {
-		return nil, fmt.Errorf("订阅清单超过 50 MiB")
+		return nil, fmt.Errorf("%w: 订阅清单超过 50 MiB", ErrInvalidInput)
 	}
 	var entries []struct {
 		ID                   string
@@ -320,12 +324,12 @@ func migrateAniRSS(r io.Reader) (*Stats, error) {
 		Exclude              []string
 	}
 	if err := json.Unmarshal(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf}), &entries); err != nil || entries == nil {
-		return nil, fmt.Errorf("需要 AutoBangumi SQLite、ani-rss 的 ani.v2.json 或官方备份 ZIP")
+		return nil, fmt.Errorf("%w: 需要 AutoBangumi SQLite、ani-rss 的 ani.v2.json 或官方备份 ZIP", ErrInvalidInput)
 	}
 	return writeMigration(func(tx *gorm.DB, st *Stats) error {
 		for _, a := range entries {
 			if a.ID == "" || a.Title == "" || a.URL == "" {
-				return fmt.Errorf("ani-rss 订阅缺少 id、title 或 url")
+				return fmt.Errorf("%w: ani-rss 订阅缺少 id、title 或 url", ErrInvalidInput)
 			}
 			kind := mapABType(a.Type)
 			if a.Ova {

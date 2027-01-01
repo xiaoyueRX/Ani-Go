@@ -34,15 +34,28 @@ const (
 
 var ErrInvalidArchive = errors.New("无效的 Ani-Go 备份")
 
+// BackupNotificationChannel 备份快照中的通知渠道结构（完整保留 ConfigJSON / EventsJSON）
+type BackupNotificationChannel struct {
+	ID         uint      `json:"id"`
+	Name       string    `json:"name"`
+	Type       string    `json:"type"`
+	Enabled    bool      `json:"enabled"`
+	ConfigJSON string    `json:"config_json"`
+	EventsJSON string    `json:"events_json"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
 // BackupData 备份数据结构
 type BackupData struct {
-	FormatVersion int                     `json:"format_version,omitempty"`
-	SHA256        string                  `json:"sha256,omitempty"`
-	Timestamp     string                  `json:"timestamp"`
-	Version       string                  `json:"version"`
-	Settings      map[string]string       `json:"settings"`
-	Subscriptions []database.Subscription `json:"subscriptions"`
-	Episodes      []database.Episode      `json:"episodes,omitempty"` // 可选：是否包含剧集记录
+	FormatVersion        int                         `json:"format_version,omitempty"`
+	SHA256               string                      `json:"sha256,omitempty"`
+	Timestamp            string                      `json:"timestamp"`
+	Version              string                      `json:"version"`
+	Settings             map[string]string           `json:"settings"`
+	Subscriptions        []database.Subscription     `json:"subscriptions"`
+	NotificationChannels []BackupNotificationChannel `json:"notification_channels,omitempty"`
+	Episodes             []database.Episode          `json:"episodes,omitempty"` // 可选：是否包含剧集记录
 }
 
 // BackupConfig 备份配置
@@ -256,6 +269,10 @@ type BackupFileInfo struct {
 	ModTime time.Time `json:"mod_time"`
 }
 
+func isExcludedInstanceSecret(key string) bool {
+	return strings.EqualFold(key, "JWT_SECRET") || strings.EqualFold(key, "TOKEN_SECRET")
+}
+
 // 只保留清单所声明的 ID 与完整接收地址对应的授权。旧备份可能遗留已删除目标的凭据行。
 func (m *BackupManager) filterBackupPanelCredentials(settings map[string]string) error {
 	var keys, builtins map[string]bool
@@ -273,7 +290,7 @@ func (m *BackupManager) filterBackupPanelCredentials(settings map[string]string)
 		builtins, _ = m.builtinCredentialKeys.Load().(map[string]bool)
 	}
 	for key := range settings {
-		if strings.EqualFold(key, "jwt_secret") || (plugin.IsPanelCredentialSetting(key) && !keys[key] && !builtins[key]) {
+		if isExcludedInstanceSecret(key) || (plugin.IsPanelCredentialSetting(key) && !keys[key] && !builtins[key]) {
 			delete(settings, key)
 		}
 	}
@@ -384,6 +401,13 @@ func (m *BackupManager) RestoreBackup(ctx context.Context, fileName string) erro
 			return ErrInvalidArchive
 		}
 	}
+	hasNotificationChannels := false
+	if len(original.NotificationChannels) != 0 && !bytes.Equal(original.NotificationChannels, []byte("null")) {
+		if err := json.Unmarshal(original.NotificationChannels, &backup.NotificationChannels); err != nil || backup.NotificationChannels == nil {
+			return ErrInvalidArchive
+		}
+		hasNotificationChannels = true
+	}
 	if _, err := time.Parse(time.RFC3339, backup.Timestamp); err != nil || backup.Settings == nil {
 		return ErrInvalidArchive
 	}
@@ -400,6 +424,29 @@ func (m *BackupManager) RestoreBackup(ctx context.Context, fileName string) erro
 	restore := func(tx *gorm.DB) error {
 		if err := m.restoreBackupSettings(tx, backup.Settings); err != nil {
 			return err
+		}
+		if hasNotificationChannels && tx.Migrator().HasTable(&database.NotificationChannel{}) {
+			if err := tx.Session(&gorm.Session{AllowGlobalUpdate: true}).Delete(&database.NotificationChannel{}).Error; err != nil {
+				return err
+			}
+			for _, ch := range backup.NotificationChannels {
+				if strings.TrimSpace(ch.Name) == "" || strings.TrimSpace(ch.Type) == "" {
+					return fmt.Errorf("%w：通知渠道缺少名称或类型", ErrInvalidArchive)
+				}
+				row := database.NotificationChannel{
+					ID:         ch.ID,
+					Name:       ch.Name,
+					Type:       ch.Type,
+					Enabled:    ch.Enabled,
+					ConfigJSON: ch.ConfigJSON,
+					EventsJSON: ch.EventsJSON,
+					CreatedAt:  ch.CreatedAt,
+					UpdatedAt:  ch.UpdatedAt,
+				}
+				if err := tx.Create(&row).Error; err != nil {
+					return err
+				}
+			}
 		}
 		ids := make(map[uint]uint, len(backup.Subscriptions))
 		claimedSubs := make(map[uint]bool, len(backup.Subscriptions))

@@ -10,6 +10,9 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
 )
 
+// AppVersion 统一应用版本常量（供主程序与备份导出复用）
+const AppVersion = "v0.8.0"
+
 type Config struct {
 	Server      ServerConfig
 	Database    DatabaseConfig

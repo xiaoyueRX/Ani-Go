@@ -2,6 +2,7 @@ import { ref, computed, watch, type Ref } from 'vue'
 import request from '../utils/request'
 import { downloaderForms, downloaderProbe, type DownloaderType } from '../utils/setupDownloader'
 import { currentVersion, useVersion } from './useVersion'
+import { useAuth } from './useAuth'
 
 export interface UseSettingsCoreOptions {
   t: (key: string, params?: Record<string, any>) => string
@@ -290,10 +291,10 @@ const sectionsByTab = computed<Record<string, SectionDef[]>>(() => ({
       title: t('settings.sections.notifyWebhook'),
       desc: t('settings.sections.notifyWebhookDesc'),
       fields: [
-        { label: t('settings.fields.dingtalkWebhook'), key: 'DINGTALK_WEBHOOK', placeholder: 'https://oapi.dingtalk.com/...', testChannel: 'DingTalk' },
+        { label: t('settings.fields.dingtalkWebhook'), key: 'DINGTALK_WEBHOOK', placeholder: 'https://oapi.dingtalk.com/...', type: 'password', testChannel: 'DingTalk' },
         { label: t('settings.fields.dingtalkSecret'), key: 'DINGTALK_SECRET', placeholder: 'SEC...', type: 'password' },
-        { label: t('settings.fields.wecomWebhook'), key: 'WECOM_WEBHOOK', placeholder: 'https://qyapi.weixin.qq.com/...', testChannel: 'WeCom' },
-        { label: t('settings.fields.feishuWebhook'), key: 'FEISHU_WEBHOOK', placeholder: 'https://open.feishu.cn/...', testChannel: 'Feishu' },
+        { label: t('settings.fields.wecomWebhook'), key: 'WECOM_WEBHOOK', placeholder: 'https://qyapi.weixin.qq.com/...', type: 'password', testChannel: 'WeCom' },
+        { label: t('settings.fields.feishuWebhook'), key: 'FEISHU_WEBHOOK', placeholder: 'https://open.feishu.cn/...', type: 'password', testChannel: 'Feishu' },
       ]
     },
     {
@@ -310,7 +311,7 @@ const sectionsByTab = computed<Record<string, SectionDef[]>>(() => ({
       title: t('settings.sections.notifyBark'),
       desc: t('settings.sections.notifyBarkDesc'),
       fields: [
-        { label: t('settings.fields.barkKey'), key: 'BARK_DEVICE_KEY', placeholder: 'Bark Device Key', testChannel: 'Bark' },
+        { label: t('settings.fields.barkKey'), key: 'BARK_DEVICE_KEY', placeholder: 'Bark Device Key', type: 'password', testChannel: 'Bark' },
         { label: t('settings.fields.barkServer'), key: 'BARK_SERVER_URL', placeholder: 'https://api.day.app' },
       ]
     },
@@ -479,10 +480,14 @@ function setVal(key: string, val: string) {
   settings.value[key] = val
 }
 
+const configuredSensitiveKeys = ref<Set<string>>(new Set())
+
 function isConfigured(key: string): boolean {
   const val = settings.value[key]
   const field = allFields.value[key]
-  if (field?.type === 'password') return val !== undefined
+  if (field?.type === 'password') {
+    return (val !== undefined && val.length > 0) || configuredSensitiveKeys.value.has(key)
+  }
   return val !== undefined && val.length > 0
 }
 
@@ -697,7 +702,7 @@ function fillMikanRSS() {
   else window.showToast?.(t('settings.p10.mikanRssUnconfigured'), 'info')
 }
 
-async function fetchSettings() {
+async function fetchSettings(force = false) {
   if (savingSettings.value) return
   const sequence = ++settingsRead
   if (!settingsReady.value) loading.value = true
@@ -706,9 +711,18 @@ async function fetchSettings() {
     if (sequence !== settingsRead) return
     const incoming = { ...data } as Record<string, string>
     incoming.AUTO_CHECK_UPDATE ??= localStorage.getItem('ani-go-auto-update') !== 'false' ? 'true' : 'false'
+    const nextConfigured = new Set<string>()
+    for (const key of Object.keys(incoming)) {
+      if (allFields.value[key]?.type === 'password') {
+        nextConfigured.add(key)
+      }
+    }
+    configuredSensitiveKeys.value = nextConfigured
     const next = { ...incoming }
-    for (const [key, value] of Object.entries(settings.value)) {
-      if (value !== savedSettings[key]) next[key] = value
+    if (!force) {
+      for (const [key, value] of Object.entries(settings.value)) {
+        if (value !== savedSettings[key]) next[key] = value
+      }
     }
     savedSettings = incoming
     settings.value = next
@@ -744,6 +758,12 @@ async function saveAll() {
     if (Object.keys(changed).length) {
       const { data } = await request.put('/settings', { settings: changed })
       Object.assign(savedSettings, changed)
+      for (const [key, val] of Object.entries(changed)) {
+        if (allFields.value[key]?.type === 'password') {
+          if (val.trim() === '') configuredSensitiveKeys.value.delete(key)
+          else configuredSensitiveKeys.value.add(key)
+        }
+      }
       rememberSavedRegex(regexUpdates)
       if ('BGMTV_USER_TOKEN' in changed || 'BGMTV_MIRROR_DOMAINS' in changed || 'BGMTV_DOMAIN' in changed) {
         bgmGuardRefreshTick.value++
@@ -927,7 +947,7 @@ async function changePassword() {
     await request.post('/user/change-password', { old_password: oldPassword.value, new_password: newPassword.value })
     passwordMsg.value = t('settings.p10.passwordChangeSuccess')
     oldPassword.value = ''; newPassword.value = ''; confirmPassword.value = ''
-    localStorage.removeItem('token')
+    useAuth().setToken(null)
     setTimeout(() => { router.push('/login') }, 1500)
   } catch (e: any) {
     passwordError.value = e?.response?.data?.error || t('settings.p10.changeFailed')
