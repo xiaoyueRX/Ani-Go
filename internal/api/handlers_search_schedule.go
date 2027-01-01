@@ -665,7 +665,17 @@ func (s *Server) handleSmartSearch(w http.ResponseWriter, r *http.Request) {
 		usedAI = !queriesCircuitOpen(s.smartExpander)
 	}
 
-	items, warnings, err := s.smartAggregator.AggregateSearchWithWarnings(r.Context(), queries, req.Sources)
+	var filteredSources []string
+	if len(req.Sources) > 0 {
+		parsed, parseErr := source.ParseSourceFilter(req.Sources...)
+		if parseErr != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: parseErr.Error()})
+			return
+		}
+		filteredSources = parsed
+	}
+
+	items, warnings, err := s.smartAggregator.AggregateSearchWithWarnings(r.Context(), queries, filteredSources)
 	if len(warnings) > 0 {
 		if encoded, merr := encodeSourceWarningsHeader(warnings); merr == nil {
 			w.Header().Set("X-Source-Warnings", encoded)

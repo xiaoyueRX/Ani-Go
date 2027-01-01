@@ -117,7 +117,7 @@ func (q *QBittorrent) SetColdStartGrace(d time.Duration) {
 // NewQBittorrent 创建 qBittorrent 下载器实例
 func NewQBittorrent(host, username, password, category string) *QBittorrent {
 	jar, _ := cookiejar.New(nil)
-	client := httpx.New(30 * time.Second)
+	client := httpx.NewHTTP1(30*time.Second, 15*time.Second)
 	client.Jar = jar
 	return &QBittorrent{
 		httpClient: client,
@@ -1353,9 +1353,44 @@ func (q *QBittorrent) postFormWithSession(ctx context.Context, endpoint string, 
 	return q.doWithSession(ctx, http.MethodPost, endpoint, data.Encode(), "application/x-www-form-urlencoded")
 }
 
-// doWithSession 执行需登录态的 qBittorrent HTTP 请求；遇 401/403 时排空响应、按代次失效旧会话并重试一次。
+func isSafeQBRetryRequest(method, endpoint string) bool {
+	path := endpoint
+	if idx := strings.IndexByte(path, '?'); idx >= 0 {
+		path = path[:idx]
+	}
+	// /api/v2/torrents/info 由 fetchListUncached 独立管理重试、退避与熔断计数，避免双层放大重试。
+	if path == "/api/v2/torrents/info" {
+		return false
+	}
+	switch method {
+	case http.MethodGet, http.MethodHead:
+		return true
+	case http.MethodPost:
+		switch path {
+		case "/api/v2/torrents/pause",
+			"/api/v2/torrents/stop",
+			"/api/v2/torrents/resume",
+			"/api/v2/torrents/start",
+			"/api/v2/torrents/delete",
+			"/api/v2/torrents/setCategory",
+			"/api/v2/torrents/addTags",
+			"/api/v2/torrents/removeTags",
+			"/api/v2/torrents/reannounce",
+			"/api/v2/torrents/recheck",
+			"/api/v2/app/setPreferences":
+			return true
+		}
+	}
+	return false
+}
+
+// doWithSession 执行需登录态的 qBittorrent HTTP 请求；
+// 遇幂等/可安全重试请求的瞬态 EOF/connection reset 时清理空闲连接并重试一次；
+// 遇 401/403 时排空响应、按代次失效旧会话并重试一次。
 func (q *QBittorrent) doWithSession(ctx context.Context, method, endpoint, body, contentType string) (*http.Response, error) {
-	for attempt := 0; ; attempt++ {
+	staleRetried := false
+	authRetried := false
+	for {
 		if err := q.ensureLogin(ctx); err != nil {
 			return nil, err
 		}
@@ -1379,11 +1414,20 @@ func (q *QBittorrent) doWithSession(ctx context.Context, method, endpoint, body,
 		q.loginMu.Unlock()
 		resp, err := q.httpClient.Do(req)
 		if err != nil {
+			if !staleRetried && ctx.Err() == nil && isQBStaleConnError(err) && isSafeQBRetryRequest(method, endpoint) {
+				staleRetried = true
+				if q.httpClient != nil {
+					q.httpClient.CloseIdleConnections()
+				}
+				log.Printf("⚠️ [qBittorrent] 请求发生瞬态连接异常 (%s %s)，已清理空闲连接并重试: %s", method, endpoint, redactQBTransportError(err))
+				continue
+			}
 			return nil, err
 		}
-		if attempt != 0 || (resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden) {
+		if authRetried || (resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusForbidden) {
 			return resp, nil
 		}
+		authRetried = true
 		_, _ = io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
 		q.invalidateLogin(session, endpoint, resp.StatusCode)

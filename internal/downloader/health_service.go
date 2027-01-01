@@ -38,10 +38,11 @@ var (
 	// ErrDatabaseUnavailable 表示数据库未就绪，无法安全判定孤儿归属
 	ErrDatabaseUnavailable = errors.New("数据库未就绪，无法安全判定孤儿种子")
 
-	hexHashRegexp   = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
-	urlCredRegexp   = regexp.MustCompile(`(://[^/\s:@]+:)[^/\s@]+@`)
-	secretKVRegexp  = regexp.MustCompile(`(?i)\b(sid|cookie|set-cookie|password|passwd|token|authorization)=([^;\s&]+)`)
-	nowHealthSource = time.Now
+	hexHashRegexp      = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+	urlCredRegexp      = regexp.MustCompile(`(://[^/\s:@]+:)[^/\s@]+@`)
+	secretKVRegexp     = regexp.MustCompile(`(?i)\b(sid|cookie|set-cookie|password|passwd|token|authorization)=([^;\s&]+)`)
+	tcpConnTupleRegexp = regexp.MustCompile(`(?i)\b(?:read|write|dial)\s+tcp\d?\s+(?:[^\s]+->[^\s]+|[^\s:]+:\d+:)`)
+	nowHealthSource    = time.Now
 )
 
 // UnwrapQBHealthInspector 从下载器（含 DynamicDownloader）提取可选的 qBittorrent 健康检查接口
@@ -64,14 +65,22 @@ func ValidateTorrentHash(raw string) (string, error) {
 	return norm, nil
 }
 
-// sanitizeDiagError 对外部错误文本做基础脱敏，防止凭据、Cookie 或会话 ID 外泄
-func sanitizeDiagError(err error) string {
+// redactQBTransportError 对 qBittorrent 传输错误文本做统一脱敏，
+// 屏蔽凭据、Cookie/会话 ID 以及 Go net/http 暴露的原始 TCP 连接地址元组。
+func redactQBTransportError(err error) string {
 	if err == nil {
 		return ""
 	}
 	msg := err.Error()
 	msg = urlCredRegexp.ReplaceAllString(msg, "${1}***@")
 	msg = secretKVRegexp.ReplaceAllString(msg, "${1}=***")
+	msg = tcpConnTupleRegexp.ReplaceAllString(msg, "<redacted-conn>")
+	return msg
+}
+
+// sanitizeDiagError 对外部错误文本做基础脱敏，防止凭据、Cookie、会话 ID 或原始 TCP 地址元组外泄
+func sanitizeDiagError(err error) string {
+	msg := redactQBTransportError(err)
 	if len(msg) > 240 {
 		msg = msg[:240] + "..."
 	}
@@ -181,7 +190,13 @@ func InspectQBHealth(ctx context.Context, dl core.Downloader, diskPath string) c
 			report.Error = "无法获取下载任务列表"
 		}
 		warnMsg := "下载器任务列表获取失败"
-		if hasSnap {
+		if errors.Is(listErr, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			if hasSnap {
+				warnMsg = "健康探测超时，下载器任务列表统计已降级（传输状态正常）"
+			} else {
+				warnMsg = "健康探测超时，下载器任务列表获取失败"
+			}
+		} else if hasSnap {
 			warnMsg = "下载器任务列表获取失败（传输状态正常，列表统计已降级）"
 		}
 		if report.CooldownRemainingSec > 0 {

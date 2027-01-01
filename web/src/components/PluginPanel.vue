@@ -8,7 +8,7 @@ const props = defineProps<{ plugin: PanelPlugin }>()
 
 const {
   t, official, isCloud115, config, available, tokenInput, inputs, pages, actions,
-  busy, activeActionId, notice, noticeFromAction, error,
+  busy, activeActionId, notice, noticeFromAction, error, errorFromAction,
   strmOpen, strmLoaded, strmBusy, strmNotice, strmError, strmConflictHint, strmConfig,
   strmAutoStatus, strmExportResult, toggleStrmPanel, loadStrmConfig, saveStrmConfig, exportTaskStrm,
   label, copy, loadConfig, updateToken, execute,
@@ -73,6 +73,6 @@ const {
       />
     </template>
     <p v-if="notice" role="status" class="text-success break-words">{{ noticeFromAction ? label(notice) : copy(notice) }}</p>
-    <p v-if="error" role="alert" class="text-error break-words">{{ copy(error) }}</p>
+    <p v-if="error" role="alert" class="text-error break-words">{{ errorFromAction ? error : copy(error) }}</p>
   </section>
 </template>

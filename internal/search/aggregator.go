@@ -41,9 +41,19 @@ func (a *Aggregator) AggregateSearch(ctx context.Context, queries []string, allo
 	return items, err
 }
 
+func canonicalSourceFilterKey(raw string) string {
+	if canon, ok := source.CanonicalSourceKey(raw); ok {
+		return canon
+	}
+	return strings.ToLower(strings.TrimSpace(raw))
+}
+
 // AggregateSearchWithWarnings behaves like AggregateSearch and also returns
 // deduplicated per-source warnings when the underlying source reports partial failures.
 func (a *Aggregator) AggregateSearchWithWarnings(ctx context.Context, queries []string, allowedSources []string) ([]core.TorrentItem, []source.SourceWarning, error) {
+	type searchFilteredWithWarningsSource interface {
+		SearchAnimeFilteredWithWarnings(ctx context.Context, title string, onlySources []string) ([]core.TorrentItem, []source.SourceWarning, error)
+	}
 	type searchWithWarningsSource interface {
 		SearchAnimeWithWarnings(ctx context.Context, title string) ([]core.TorrentItem, []source.SourceWarning, error)
 	}
@@ -51,9 +61,24 @@ func (a *Aggregator) AggregateSearchWithWarnings(ctx context.Context, queries []
 	ctx, cancel := context.WithTimeout(ctx, totalTimeout)
 	defer cancel()
 
+	normalizedAllowed := make([]string, 0, len(allowedSources))
+	sourceFilter := make(map[string]struct{}, len(allowedSources))
+	for _, name := range allowedSources {
+		key := canonicalSourceFilterKey(name)
+		if key == "" {
+			continue
+		}
+		if _, exists := sourceFilter[key]; exists {
+			continue
+		}
+		sourceFilter[key] = struct{}{}
+		normalizedAllowed = append(normalizedAllowed, key)
+	}
+
 	unique := dedupeStrings(queries)
 	results := make(chan aggregateResult, len(unique))
 	wg := sync.WaitGroup{}
+	sfw, hasFilteredWarnings := a.source.(searchFilteredWithWarningsSource)
 	sw, hasWarnings := a.source.(searchWithWarningsSource)
 
 	go func() {
@@ -72,6 +97,11 @@ func (a *Aggregator) AggregateSearchWithWarnings(ctx context.Context, queries []
 			go func(query string) {
 				defer wg.Done()
 				defer a.sem.Release(1)
+				if hasFilteredWarnings {
+					items, warnings, err := sfw.SearchAnimeFilteredWithWarnings(ctx, query, normalizedAllowed)
+					results <- aggregateResult{items: items, warnings: warnings, err: err}
+					return
+				}
 				if hasWarnings {
 					items, warnings, err := sw.SearchAnimeWithWarnings(ctx, query)
 					results <- aggregateResult{items: items, warnings: warnings, err: err}
@@ -88,20 +118,17 @@ func (a *Aggregator) AggregateSearchWithWarnings(ctx context.Context, queries []
 	seen := make(map[string]struct{})
 	seenWarnings := make(map[string]struct{})
 	warnings := make([]source.SourceWarning, 0)
-	sourceFilter := make(map[string]struct{}, len(allowedSources))
-	for _, name := range allowedSources {
-		sourceFilter[strings.ToLower(name)] = struct{}{}
-	}
 	items := make([]core.TorrentItem, 0, maxResults)
 	var lastErr error
 	for result := range results {
 		for _, w := range result.warnings {
+			wSrcKey := canonicalSourceFilterKey(w.Source)
 			if len(sourceFilter) > 0 {
-				if _, ok := sourceFilter[strings.ToLower(strings.TrimSpace(w.Source))]; !ok {
+				if _, ok := sourceFilter[wSrcKey]; !ok {
 					continue
 				}
 			}
-			wKey := strings.ToLower(strings.TrimSpace(w.Source)) + "|" + strings.ToLower(strings.TrimSpace(w.Status))
+			wKey := wSrcKey + "|" + strings.ToLower(strings.TrimSpace(w.Status))
 			if _, ok := seenWarnings[wKey]; ok {
 				continue
 			}
@@ -118,7 +145,7 @@ func (a *Aggregator) AggregateSearchWithWarnings(ctx context.Context, queries []
 				continue
 			}
 			if len(sourceFilter) > 0 {
-				if _, ok := sourceFilter[strings.ToLower(item.SourceName)]; !ok {
+				if _, ok := sourceFilter[canonicalSourceFilterKey(item.SourceName)]; !ok {
 					continue
 				}
 			}

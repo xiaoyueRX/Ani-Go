@@ -57,6 +57,21 @@ func New(timeout time.Duration) *http.Client {
 	}
 }
 
+// NewHTTP1 创建独立的 HTTP/1.1 短空闲连接客户端（如 qBittorrent WebUI），
+// 避免复用全局 HTTP/2 长空闲连接池导致连接被服务端提前关闭后触发 EOF/reset。
+func NewHTTP1(timeout, idleConnTimeout time.Duration) *http.Client {
+	tr := sharedTransport.Clone()
+	tr.ForceAttemptHTTP2 = false
+	tr.TLSNextProto = make(map[string]func(string, *tls.Conn) http.RoundTripper)
+	if idleConnTimeout > 0 {
+		tr.IdleConnTimeout = idleConnTimeout
+	}
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: tr,
+	}
+}
+
 // NewInsecure 创建忽略证书错误的客户端（解决 yuc.wiki 证书过期问题）
 func NewInsecure(timeout time.Duration) *http.Client {
 	return &http.Client{

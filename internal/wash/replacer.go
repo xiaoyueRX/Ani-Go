@@ -479,7 +479,7 @@ func executeAuditCleanup(ctx context.Context, db *gorm.DB, dl core.Downloader, a
 	// 2. 清理旧种子（避免误删共享合集种子或新版自身种子）。
 	oldHash := strings.TrimSpace(audit.OldTorrentHash)
 	newHash := strings.TrimSpace(audit.NewTorrentHash)
-	if oldHash != "" && !strings.EqualFold(oldHash, newHash) && dl != nil {
+	if oldHash != "" && !strings.EqualFold(oldHash, newHash) {
 		var sharedCount int64
 		if err := db.WithContext(ctx).Model(&database.Episode{}).
 			Where("torrent_hash = ? COLLATE NOCASE", oldHash).
@@ -488,6 +488,23 @@ func executeAuditCleanup(ctx context.Context, db *gorm.DB, dl core.Downloader, a
 		}
 		if sharedCount > 0 {
 			notes = append(notes, "旧种子仍被其他活跃剧集共享，已保留该种子")
+		} else if dl == nil {
+			skipMsg := "下载器未就绪，已跳过旧种子清理"
+			notes = append(notes, skipMsg)
+			reason := strings.TrimSpace(audit.Reason)
+			noteText := strings.Join(notes, "；")
+			if reason != "" {
+				reason = reason + "（" + noteText + "）"
+			} else {
+				reason = noteText
+			}
+			_ = db.WithContext(ctx).Model(&database.WashAuditLog{}).Where("id = ?", audit.ID).Updates(map[string]any{
+				"reason":    reason,
+				"error_msg": skipMsg,
+			}).Error
+			audit.Reason = reason
+			audit.ErrorMsg = skipMsg
+			return nil, errors.New(skipMsg)
 		} else {
 			if err := dl.Delete(ctx, oldHash, true); err != nil {
 				return nil, fmt.Errorf("清理旧种子 %s 失败: %w", oldHash, err)

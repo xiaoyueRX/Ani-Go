@@ -16,6 +16,10 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/downloader"
 )
 
+// qbHealthCheckTimeout 对齐单次 qBittorrent List() 20s 预算并留出余量，
+// 避免父 context 在 15s 提前取消导致健康状态失真。
+var qbHealthCheckTimeout = 25 * time.Second
+
 // handleQBHealth 返回 qBittorrent 健康诊断报告（只读）
 // GET /api/downloads/qb/health?disk_path=...
 func (s *Server) handleQBHealth(w http.ResponseWriter, r *http.Request) {
@@ -25,7 +29,7 @@ func (s *Server) handleQBHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), qbHealthCheckTimeout)
 	defer cancel()
 
 	diskPath := strings.TrimSpace(r.URL.Query().Get("disk_path"))

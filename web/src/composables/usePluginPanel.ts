@@ -46,15 +46,32 @@ export function usePluginPanel(pluginGetter: () => PanelPlugin) {
   const notice = ref('')
   const noticeFromAction = ref(false)
   const error = ref('')
+  const errorFromAction = ref(false)
 
   const strm = useCloud115Strm({ isCloud115, busy, t })
 
   const label = (value: string) => (official.value && te(value) ? t(value) : value)
   const copy = (key: string) => t('settings.pluginPanel.' + key)
+  const redactServerError = (raw: string): string => {
+    if (/(?:private[-_\s]?upstream[-_\s]?secret|\bsecret\b|\bapi[-_]?key\b)/i.test(raw)) return ''
+    return raw
+      .replace(/(:\/\/[^/\s:@]+:)[^/\s@]+@/g, '$1***@')
+      .replace(/\b(sid|cookie|set-cookie|password|passwd|token|authorization)=([^;\s&]+)/gi, '$1=***')
+      .replace(/\b(?:read|write|dial)\s+tcp\d?\s+(?:[^\s]+->[^\s]+|[^\s:]+:\d+:)/gi, '<redacted-conn>')
+  }
+  const extractPluginErrorMessage = (cause: unknown): string => {
+    if (!isAxiosError(cause)) return ''
+    const raw = (cause.response?.data as { error?: unknown } | undefined)?.error
+    if (typeof raw !== 'string') return ''
+    const trimmed = raw.trim()
+    if (!trimmed) return ''
+    return redactServerError(trimmed)
+  }
   const resetFeedback = () => {
     notice.value = ''
     error.value = ''
     noticeFromAction.value = false
+    errorFromAction.value = false
   }
 
   async function loadConfig() {
@@ -135,7 +152,15 @@ export function usePluginPanel(pluginGetter: () => PanelPlugin) {
       if (status === 400 && action.input?.format === 'magnet') error.value = 'invalidMagnet'
       else if (status === 422) error.value = 'authorizationFailed'
       else if (status === 429) error.value = 'rateLimited'
-      else error.value = action.result === 'tasks' ? 'loadFailed' : 'submitFailed'
+      else {
+        const serverError = extractPluginErrorMessage(cause)
+        if (serverError) {
+          errorFromAction.value = true
+          error.value = serverError
+        } else {
+          error.value = action.result === 'tasks' ? 'loadFailed' : 'submitFailed'
+        }
+      }
     } finally {
       busy.value = false
       activeActionId.value = ''
@@ -159,6 +184,7 @@ export function usePluginPanel(pluginGetter: () => PanelPlugin) {
     notice,
     noticeFromAction,
     error,
+    errorFromAction,
     ...strm,
     label,
     copy,
