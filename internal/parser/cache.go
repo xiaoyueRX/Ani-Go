@@ -30,9 +30,13 @@ var (
 	memTitleCacheMu sync.RWMutex
 	memTitleCache   = make(map[string]any, 256)
 
-	parserCacheHits   atomic.Uint64
-	parserCacheMisses atomic.Uint64
-	parserCacheErrors atomic.Uint64
+	parserCacheHits     atomic.Uint64
+	parserCacheMisses   atomic.Uint64
+	parserCacheErrors   atomic.Uint64
+	parserCacheL1Hits   atomic.Uint64
+	parserCacheL1Misses atomic.Uint64
+	parserCacheDBHits   atomic.Uint64
+	parserCacheDBMisses atomic.Uint64
 )
 
 // CacheStats 标题解析缓存命中率统计快照
@@ -41,14 +45,22 @@ type CacheStats struct {
 	Misses      uint64 `json:"misses"`
 	NotModified uint64 `json:"not_modified"`
 	Errors      uint64 `json:"errors"`
+	L1Hits      uint64 `json:"l1_hits"`
+	L1Misses    uint64 `json:"l1_misses"`
+	DBHits      uint64 `json:"db_hits"`
+	DBMisses    uint64 `json:"db_misses"`
 }
 
 // GetCacheStats 返回标题解析缓存当前的原子统计快照
 func GetCacheStats() CacheStats {
 	return CacheStats{
-		Hits:   parserCacheHits.Load(),
-		Misses: parserCacheMisses.Load(),
-		Errors: parserCacheErrors.Load(),
+		Hits:     parserCacheHits.Load(),
+		Misses:   parserCacheMisses.Load(),
+		Errors:   parserCacheErrors.Load(),
+		L1Hits:   parserCacheL1Hits.Load(),
+		L1Misses: parserCacheL1Misses.Load(),
+		DBHits:   parserCacheDBHits.Load(),
+		DBMisses: parserCacheDBMisses.Load(),
 	}
 }
 
@@ -57,6 +69,10 @@ func ResetCacheStats() {
 	parserCacheHits.Store(0)
 	parserCacheMisses.Store(0)
 	parserCacheErrors.Store(0)
+	parserCacheL1Hits.Store(0)
+	parserCacheL1Misses.Store(0)
+	parserCacheDBHits.Store(0)
+	parserCacheDBMisses.Store(0)
 	InvalidateTitleParseCache()
 }
 
@@ -70,9 +86,11 @@ func LookupTitleParseCache(rawTitle string) (any, bool) {
 	val, ok := memTitleCache[key]
 	memTitleCacheMu.RUnlock()
 	if ok {
+		parserCacheL1Hits.Add(1)
 		parserCacheHits.Add(1)
 		return val, true
 	}
+	parserCacheL1Misses.Add(1)
 	parserCacheMisses.Add(1)
 	return nil, false
 }
@@ -149,6 +167,7 @@ func GetCachedTitleResult(rawTitle string) (*CachedTitleResult, bool) {
 	var record database.ParserCache
 	if err := db.Where("raw_title = ?", title).First(&record).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
+			parserCacheDBMisses.Add(1)
 			parserCacheMisses.Add(1)
 		} else {
 			parserCacheErrors.Add(1)
@@ -156,6 +175,7 @@ func GetCachedTitleResult(rawTitle string) (*CachedTitleResult, bool) {
 		return nil, false
 	}
 
+	parserCacheDBHits.Add(1)
 	parserCacheHits.Add(1)
 	return &CachedTitleResult{
 		RawTitle:   record.RawTitle,

@@ -4,6 +4,7 @@ import {
   RotateCcw, Trash2, Sparkles, Layers, ImagePlus,
 } from 'lucide-vue-next'
 import type { ListFilter } from '../../utils/subscriptionListHistory'
+import type { CoverHealStatus } from '../../composables/useSubscriptionsActions'
 
 defineProps<{
   filterType: ListFilter
@@ -13,6 +14,7 @@ defineProps<{
   healingCovers: boolean
   mergingCollections: boolean
   missingCoverCount: number
+  coverHealStatus?: CoverHealStatus | null
   batchDeleteMode: boolean
   batchDeleteSelectedSize: number
   selectableVisibleCount: number
@@ -96,9 +98,12 @@ const emit = defineEmits<{
 
       <button
         type="button"
-        class="v2-btn v2-btn-sm"
+        data-testid="heal-covers-btn"
+        class="v2-btn v2-btn-sm shrink-0"
         :disabled="loading || healingCovers"
-        :title="$t('subs.healCovers.tooltip')"
+        :title="coverHealStatus && coverHealStatus.total_needs_heal > 0
+          ? $t('subs.healCovers.tooltipCount', { total: coverHealStatus.total_needs_heal, missing: coverHealStatus.missing_count, mikan: coverHealStatus.mikan_count })
+          : $t('subs.healCovers.tooltip')"
         @click="emit('trigger-heal-covers')"
       >
         <RefreshCw v-if="healingCovers" :size="13" class="animate-spin text-[var(--v2-accent)]" />
@@ -106,7 +111,8 @@ const emit = defineEmits<{
         <span>{{ $t('subs.healCovers.btn') }}</span>
         <span
           v-if="missingCoverCount > 0 && !healingCovers"
-          class="font-mono text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-400 tabular-nums"
+          data-testid="heal-covers-badge"
+          class="font-mono text-[10px] leading-none px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 tabular-nums"
         >
           {{ missingCoverCount }}
         </span>

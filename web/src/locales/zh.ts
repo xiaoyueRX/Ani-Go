@@ -1275,6 +1275,7 @@ export default {
       healCovers: {
         btn: '补全封面',
         tooltip: '批量为缺失或易失效的订阅补全多平台高清海报',
+        tooltipCount: '有 {total} 部待补全封面（缺失 {missing}，易失效来源 {mikan}），点击一键补全',
         running: '正在跨平台抓取并补全高清封面，请稍候…',
         done: '已检测 {checked} 部，成功补全 {healed} 部高清封面。',
         partial: '已检测 {checked} 部，补全 {healed} 部，{failed} 部暂未找到更优封面。',

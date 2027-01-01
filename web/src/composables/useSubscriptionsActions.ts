@@ -41,6 +41,13 @@ export interface CoverHealResult {
   remaining: number
 }
 
+export interface CoverHealStatus {
+  total_subscriptions: number
+  missing_count: number
+  mikan_count: number
+  total_needs_heal: number
+}
+
 export interface UseSubscriptionsActionsOptions<T extends SubscriptionActionTarget> {
   subs: Ref<T[]>
   error: Ref<string>
@@ -74,10 +81,28 @@ export function useSubscriptionsActions<T extends SubscriptionActionTarget>({
   const mergingCollections = ref(false)
   const healingCovers = ref(false)
   const coverHealResult = ref<CoverHealResult | null>(null)
+  const coverHealStatus = ref<CoverHealStatus | null>(null)
 
-  const missingCoverCount = computed(() =>
-    subs.value.filter(sub => needsCoverHealLocal(sub.cover_url)).length
-  )
+  const missingCoverCount = computed(() => {
+    if (coverHealStatus.value) return coverHealStatus.value.total_needs_heal
+    return subs.value.filter(sub => needsCoverHealLocal(sub.cover_url)).length
+  })
+
+  async function fetchCoverHealStatus() {
+    try {
+      const { data } = await request.get<CoverHealStatus>('/subscriptions/heal-covers/status')
+      if (data && typeof data.total_needs_heal === 'number') {
+        coverHealStatus.value = {
+          total_subscriptions: Number(data.total_subscriptions ?? 0),
+          missing_count: Number(data.missing_count ?? 0),
+          mikan_count: Number(data.mikan_count ?? 0),
+          total_needs_heal: Number(data.total_needs_heal ?? 0),
+        }
+      }
+    } catch {
+      // Fallback to local count derived from loaded subscriptions.
+    }
+  }
 
   async function restoreSubscription(ids: number[]) {
     if (ids.length === 0) return
@@ -138,6 +163,7 @@ export function useSubscriptionsActions<T extends SubscriptionActionTarget>({
         window.showToast(t('subs.healCovers.noChanges', { checked }), 'info')
       }
       if (healed > 0) await fetchSubscriptions()
+      await fetchCoverHealStatus()
     } catch (e: any) {
       window.showToast(e.response?.data?.error || t('subs.healCovers.error'), 'error')
     } finally {
@@ -167,8 +193,10 @@ export function useSubscriptionsActions<T extends SubscriptionActionTarget>({
     mergingCollections,
     healingCovers,
     coverHealResult,
+    coverHealStatus,
     missingCoverCount,
     needsCoverHealLocal,
+    fetchCoverHealStatus,
     toggleEnabled,
     restoreSubscription,
     triggerSupplement,

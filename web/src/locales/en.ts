@@ -1275,6 +1275,7 @@ export default {
       healCovers: {
         btn: 'Heal Covers',
         tooltip: 'Batch fill missing or fragile subscription posters across platforms',
+        tooltipCount: '{total} covers need healing ({missing} missing, {mikan} fragile source). Click to heal.',
         running: 'Fetching and upgrading HD posters across platforms…',
         done: 'Checked {checked} subscriptions, upgraded {healed} HD covers.',
         partial: 'Checked {checked}, upgraded {healed}, {failed} had no better cover found.',

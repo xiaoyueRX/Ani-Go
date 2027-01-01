@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Search, X } from 'lucide-vue-next'
 import type { ListFilter, ListSort } from '../../utils/subscriptionListHistory'
+import type { CoverHealStatus } from '../../composables/useSubscriptionsActions'
 import SubscriptionsActionBar from './SubscriptionsActionBar.vue'
 
 defineProps<{
@@ -14,6 +15,7 @@ defineProps<{
   healingCovers: boolean
   mergingCollections: boolean
   missingCoverCount: number
+  coverHealStatus?: CoverHealStatus | null
   batchDeleteMode: boolean
   batchDeleteSelectedSize: number
   selectableVisibleCount: number
@@ -79,6 +81,7 @@ const emit = defineEmits<{
         :healing-covers="healingCovers"
         :merging-collections="mergingCollections"
         :missing-cover-count="missingCoverCount"
+        :cover-heal-status="coverHealStatus"
         :batch-delete-mode="batchDeleteMode"
         :batch-delete-selected-size="batchDeleteSelectedSize"
         :selectable-visible-count="selectableVisibleCount"

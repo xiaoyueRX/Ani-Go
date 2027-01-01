@@ -59,6 +59,14 @@ type CacheLayerStats struct {
 	HitRate     float64 `json:"hit_rate"`
 	DiskBytes   int64   `json:"disk_bytes"`
 	EntryCount  int64   `json:"entry_count"`
+	L1Hits      uint64  `json:"l1_hits,omitempty"`
+	L1Misses    uint64  `json:"l1_misses,omitempty"`
+	L1HitRate   float64 `json:"l1_hit_rate,omitempty"`
+	DBHits      uint64  `json:"db_hits,omitempty"`
+	DBMisses    uint64  `json:"db_misses,omitempty"`
+	DBHitRate   float64 `json:"db_hit_rate,omitempty"`
+	MemEntries  int64   `json:"mem_entries,omitempty"`
+	DBEntries   int64   `json:"db_entries,omitempty"`
 }
 
 // SourceHealthStats 上游资源站熔断与跳过统计
@@ -173,11 +181,11 @@ func (s *Server) buildCacheStatsResponse() SystemCacheStatsResponse {
 
 	// 3. 标题解析缓存（内存 L1 + SQLite L2）
 	pStats := parser.GetCacheStats()
-	var parserEntries int64
+	var dbParserEntries int64
 	if database.DB != nil {
-		database.DB.Model(&database.ParserCache{}).Count(&parserEntries)
+		database.DB.Model(&database.ParserCache{}).Count(&dbParserEntries)
 	}
-	parserEntries += int64(parser.MemCacheLen())
+	memParserEntries := int64(parser.MemCacheLen())
 	parserStats := CacheLayerStats{
 		Hits:        pStats.Hits,
 		Misses:      pStats.Misses,
@@ -185,7 +193,15 @@ func (s *Server) buildCacheStatsResponse() SystemCacheStatsResponse {
 		Errors:      pStats.Errors,
 		HitRate:     calcHitRate(pStats.Hits, pStats.Misses),
 		DiskBytes:   0,
-		EntryCount:  parserEntries,
+		EntryCount:  dbParserEntries + memParserEntries,
+		L1Hits:      pStats.L1Hits,
+		L1Misses:    pStats.L1Misses,
+		L1HitRate:   calcHitRate(pStats.L1Hits, pStats.L1Misses),
+		DBHits:      pStats.DBHits,
+		DBMisses:    pStats.DBMisses,
+		DBHitRate:   calcHitRate(pStats.DBHits, pStats.DBMisses),
+		MemEntries:  memParserEntries,
+		DBEntries:   dbParserEntries,
 	}
 
 	// 4. Mikan 资源站内存缓存（搜索 LRU + 时间表/字幕组 TTL）

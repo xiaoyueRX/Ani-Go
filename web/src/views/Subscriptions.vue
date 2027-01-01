@@ -67,8 +67,8 @@ const {
 } = useSubscriptionsAi({ router, t, onSubscribed: fetchSubscriptions })
 
 const {
-  mergingCollections, healingCovers, coverHealResult, missingCoverCount, needsCoverHealLocal,
-  toggleEnabled, restoreSubscription, triggerSupplement, triggerSupplementAll, triggerHealCovers,
+  mergingCollections, healingCovers, coverHealResult, coverHealStatus, missingCoverCount, needsCoverHealLocal,
+  fetchCoverHealStatus, toggleEnabled, restoreSubscription, triggerSupplement, triggerSupplementAll, triggerHealCovers,
   triggerMergeCollections, listCoverFailed,
 } = useSubscriptionsActions<Subscription>({ subs, error, t, fetchSubscriptions, fetchDeletedSubscriptions })
 
@@ -82,6 +82,7 @@ const { taskCenter, setupEventStream, closeEventStream } = useSubscriptionEventS
 function refreshVisible(includeDeleted = false) {
   if (document.hidden) return
   void fetchSubscriptions()
+  void fetchCoverHealStatus()
   if (includeDeleted || filterType.value === 'recycle') void fetchDeletedSubscriptions()
 }
 
@@ -89,6 +90,7 @@ const onVisibilityChange = () => refreshVisible(true)
 onMounted(() => {
   const active = fetchSubscriptions()
   const deleted = fetchDeletedSubscriptions()
+  void fetchCoverHealStatus()
   if (previousEntry) void restoreScroll(filterType.value === 'recycle' ? Promise.all([active, deleted]) : active)
   else window.scrollTo?.({ top: 0, behavior: 'instant' })
   setupEventStream()
@@ -113,7 +115,7 @@ void scheduleDelete; void executePendingDeletes; void pendingDeletes; void needs
     <SubscriptionsHeader
       :status-tabs="statusTabs" :filter-type="filterType" :filter-text="filterText" :sort-by="sortBy"
       :view-mode="viewMode" :ai-drawer-open="aiDrawerOpen" :loading="loading"
-      :healing-covers="healingCovers" :merging-collections="mergingCollections" :missing-cover-count="missingCoverCount"
+      :healing-covers="healingCovers" :merging-collections="mergingCollections" :missing-cover-count="missingCoverCount" :cover-heal-status="coverHealStatus"
       :batch-delete-mode="batchDeleteMode" :batch-delete-selected-size="batchDeleteSelected.size"
       :selectable-visible-count="selectableVisibleSubs.length" :all-visible-selected="allVisibleSelected"
       :filtered-count="filteredSubs.length" :total-count="subs.length"

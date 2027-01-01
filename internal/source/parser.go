@@ -75,13 +75,22 @@ var (
 	// 兜底清理裸露的分辨率、编码、字幕标签
 	reCleanTags = regexp.MustCompile(`(?i)\[?\s*(?:1080p|720p|2160p|4k|HEVC|AVC|AV1|H\.?264|H\.?265|x265|x264|10bit|8bit|AAC|FLAC|MKV|MP4|GB|BIG5|CH[TS]|简|繁|简繁|繁简|内[嵌封挂]|WebRip|WEB-DL|BDRip|BD|Remux)\s*\]?\s*`)
 
+	// 常见视频/字幕文件扩展名（剥离后再做集号与标签清洗，避免 .mp4 被 reCleanTags 切碎留下孤立 "."）
+	reMediaExt = regexp.MustCompile(`(?i)\.(?:mp4|mkv|avi|rmvb|flv|wmv|mov|ts|m2ts|ass|ssa|srt|sub|sup)$`)
+
+	// 清理连续空白与末尾孤立点号
+	reMultiSpace        = regexp.MustCompile(`\s{2,}`)
+	reTrailingOrphanDot = regexp.MustCompile(`\s+\.+\s*$`)
+
 	// 清理末尾纯数字
 	reTrailingDigits = regexp.MustCompile(`\s+\d{1,3}\s*$`)
 )
 
+var reCRC32Bracket = regexp.MustCompile(`^[\[【\(（][0-9A-Fa-f]{8}[\]】\)）]$`)
+
 func stripReleaseMetadataBrackets(title string) string {
 	return reBracketBlock.ReplaceAllStringFunc(title, func(block string) string {
-		if reReleaseTagContent.MatchString(block) {
+		if reReleaseTagContent.MatchString(block) || reCRC32Bracket.MatchString(block) {
 			return " "
 		}
 		return block
@@ -154,9 +163,12 @@ func ParseMikanTitle(rawTitle string) TitleInfo {
 	}
 	info.IsSpecial, info.IsBatch = detailed.IsSpecial, detailed.IsBatch
 
+	// 先剥离末尾媒体文件扩展名，避免 [1080P][CHT].mp4 在剔除括号后破坏集号末尾锚点或留下孤立 "."。
+	title = strings.TrimSpace(reMediaExt.ReplaceAllString(title, ""))
+
 	// 先整体剔除 [WebRip 1080p HEVC-10bit AAC]、[简繁日内封字幕]、(CR 1920x1080 ...) 等发布元信息括号块，
 	// 再移除集号，避免集号正则吃掉左括号或将括号内标签切碎留下残片。
-	title = stripReleaseMetadataBrackets(title)
+	title = strings.TrimSpace(stripReleaseMetadataBrackets(title))
 
 	if detailed.MatchedBy == "custom" {
 		title = strings.Replace(title, detailed.MatchedToken, "", 1)
@@ -182,8 +194,9 @@ func ParseMikanTitle(rawTitle string) TitleInfo {
 
 	// 清理杂项字符
 	title = strings.TrimSpace(title)
+	title = reTrailingOrphanDot.ReplaceAllString(title, "")
 	title = strings.TrimRight(title, "- _[(（/[]")
-	title = strings.TrimSpace(title)
+	title = strings.TrimSpace(reMultiSpace.ReplaceAllString(title, " "))
 
 	// 移除末尾可能残留的纯数字
 	if reTrailingDigits.MatchString(title) {
