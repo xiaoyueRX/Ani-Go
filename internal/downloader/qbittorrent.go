@@ -466,7 +466,7 @@ func (q *QBittorrent) recordLoginFailureLocked(now time.Time, err error) {
 		q.loginCooldownLevel++
 	}
 	q.loginCooldownSkip = 0
-	log.Printf("⚠️ [qBittorrent] 连续 %d 次%s (stage=login)，已进入冷却熔断 %s: %v", q.loginConsecFails, classifyQBTransientFailureLabel(err, "login"), cd, err)
+	log.Printf("⚠️ [qBittorrent] 连续 %d 次%s (stage=login)，已进入冷却熔断 %s: %s", q.loginConsecFails, classifyQBTransientFailureLabel(err, "login"), cd, redactQBTransportError(err))
 }
 
 func (q *QBittorrent) recordLoginSuccessLocked() {
@@ -1021,7 +1021,7 @@ func (q *QBittorrent) fetchListUncached(parentCtx context.Context) ([]core.Downl
 				if isQBStaleConnError(err) && q.httpClient != nil {
 					q.httpClient.CloseIdleConnections()
 				}
-				log.Printf("⚠️ [qBittorrent] 拉取列表发生瞬时异常 (stage=%s, attempt=%d/%d)，%s 后重试: %v", lastStage, attempt, maxAttempts, retryBackoff, err)
+				log.Printf("⚠️ [qBittorrent] 拉取列表发生瞬时异常 (stage=%s, attempt=%d/%d)，%s 后重试: %s", lastStage, attempt, maxAttempts, retryBackoff, redactQBTransportError(err))
 				timer := time.NewTimer(retryBackoff)
 				select {
 				case <-parentCtx.Done():
