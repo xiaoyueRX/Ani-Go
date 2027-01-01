@@ -1167,34 +1167,7 @@ func (s *Server) handleMergeCollections(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	var tmdbProvider *metadata.TMDBProvider
-	if p, ok := s.md.(*metadata.TMDBProvider); ok {
-		tmdbProvider = p
-	} else {
-		apiKey := ""
-		lang := "zh-CN"
-		var mirrorDomains []string
-		var apiKeySetting, langSetting, mirrorSetting database.Setting
-		if err := database.DB.Where("key = ?", "TMDB_API_KEY").First(&apiKeySetting).Error; err == nil && apiKeySetting.Value != "" {
-			apiKey = strings.TrimSpace(apiKeySetting.Value)
-		}
-		if apiKey == "" {
-			apiKey = strings.TrimSpace(os.Getenv("TMDB_API_KEY"))
-		}
-		if err := database.DB.Where("key = ?", "TMDB_LANGUAGE").First(&langSetting).Error; err == nil && langSetting.Value != "" {
-			lang = strings.TrimSpace(langSetting.Value)
-		}
-		if err := database.DB.Where("key = ?", "TMDB_MIRROR_DOMAINS").First(&mirrorSetting).Error; err == nil && mirrorSetting.Value != "" {
-			for _, d := range strings.Split(mirrorSetting.Value, ",") {
-				if trimmed := strings.TrimSpace(d); trimmed != "" {
-					mirrorDomains = append(mirrorDomains, trimmed)
-				}
-			}
-		}
-		if apiKey != "" {
-			tmdbProvider = metadata.NewTMDBProvider(apiKey, lang, mirrorDomains)
-		}
-	}
+	tmdbProvider := s.resolveTMDBProvider()
 
 	merger := metadata.NewCollectionMerger(database.DB, tmdbProvider)
 
@@ -1245,10 +1218,7 @@ func (s *Server) handleResolveSubscriptionCollection(w http.ResponseWriter, r *h
 		return
 	}
 
-	var tmdbProvider *metadata.TMDBProvider
-	if p, ok := s.md.(*metadata.TMDBProvider); ok {
-		tmdbProvider = p
-	}
+	tmdbProvider := s.resolveTMDBProvider()
 
 	merger := metadata.NewCollectionMerger(database.DB, tmdbProvider)
 	info, err := merger.ResolveSingleSubscription(ctx, &sub)
@@ -1261,4 +1231,37 @@ func (s *Server) handleResolveSubscriptionCollection(w http.ResponseWriter, r *h
 		"code": 0,
 		"data": info,
 	})
+}
+
+// resolveTMDBProvider 解析可用的 TMDBProvider（优先复用 s.md，其次回退 DB 与环境变量配置）
+func (s *Server) resolveTMDBProvider() *metadata.TMDBProvider {
+	if p, ok := s.md.(*metadata.TMDBProvider); ok {
+		return p
+	}
+	apiKey := ""
+	lang := "zh-CN"
+	var mirrorDomains []string
+	if database.DB != nil {
+		var apiKeySetting, langSetting, mirrorSetting database.Setting
+		if err := database.DB.Where("key = ?", "TMDB_API_KEY").First(&apiKeySetting).Error; err == nil && apiKeySetting.Value != "" {
+			apiKey = strings.TrimSpace(apiKeySetting.Value)
+		}
+		if err := database.DB.Where("key = ?", "TMDB_LANGUAGE").First(&langSetting).Error; err == nil && langSetting.Value != "" {
+			lang = strings.TrimSpace(langSetting.Value)
+		}
+		if err := database.DB.Where("key = ?", "TMDB_MIRROR_DOMAINS").First(&mirrorSetting).Error; err == nil && mirrorSetting.Value != "" {
+			for _, d := range strings.Split(mirrorSetting.Value, ",") {
+				if trimmed := strings.TrimSpace(d); trimmed != "" {
+					mirrorDomains = append(mirrorDomains, trimmed)
+				}
+			}
+		}
+	}
+	if apiKey == "" {
+		apiKey = strings.TrimSpace(os.Getenv("TMDB_API_KEY"))
+	}
+	if apiKey != "" {
+		return metadata.NewTMDBProvider(apiKey, lang, mirrorDomains)
+	}
+	return nil
 }

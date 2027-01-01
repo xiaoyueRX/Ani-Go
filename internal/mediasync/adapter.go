@@ -68,23 +68,25 @@ type ConnectionTestResult struct {
 
 // StateAlignItem 表示需要向媒体服务器对齐/回写的单集观看状态
 type StateAlignItem struct {
-	SeriesTitle string `json:"series_title"`
-	Year        int    `json:"year,omitempty"`
-	Season      int    `json:"season"`
-	Episode     int    `json:"episode"`
-	Watched     bool   `json:"watched"`
-	TMDBID      string `json:"tmdb_id,omitempty"`
-	IMDBID      string `json:"imdb_id,omitempty"`
-	BangumiID   string `json:"bangumi_id,omitempty"`
-	ExternalID  string `json:"external_id,omitempty"`
+	SeriesTitle string   `json:"series_title"`
+	AltTitles   []string `json:"alt_titles,omitempty"`
+	Year        int      `json:"year,omitempty"`
+	Season      int      `json:"season"`
+	Episode     int      `json:"episode"`
+	Watched     bool     `json:"watched"`
+	TMDBID      string   `json:"tmdb_id,omitempty"`
+	IMDBID      string   `json:"imdb_id,omitempty"`
+	BangumiID   string   `json:"bangumi_id,omitempty"`
+	ExternalID  string   `json:"external_id,omitempty"`
 }
 
 // StateAlignResult 表示双向对齐写回媒体服务器的结果摘要
 type StateAlignResult struct {
-	Applied   int      `json:"applied"`
-	Skipped   int      `json:"skipped"`
-	Supported bool     `json:"supported"`
-	Warnings  []string `json:"warnings,omitempty"`
+	Applied        int      `json:"applied"`
+	AppliedIndices []int    `json:"applied_indices,omitempty"`
+	Skipped        int      `json:"skipped"`
+	Supported      bool     `json:"supported"`
+	Warnings       []string `json:"warnings,omitempty"`
 }
 
 // MediaServerAdapter 开源通用媒体服务器适配器标准接口

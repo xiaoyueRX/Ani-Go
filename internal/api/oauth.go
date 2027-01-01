@@ -199,26 +199,21 @@ func (s *Server) handleBangumiAuthCallback(w http.ResponseWriter, r *http.Reques
 	}
 	meCtx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	meReq, err := http.NewRequestWithContext(meCtx, http.MethodGet, "https://api.bgm.tv/v0/me", nil)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "创建账户查询失败"})
-		return
+	meProvider := s.resolveLiveBGMProvider(tokenResp.AccessToken)
+	if httpClient != nil && httpClient != httpx.Default {
+		meProvider.SetHTTPClient(httpClient)
 	}
-	meReq.Header.Set("Authorization", "Bearer "+tokenResp.AccessToken)
-	meReq.Header.Set("User-Agent", "Ani-Go/1.0")
-	meResp, err := httpClient.Do(meReq)
+	meProfile, _, err := meProvider.ValidateToken(meCtx)
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "无法确认 Bangumi 账户"})
 		return
 	}
-	defer meResp.Body.Close()
-	var me struct {
-		Username string `json:"username"`
-		ID       int    `json:"id"`
-	}
-	if meResp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(meResp.Body, 1<<20)).Decode(&me) != nil || (me.Username == "" && me.ID <= 0) {
-		writeJSON(w, http.StatusBadGateway, errorResponse{Error: "无法确认 Bangumi 账户"})
-		return
+	me := struct {
+		Username string
+		ID       int
+	}{
+		Username: strings.TrimSpace(meProfile.Username),
+		ID:       meProfile.ID,
 	}
 	if me.Username == "" {
 		me.Username = strconv.Itoa(me.ID)

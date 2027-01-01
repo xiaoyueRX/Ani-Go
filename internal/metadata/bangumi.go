@@ -153,6 +153,16 @@ func (p *BGMTVProvider) MirrorDomains() []string {
 	return append([]string(nil), p.mirrorDomains...)
 }
 
+// SetHTTPClient 替换内部 HTTP 客户端（用于测试或自定义传输层）
+func (p *BGMTVProvider) SetHTTPClient(client *http.Client) {
+	if client == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.httpClient = client
+}
+
 // SetMirrorDomains 热更新 BGM 镜像域名列表
 func (p *BGMTVProvider) SetMirrorDomains(domains []string) {
 	cleaned := cleanDomains(domains)

@@ -69,6 +69,10 @@ func batchStalledCounts(subIDs []uint, timeout time.Duration) map[uint]int {
 
 // isEpisodeStalled 判断单个剧集是否超时
 func isEpisodeStalled(ep database.Episode, timeout time.Duration) bool {
+	switch ep.ManualStatus {
+	case "failed", "completed", "skipped":
+		return false
+	}
 	cutoff := time.Now().Add(-timeout)
 	switch ep.Status {
 	case "pending":

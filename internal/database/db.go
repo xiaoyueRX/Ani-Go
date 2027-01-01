@@ -25,7 +25,7 @@ const OrganizerQueuePredicate = "status IN ('downloaded', 'renaming')"
 const DownloadQueuePredicate = "status IN ('downloading', 'submitting', 'retrying', 'downloaded') OR (status = 'organized' AND (torrent_hash = '' OR (torrent_hash >= 'url:' AND torrent_hash < 'url;')))"
 
 // StalledEpisodePredicate 与部分索引共用超时统计的待查状态。
-const StalledEpisodePredicate = "status IN ('pending', 'downloading')"
+const StalledEpisodePredicate = "status IN ('pending', 'downloading') AND COALESCE(manual_status, '') NOT IN ('failed', 'completed', 'skipped')"
 
 func Init(dbPath string) error {
 	// 普通磁盘路径可能位于首次挂载的空卷内。
@@ -95,6 +95,13 @@ func Init(dbPath string) error {
 		if err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_episode_download_work ON episodes(status, deleted_at, torrent_hash)
 			WHERE deleted_at IS NULL AND (` + DownloadQueuePredicate + `)`).Error; err != nil {
 			return err
+		}
+		var stalledIdxSQL string
+		_ = tx.Raw("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_episode_stalled_work'").Scan(&stalledIdxSQL).Error
+		if stalledIdxSQL != "" && !strings.Contains(strings.ToLower(stalledIdxSQL), "manual_status") {
+			if err := tx.Exec(`DROP INDEX IF EXISTS idx_episode_stalled_work`).Error; err != nil {
+				return err
+			}
 		}
 		if err := tx.Exec(`CREATE INDEX IF NOT EXISTS idx_episode_stalled_work ON episodes(subscription_id, status)
 			WHERE deleted_at IS NULL AND ` + StalledEpisodePredicate).Error; err != nil {

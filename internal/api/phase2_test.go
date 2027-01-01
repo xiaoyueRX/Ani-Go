@@ -98,24 +98,38 @@ func TestPhase2CleanupStalledEpisodes(t *testing.T) {
 		t.Fatalf("superseded_only failed: %d %+v", code, out)
 	}
 
-	// 3. mark_failed marks stalled rows without deleting
+	// 3. mark_failed marks stalled rows without deleting and clears remaining_stalled
 	code, out = call(`{"dry_run": false, "mode": "mark_failed"}`)
 	if code != http.StatusOK || int(out["marked_count"].(float64)) != 2 {
 		t.Fatalf("mark_failed failed: %d %+v", code, out)
+	}
+	if int(out["remaining_stalled"].(float64)) != 0 {
+		t.Fatalf("expected remaining_stalled=0 after mark_failed, got %+v", out)
 	}
 	var checkEP2 database.Episode
 	if err := database.DB.First(&checkEP2, epStalled.ID).Error; err != nil || checkEP2.ManualStatus != "failed" {
 		t.Fatalf("expected EP2 manual_status=failed, got %+v err=%v", checkEP2, err)
 	}
 
-	// 4. all_stalled soft-deletes remaining stalled rows, keeps organized EP1 intact
+	// 3b. repeating mark_failed must not re-process already-failed rows
+	code, out = call(`{"dry_run": false, "mode": "mark_failed"}`)
+	if code != http.StatusOK || int(out["marked_count"].(float64)) != 0 || int(out["remaining_stalled"].(float64)) != 0 {
+		t.Fatalf("repeat mark_failed should be no-op: %d %+v", code, out)
+	}
+
+	// 4. all_stalled soft-deletes a newly stalled row while leaving organized EP1 and failed rows untouched
+	epStalledNew := database.Episode{SubscriptionID: sub.ID, Season: 1, Number: 4, Title: "EP4 New Stalled", Status: "pending"}
+	epStalledNew.CreatedAt = oldTime
+	if err := database.DB.Create(&epStalledNew).Error; err != nil {
+		t.Fatalf("create ep4: %v", err)
+	}
 	code, out = call(`{"dry_run": false, "mode": "all_stalled"}`)
-	if code != http.StatusOK || int(out["cleaned_count"].(float64)) != 2 {
+	if code != http.StatusOK || int(out["cleaned_count"].(float64)) != 1 {
 		t.Fatalf("all_stalled failed: %d %+v", code, out)
 	}
 	var remaining int64
 	database.DB.Model(&database.Episode{}).Where("subscription_id = ?", sub.ID).Count(&remaining)
-	if remaining != 1 {
-		t.Fatalf("expected only organized EP1 remaining, got %d", remaining)
+	if remaining != 3 {
+		t.Fatalf("expected organized EP1 + 2 manual failed rows remaining, got %d", remaining)
 	}
 }

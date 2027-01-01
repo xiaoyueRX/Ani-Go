@@ -562,6 +562,8 @@ export default {
         syncDone: 'Bidirectional sync completed',
         syncFailed: 'Bidirectional sync failed',
         lastSyncTitle: 'Last Sync Summary',
+        lastSyncWarnings: 'Sync Warnings ({count})',
+        lastSyncErrors: 'Sync Errors ({count})',
         cleanupSectionTitle: 'Watched / Aged Auto Seed Cleanup',
         cleanupEnabled: 'Enable Auto Cleanup',
         dryRunMode: 'Dry-Run Mode',

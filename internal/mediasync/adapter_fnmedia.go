@@ -576,7 +576,7 @@ func (a *FnMediaAdapter) AlignWatchedState(ctx context.Context, items []StateAli
 	}
 
 	res := StateAlignResult{Supported: true}
-	for _, it := range items {
+	for idx, it := range items {
 		if ctx.Err() != nil {
 			return res, ctx.Err()
 		}
@@ -611,6 +611,7 @@ func (a *FnMediaAdapter) AlignWatchedState(ctx context.Context, items []StateAli
 		}
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			res.Applied++
+			res.AppliedIndices = append(res.AppliedIndices, idx)
 		} else {
 			res.Skipped++
 			res.Warnings = append(res.Warnings, fmt.Sprintf("飞牛影视反向写入返回 HTTP %d (%s S%02dE%02d)", resp.StatusCode, it.SeriesTitle, it.Season, it.Episode))

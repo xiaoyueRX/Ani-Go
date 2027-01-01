@@ -380,6 +380,7 @@ func RunSync(ctx context.Context, db *gorm.DB, cfg Config, adapter MediaServerAd
 				}
 				toAlign = append(toAlign, StateAlignItem{
 					SeriesTitle: firstNonEmpty(sub.TitleCN, sub.TitleJP, sub.TitleEN),
+					AltTitles:   dedupeNonEmpty(sub.TitleCN, sub.TitleJP, sub.TitleEN),
 					Year:        sub.Year,
 					Season:      season,
 					Episode:     epNum,
@@ -413,13 +414,25 @@ func RunSync(ctx context.Context, db *gorm.DB, cfg Config, adapter MediaServerAd
 			} else {
 				report.AlignedToMedia += alignRes.Applied
 				report.Warnings = append(report.Warnings, alignRes.Warnings...)
-				if alignRes.Supported && alignRes.Applied > 0 {
-					limit := alignRes.Applied
-					if limit > len(toAlignMeta) {
-						limit = len(toAlignMeta)
+				if alignRes.Supported && (len(alignRes.AppliedIndices) > 0 || alignRes.Applied > 0) {
+					var indices []int
+					if len(alignRes.AppliedIndices) > 0 {
+						indices = alignRes.AppliedIndices
+					} else if alignRes.Applied == len(toAlignMeta) {
+						for i := range toAlignMeta {
+							indices = append(indices, i)
+						}
 					}
-					for i := 0; i < limit; i++ {
-						m := toAlignMeta[i]
+					seenIdx := make(map[int]struct{}, len(indices))
+					for _, idx := range indices {
+						if idx < 0 || idx >= len(toAlignMeta) {
+							continue
+						}
+						if _, dup := seenIdx[idx]; dup {
+							continue
+						}
+						seenIdx[idx] = struct{}{}
+						m := toAlignMeta[idx]
 						recordSyncHistory(db, database.MediaSyncHistory{
 							SyncKey:        m.syncKey,
 							Direction:      "bgm_to_media",
@@ -720,4 +733,22 @@ func watchedKey(subID uint, season, episode int) string {
 
 func subjectWatchedKey(subjectID string, episode int) string {
 	return fmt.Sprintf("bgm:%s:e%d", strings.TrimSpace(subjectID), episode)
+}
+
+func dedupeNonEmpty(values ...string) []string {
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		t := strings.TrimSpace(v)
+		if t == "" {
+			continue
+		}
+		key := strings.ToLower(t)
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, t)
+	}
+	return out
 }

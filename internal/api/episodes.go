@@ -248,6 +248,9 @@ func (s *Server) handleCleanupStalledEpisodes(w http.ResponseWriter, r *http.Req
 		if e.Status != "pending" && e.Status != "downloading" {
 			continue
 		}
+		if e.ManualStatus == "failed" || e.ManualStatus == "completed" || e.ManualStatus == "skipped" {
+			continue
+		}
 		isSuperseded := e.Number > 0 && doneSet[fmt.Sprintf("%d:%g", e.Season, e.Number)]
 		isStalled := isEpisodeStalled(e, timeout)
 		if !isSuperseded && !isStalled {
@@ -288,7 +291,7 @@ func (s *Server) handleCleanupStalledEpisodes(w http.ResponseWriter, r *http.Req
 		err = database.DB.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 			if mode == "mark_failed" {
 				res := tx.Model(&database.Episode{}).
-					Where("subscription_id = ? AND id IN ? AND status IN ('pending', 'downloading')", sub.ID, targetIDs).
+					Where("subscription_id = ? AND id IN ? AND "+database.StalledEpisodePredicate, sub.ID, targetIDs).
 					UpdateColumn("manual_status", "failed")
 				if res.Error != nil {
 					return res.Error

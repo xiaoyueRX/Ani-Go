@@ -308,7 +308,7 @@ func (a *embyLikeAdapter) AlignWatchedState(ctx context.Context, items []StateAl
 	}
 
 	res := StateAlignResult{Supported: true}
-	for _, it := range items {
+	for idx, it := range items {
 		if ctx.Err() != nil {
 			return res, ctx.Err()
 		}
@@ -336,6 +336,7 @@ func (a *embyLikeAdapter) AlignWatchedState(ctx context.Context, items []StateAl
 		resp.Body.Close()
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			res.Applied++
+			res.AppliedIndices = append(res.AppliedIndices, idx)
 		} else {
 			res.Skipped++
 			res.Warnings = append(res.Warnings, fmt.Sprintf("%s 标记已看失败: HTTP %d (%s S%02dE%02d)", a.Name(), resp.StatusCode, it.SeriesTitle, it.Season, it.Episode))
@@ -344,53 +345,137 @@ func (a *embyLikeAdapter) AlignWatchedState(ctx context.Context, items []StateAl
 	return res, nil
 }
 
+func collectAlignCandidateTitles(target StateAlignItem) []string {
+	seen := make(map[string]struct{}, 1+len(target.AltTitles))
+	var titles []string
+	add := func(raw string) {
+		t := strings.TrimSpace(raw)
+		if t == "" {
+			return
+		}
+		key := strings.ToLower(t)
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		titles = append(titles, t)
+	}
+	add(target.SeriesTitle)
+	for _, alt := range target.AltTitles {
+		add(alt)
+	}
+	return titles
+}
+
+func providerIDsMatch(itemIDs map[string]string, target StateAlignItem) bool {
+	if len(itemIDs) == 0 {
+		return false
+	}
+	check := func(want string, keys ...string) bool {
+		w := strings.TrimSpace(want)
+		if w == "" {
+			return false
+		}
+		for _, k := range keys {
+			for ik, iv := range itemIDs {
+				if strings.EqualFold(strings.TrimSpace(ik), k) && strings.EqualFold(strings.TrimSpace(iv), w) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return check(target.TMDBID, "Tmdb", "tmdb") ||
+		check(target.IMDBID, "Imdb", "imdb") ||
+		check(target.BangumiID, "Bangumi", "bangumi", "bgm")
+}
+
 func (a *embyLikeAdapter) findEpisodeItemID(ctx context.Context, baseURL, userID string, target StateAlignItem) string {
-	if strings.TrimSpace(target.SeriesTitle) == "" || target.Episode <= 0 {
+	if target.Episode <= 0 {
 		return ""
 	}
-	q := url.Values{}
-	q.Set("Recursive", "true")
-	q.Set("IncludeItemTypes", "Episode")
-	q.Set("SearchTerm", target.SeriesTitle)
-	q.Set("Fields", "SeriesName,ParentIndexNumber,IndexNumber")
-	q.Set("Limit", "50")
-	endpoint := fmt.Sprintf("%s/Users/%s/Items?%s", baseURL, escapeURLPathSegment(userID), q.Encode())
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
+	candidates := collectAlignCandidateTitles(target)
+	hasProviderID := strings.TrimSpace(target.TMDBID) != "" || strings.TrimSpace(target.IMDBID) != "" || strings.TrimSpace(target.BangumiID) != ""
+	if len(candidates) == 0 && !hasProviderID {
 		return ""
 	}
-	a.applyHeaders(req)
-	resp, err := a.httpClient.Do(req)
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return ""
-	}
-	var page struct {
-		Items []struct {
-			ID                string `json:"Id"`
-			SeriesName        string `json:"SeriesName"`
-			ParentIndexNumber int    `json:"ParentIndexNumber"`
-			IndexNumber       int    `json:"IndexNumber"`
-		} `json:"Items"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&page); err != nil {
-		return ""
-	}
-	wantTitle := strings.TrimSpace(target.SeriesTitle)
 	wantSeason := target.Season
 	if wantSeason <= 0 {
 		wantSeason = 1
 	}
-	for _, it := range page.Items {
-		s := it.ParentIndexNumber
-		if s <= 0 {
-			s = 1
+
+	queryAndMatch := func(searchTerm string) string {
+		q := url.Values{}
+		q.Set("Recursive", "true")
+		q.Set("IncludeItemTypes", "Episode")
+		if searchTerm != "" {
+			q.Set("SearchTerm", searchTerm)
 		}
-		if s == wantSeason && it.IndexNumber == target.Episode && strings.EqualFold(strings.TrimSpace(it.SeriesName), wantTitle) {
-			return it.ID
+		q.Set("Fields", "SeriesName,ParentIndexNumber,IndexNumber,ProviderIds")
+		q.Set("Limit", "50")
+		endpoint := fmt.Sprintf("%s/Users/%s/Items?%s", baseURL, escapeURLPathSegment(userID), q.Encode())
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			return ""
+		}
+		a.applyHeaders(req)
+		resp, err := a.httpClient.Do(req)
+		if err != nil {
+			return ""
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return ""
+		}
+		var page struct {
+			Items []struct {
+				ID                string            `json:"Id"`
+				SeriesName        string            `json:"SeriesName"`
+				ParentIndexNumber int               `json:"ParentIndexNumber"`
+				IndexNumber       int               `json:"IndexNumber"`
+				ProviderIds       map[string]string `json:"ProviderIds"`
+			} `json:"Items"`
+		}
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&page); err != nil {
+			return ""
+		}
+		if hasProviderID {
+			for _, it := range page.Items {
+				s := it.ParentIndexNumber
+				if s <= 0 {
+					s = 1
+				}
+				if s == wantSeason && it.IndexNumber == target.Episode && providerIDsMatch(it.ProviderIds, target) {
+					return it.ID
+				}
+			}
+		}
+		for _, it := range page.Items {
+			s := it.ParentIndexNumber
+			if s <= 0 {
+				s = 1
+			}
+			if s != wantSeason || it.IndexNumber != target.Episode {
+				continue
+			}
+			seriesName := strings.TrimSpace(it.SeriesName)
+			for _, wantTitle := range candidates {
+				if strings.EqualFold(seriesName, wantTitle) {
+					return it.ID
+				}
+			}
+		}
+		return ""
+	}
+
+	for _, term := range candidates {
+		if id := queryAndMatch(term); id != "" {
+			return id
+		}
+	}
+	if hasProviderID {
+		if id := queryAndMatch(""); id != "" {
+			return id
 		}
 	}
 	_ = strconv.Itoa(target.Episode)

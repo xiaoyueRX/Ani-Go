@@ -562,6 +562,8 @@ export default {
         syncDone: '双向同步执行完成',
         syncFailed: '双向同步执行失败',
         lastSyncTitle: '最近同步摘要',
+        lastSyncWarnings: '同步警告（{count}）',
+        lastSyncErrors: '同步错误（{count}）',
         cleanupSectionTitle: '看完 / 入库超期自动清旧种',
         cleanupEnabled: '启用自动清旧种',
         dryRunMode: 'Dry-Run 预演模式',
