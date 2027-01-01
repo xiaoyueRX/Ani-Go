@@ -138,7 +138,7 @@ export function useSubscriptionsActions<T extends SubscriptionActionTarget>({
       await request.put(`/subscriptions/${sub.id}`, { enabled: !sub.enabled })
       sub.enabled = !sub.enabled
     } catch (e: any) {
-      error.value = e.response?.data?.error || t('subscriptions.error.operation')
+      error.value = e.response?.data?.error || t('subs.error.op')
     }
   }
 

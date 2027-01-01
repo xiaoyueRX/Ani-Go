@@ -70,6 +70,7 @@ type createSubscriptionRequest struct {
 	Season           *int     `json:"season"`
 	TitleCN          string   `json:"title_cn"`
 	AnimeType        string   `json:"anime_type"`
+	TotalEpisodes    *int     `json:"total_episodes"`
 	BangumiID        string   `json:"bangumi_id"`
 	SubgroupName     string   `json:"subgroup_name"`
 	SubgroupNames    []string `json:"subgroup_names"`
@@ -79,6 +80,15 @@ type createSubscriptionRequest struct {
 	FilterJSON       string   `json:"filter_json"`
 	CustomPath       string   `json:"custom_path"`
 	CoverURL         string   `json:"cover_url"`
+}
+
+// validateOptionalJSONField 校验非空字符串是否为合法 JSON。
+func validateOptionalJSONField(raw, label string) error {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed != "" && !json.Valid([]byte(trimmed)) {
+		return fmt.Errorf("%s必须是有效的 JSON", label)
+	}
+	return nil
 }
 
 // validateOptionalHTTPURL 校验可选的 http/https 链接，空字符串原样放行。
@@ -513,17 +523,39 @@ func (s *Server) handleCreateSubscription(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "季号不能为负数"})
 		return
 	}
+	if req.TotalEpisodes != nil && *req.TotalEpisodes < 0 {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: "总集数不能为负数"})
+		return
+	}
+	if err := validateOptionalJSONField(req.FilterJSON, "过滤规则"); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+		return
+	}
+	if err := validateOptionalJSONField(req.ExcludedKeywords, "排除关键词"); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+		return
+	}
 	validRSSURL, err := validateOptionalHTTPURL(req.RSSURL)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
 		return
 	}
 	subgroupName, allowedSubgroupsJSON := subscriptionGroups(req.SubgroupName, req.SubgroupNames, req.AllowedSubgroups)
+	if err := validateOptionalJSONField(allowedSubgroupsJSON, "允许字幕组"); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+		return
+	}
 
 	sub := database.Subscription{
 		TitleCN:          req.TitleCN,
 		Season:           season,
 		AnimeType:        strings.TrimSpace(req.AnimeType),
+		TotalEpisodes: func() int {
+			if req.TotalEpisodes != nil {
+				return *req.TotalEpisodes
+			}
+			return 0
+		}(),
 		MikanID:          req.MikanID,
 		MetadataID:       req.MetadataID,
 		MetadataProvider: req.MetadataProvider,
@@ -786,6 +818,10 @@ func (s *Server) handleUpdateSubscription(w http.ResponseWriter, r *http.Request
 		updates["anime_type"] = v
 	}
 	if req.TotalEpisodes != nil {
+		if *req.TotalEpisodes < 0 {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: "总集数不能为负数"})
+			return
+		}
 		updates["total_episodes"] = *req.TotalEpisodes
 	}
 	if req.Enabled != nil {
@@ -797,6 +833,10 @@ func (s *Server) handleUpdateSubscription(w http.ResponseWriter, r *http.Request
 	if req.FilterJSON != nil {
 		v, err := parseNullableStringField(req.FilterJSON, "过滤规则")
 		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		if err := validateOptionalJSONField(v, "过滤规则"); err != nil {
 			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
 			return
 		}
@@ -829,11 +869,19 @@ func (s *Server) handleUpdateSubscription(w http.ResponseWriter, r *http.Request
 			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
 			return
 		}
+		if err := validateOptionalJSONField(v, "排除关键词"); err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
 		updates["excluded_keywords"] = v
 	}
 	if req.AllowedSubgroups != nil {
 		v, err := parseNullableStringField(req.AllowedSubgroups, "允许字幕组")
 		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
+			return
+		}
+		if err := validateOptionalJSONField(v, "允许字幕组"); err != nil {
 			writeJSON(w, http.StatusBadRequest, errorResponse{Error: err.Error()})
 			return
 		}
@@ -1061,7 +1109,8 @@ func (s *Server) handleBatchRestoreSubscriptions(w http.ResponseWriter, r *http.
 
 	// 事务：恢复订阅 + 关联剧集（都用 Unscoped 绕过软删除过滤）
 	tx := database.DB.Begin()
-	if err := tx.Unscoped().Model(&database.Subscription{}).Where("id IN ?", req.IDs).Update("deleted_at", nil).Error; err != nil {
+	res := tx.Unscoped().Model(&database.Subscription{}).Where("id IN ?", req.IDs).Update("deleted_at", nil)
+	if res.Error != nil {
 		tx.Rollback()
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "恢复失败"})
 		return
@@ -1071,10 +1120,13 @@ func (s *Server) handleBatchRestoreSubscriptions(w http.ResponseWriter, r *http.
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "恢复关联剧集失败"})
 		return
 	}
-	tx.Commit()
+	if err := tx.Commit().Error; err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "提交恢复事务失败"})
+		return
+	}
 
-	log.Printf("↩️  批量恢复订阅: %v", req.IDs)
-	writeJSON(w, http.StatusOK, batchRestoreResponse{Restored: len(req.IDs)})
+	log.Printf("↩️  批量恢复订阅: %v (实际恢复 %d 条)", req.IDs, res.RowsAffected)
+	writeJSON(w, http.StatusOK, batchRestoreResponse{Restored: int(res.RowsAffected)})
 }
 
 // ============================================================

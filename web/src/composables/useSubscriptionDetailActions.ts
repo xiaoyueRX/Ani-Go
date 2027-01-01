@@ -356,8 +356,8 @@ export function useSubscriptionDetailActions(opts: UseSubscriptionDetailActionsO
       markDetailSaved()
       sub.value = {
         ...data,
-        current_episodes: data?.current_episodes || prev?.current_episodes || 0,
-        stalled_episodes: data?.stalled_episodes || prev?.stalled_episodes || 0,
+        current_episodes: data?.current_episodes ?? prev?.current_episodes ?? 0,
+        stalled_episodes: data?.stalled_episodes ?? prev?.stalled_episodes ?? 0,
       }
       closeEditDialog()
       void fetchDetail()

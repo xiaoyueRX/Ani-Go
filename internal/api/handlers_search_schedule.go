@@ -411,7 +411,9 @@ func (s *Server) handleTestMirrors(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, errorResponse{Error: "Mikan 服务未初始化"})
 		return
 	}
-	results := s.mikanSrc.TestLatency(r.Context())
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	results := s.mikanSrc.TestLatency(ctx)
 	writeJSON(w, http.StatusOK, results)
 }
 
@@ -641,7 +643,13 @@ func (s *Server) handleSmartSearch(w http.ResponseWriter, r *http.Request) {
 
 	var usedAI bool
 	aiError := ""
-	queries, err := s.smartExpander.Expand(r.Context(), req.Query)
+	var queries []string
+	var err error
+	if s.smartExpander != nil {
+		queries, err = s.smartExpander.Expand(r.Context(), req.Query)
+	} else {
+		queries = []string{req.Query}
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, context.DeadlineExceeded), errors.Is(err, search.ErrAITimeout):

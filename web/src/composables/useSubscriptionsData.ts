@@ -192,8 +192,11 @@ export function useSubscriptionsData(opts: UseSubscriptionsDataOptions): {
       subsEtag = etag
       setViewCache('subscriptions:active', subs.value, etag)
     } catch (e: any) {
+      const msg = e.response?.data?.error || t('subs.error.load')
       if (subs.value.length === 0) {
-        error.value = e.response?.data?.error || t('subscriptions.error.load')
+        error.value = msg
+      } else {
+        window.showToast?.(msg, 'error')
       }
     } finally {
       loading.value = false

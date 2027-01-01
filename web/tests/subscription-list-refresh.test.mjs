@@ -40,17 +40,17 @@ test('后台列表保留补全消息，切回页面立即刷新订阅和回收�
   assert.deepEqual(calls, [])
   l.hidden(false)
   await next()
-  assert.deepEqual(calls, ['/subscriptions', '/subscriptions?deleted=true'])
+  assert.deepEqual(calls, ['/subscriptions', '/subscriptions/heal-covers/status', '/subscriptions?deleted=true'])
   l.leave(); l.hidden(true); l.hidden(false)
   await next()
-  assert.equal(calls.length, 2)
+  assert.equal(calls.length, 3)
 })
 
 test('跨轮询的读取与补全消息合并，收到最后一次刷新时返回最新列表', async () => {
   const original = held(), fresh = held()
   let reads = 0
   const l = list(path => {
-    if (path.includes('?')) return Promise.resolve({ data: [] })
+    if (path.includes('?') || path.endsWith('/heal-covers/status')) return Promise.resolve({ data: [] })
     reads++
     return reads === 1 ? original.promise : fresh.promise
   })
@@ -69,7 +69,7 @@ test('有在途请求时离开列表不再执行排队的刷新', async () => {
   const response = held()
   let reads = 0
   const l = list(path => {
-    if (path.includes('?')) return Promise.resolve({ data: [] })
+    if (path.includes('?') || path.endsWith('/heal-covers/status')) return Promise.resolve({ data: [] })
     reads++
     return response.promise
   })

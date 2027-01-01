@@ -1,4 +1,4 @@
-import { ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import {
   parseRuleState,
   serializeRuleState,
@@ -44,7 +44,7 @@ export function useSubscriptionRuleState(
     emit('update:filterJson', out.filter_json)
     emit('update:excludedKeywords', out.excluded_keywords)
     emit('update:allowedSubgroups', out.allowed_subgroups)
-    internalSync = false
+    void nextTick(() => { internalSync = false })
   }
 
   watch(
@@ -126,7 +126,7 @@ export function useSubscriptionRuleState(
       emit('update:filterJson', rawFilterJson.value)
       emit('update:excludedKeywords', rawExcludedJson.value || '[]')
       emit('update:allowedSubgroups', rawSubgroupsJson.value || '[]')
-      internalSync = false
+      void nextTick(() => { internalSync = false })
     } catch (e: any) {
       jsonError.value = e?.message || t('ruleEditor.errJsonInvalid')
     }

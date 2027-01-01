@@ -265,7 +265,7 @@ test('Phase 70B P1-3: SubscriptionEditForm 清空字段显式传空串/0、stall
         __esModule: true,
         default: {
           async put() {
-            return { data: { id: 7, title_cn: '新标题', current_episodes: 0, stalled_episodes: 0 } }
+            return { data: { id: 7, title_cn: '新标题' } }
           },
         },
       },
