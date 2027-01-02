@@ -13,6 +13,7 @@ import SettingsTabNav from '../components/settings/SettingsTabNav.vue'
 import SettingsGenericSections from '../components/settings/SettingsGenericSections.vue'
 import SettingsMirrorsTab from '../components/settings/SettingsMirrorsTab.vue'
 import SettingsAiTab from '../components/settings/SettingsAiTab.vue'
+import SettingsMcpPolicyCard from '../components/settings/SettingsMcpPolicyCard.vue'
 import SettingsCustomRegexTab from '../components/settings/SettingsCustomRegexTab.vue'
 import SettingsNotifyTab from '../components/settings/SettingsNotifyTab.vue'
 import SettingsPluginsTab from '../components/settings/SettingsPluginsTab.vue'
@@ -145,6 +146,7 @@ defineExpose({
 
           <SettingsGenericSections :ctx="settingsCtx" />
           <SettingsAiTab :ctx="settingsCtx" />
+          <SettingsMcpPolicyCard v-if="activeTab === 'ai'" />
           <AutoWashPanel v-if="activeTab === 'wash'" />
           <SettingsCustomRegexTab :ctx="settingsCtx" />
           <SettingsNotifyTab :ctx="settingsCtx" />
