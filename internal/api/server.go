@@ -164,6 +164,7 @@ func StartServer(ctx context.Context, host string, port int, version string, all
 		startedAt:         time.Now(),
 		relayManager:      opts.RelayManager,
 	}
+	s.registerExtraMCPTools()
 
 	mux := http.NewServeMux()
 	s.registerRoutes(mux)
