@@ -83,6 +83,9 @@ type Server struct {
 	maxBodyBytes       int64
 	version            string
 	deleteMu           *sync.Mutex
+	policyEnabled      bool
+	policy             ToolPolicy
+	compiledPolicy     compiledPolicy
 }
 
 // SetDeleteMu 注入共享删除互斥锁，用于串行化核心删订操作（如 remove_subscription）与 API 删文件流程。
@@ -155,34 +158,58 @@ func (s *Server) HasTool(name string) bool {
 	return exists
 }
 
-// ListTools 按工具名排序列出当前所有可用工具
+// ListTools 按当前策略列出暴露给客户端的工具（未设置策略时全量返回以保持兼容）。
 func (s *Server) ListTools() []Tool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	list := make([]Tool, 0, len(s.tools))
-	for _, entry := range s.tools {
+	list := make([]Tool, 0, len(s.tools)+2)
+	for name, entry := range s.tools {
+		if s.policyEnabled {
+			enabled, direct := s.compiledPolicy.evalTool(name)
+			if !enabled || !direct {
+				continue
+			}
+		}
 		list = append(list, entry.tool)
 	}
 	sort.Slice(list, func(i, j int) bool {
 		return list[i].Name < list[j].Name
 	})
+	if s.shouldExposeMetaToolsLocked() {
+		list = append(list, metaToolsList()...)
+	}
 	return list
 }
 
-// CallTool 执行工具调用（带 panic 恢复与空参数保护）
+// CallTool 执行工具调用（含策略禁用硬拦截、元工具分发、panic 恢复与空参数保护）
 func (s *Server) CallTool(ctx context.Context, name string, args map[string]interface{}) (*ToolCallResult, error) {
-	s.mu.RLock()
-	entry, exists := s.tools[name]
-	s.mu.RUnlock()
-
-	if !exists || entry.handler == nil {
-		return ErrorResult(fmt.Sprintf("未找到名为 %q 的工具", name)), nil
-	}
-
 	if args == nil {
 		args = map[string]interface{}{}
 	}
 
+	s.mu.RLock()
+	metaAvailable := IsMetaTool(name) && s.shouldExposeMetaToolsLocked()
+	entry, exists := s.tools[name]
+	enabled := s.isToolEnabledLocked(name)
+	s.mu.RUnlock()
+
+	if metaAvailable {
+		return s.handleMetaTool(ctx, name, args)
+	}
+	if !exists || entry.handler == nil {
+		return ErrorResult(fmt.Sprintf("未找到名为 %q 的工具", name)), nil
+	}
+	if !enabled {
+		return ErrorResult(fmt.Sprintf("工具 %s 已在 MCP 设置中禁用", name)), nil
+	}
+
+	return s.invokeToolHandler(ctx, name, entry.handler, args), nil
+}
+
+func (s *Server) invokeToolHandler(ctx context.Context, name string, handler ToolHandler, args map[string]interface{}) *ToolCallResult {
+	if args == nil {
+		args = map[string]interface{}{}
+	}
 	// 异常恢复隔离罩，防止单个工具崩溃影响主进程
 	var result *ToolCallResult
 	var err error
@@ -192,16 +219,16 @@ func (s *Server) CallTool(ctx context.Context, name string, args map[string]inte
 				err = fmt.Errorf("工具 %s 执行 panic: %v", name, r)
 			}
 		}()
-		result, err = entry.handler(ctx, args)
+		result, err = handler(ctx, args)
 	}()
 
 	if err != nil {
-		return ErrorResult(err.Error()), nil
+		return ErrorResult(err.Error())
 	}
 	if result == nil {
-		return TextResult(""), nil
+		return TextResult("")
 	}
-	return result, nil
+	return result
 }
 
 // VerifyAuth 使用常量时间比较校验 Bearer Token
@@ -608,12 +635,18 @@ func (s *Server) dispatchJSONRPC(ctx context.Context, req JSONRPCRequest, protoc
 			break
 		}
 
-		if !s.HasTool(params.Name) {
-			resp.Error = &JSONRPCError{
-				Code:    -32602,
-				Message: fmt.Sprintf("Unknown tool: %s", params.Name),
+		if !s.isMetaToolAvailable(params.Name) {
+			if !s.HasTool(params.Name) {
+				resp.Error = &JSONRPCError{
+					Code:    -32602,
+					Message: fmt.Sprintf("Unknown tool: %s", params.Name),
+				}
+				break
 			}
-			break
+			if !s.isToolEnabled(params.Name) {
+				resp.Result = ErrorResult(fmt.Sprintf("工具 %s 已在 MCP 设置中禁用", params.Name))
+				break
+			}
 		}
 
 		result, err := s.CallTool(ctx, params.Name, params.Arguments)

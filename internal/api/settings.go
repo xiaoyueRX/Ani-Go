@@ -9,6 +9,7 @@ import (
 	"github.com/xiaoyueRX/Ani-Go/internal/backup"
 	"github.com/xiaoyueRX/Ani-Go/internal/config"
 	"github.com/xiaoyueRX/Ani-Go/internal/database"
+	"github.com/xiaoyueRX/Ani-Go/internal/mcp"
 	"github.com/xiaoyueRX/Ani-Go/internal/plugin"
 	"github.com/xiaoyueRX/Ani-Go/internal/wash"
 	"gorm.io/gorm"
@@ -106,7 +107,7 @@ func applySettings(tx *gorm.DB, updates map[string]string) (config.DownloadersCo
 			continue
 		}
 		switch strings.ToUpper(key) {
-		case "JWT_SECRET", "TOKEN_SECRET", "MCP_TOKEN", "MCP_TOKEN_CONFIGURED", plugin.Cloud115TokenKey, wash.SettingKeyWashConfig:
+		case "JWT_SECRET", "TOKEN_SECRET", "MCP_TOKEN", "MCP_TOKEN_CONFIGURED", mcp.SettingKeyToolPolicy, plugin.Cloud115TokenKey, wash.SettingKeyWashConfig:
 			continue
 		}
 		if value == "" && sensitiveSetting(key) && values[key] != "" {
