@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -619,13 +620,50 @@ func (s *Server) registerBackupTools(deps OpsDeps) {
 	})
 }
 
+var knownBackupHeaderKeys = map[string]string{
+	"format_version":        "number",
+	"version":               "string",
+	"timestamp":             "string",
+	"sha256":                "string",
+	"settings":              "object",
+	"subscriptions":         "array",
+	"notification_channels": "array",
+	"episodes":              "array",
+}
+
 func validateBackupArchiveHeader(filePath string) bool {
 	f, err := os.Open(filePath)
 	if err != nil {
 		return false
 	}
 	defer f.Close()
-	buf := make([]byte, 512)
+
+	info, err := f.Stat()
+	if err != nil || info.Size() == 0 {
+		return false
+	}
+
+	// 小文件直接做完整 JSON 校验，并确认顶层对象包含已知备份头字段
+	if info.Size() <= 4*1024*1024 {
+		raw, err := os.ReadFile(filePath)
+		if err != nil || !json.Valid(raw) {
+			return false
+		}
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &obj); err != nil || len(obj) == 0 {
+			return false
+		}
+		for k := range obj {
+			if _, ok := knownBackupHeaderKeys[k]; ok {
+				return true
+			}
+		}
+		return false
+	}
+
+	// 大文件（>4MB）：读取前 4KB 校验 JSON 备份对象头（首键与值类型均须合法且匹配备份格式）
+	const headerMax = 4096
+	buf := make([]byte, headerMax)
 	n, _ := f.Read(buf)
 	if n == 0 {
 		return false
@@ -634,15 +672,73 @@ func validateBackupArchiveHeader(filePath string) bool {
 	if !strings.HasPrefix(trimmed, "{") {
 		return false
 	}
-	// 小文件直接做完整 JSON 校验
-	if info, err := f.Stat(); err == nil && info.Size() <= 4*1024*1024 {
-		raw, err := os.ReadFile(filePath)
+	dec := json.NewDecoder(strings.NewReader(trimmed))
+	dec.UseNumber()
+	openTok, err := dec.Token()
+	if err != nil {
+		return false
+	}
+	if delim, ok := openTok.(json.Delim); !ok || delim != '{' {
+		return false
+	}
+	keyTok, err := dec.Token()
+	if err != nil {
+		return false
+	}
+	firstKey, ok := keyTok.(string)
+	if !ok {
+		return false
+	}
+	expectedKind, known := knownBackupHeaderKeys[firstKey]
+	if !known {
+		return false
+	}
+	switch expectedKind {
+	case "number":
+		var v any
+		if err := dec.Decode(&v); err != nil {
+			return false
+		}
+		if _, ok := v.(json.Number); !ok {
+			return false
+		}
+	case "string":
+		var v any
+		if err := dec.Decode(&v); err != nil {
+			return false
+		}
+		if _, ok := v.(string); !ok {
+			return false
+		}
+	case "object":
+		tok, err := dec.Token()
 		if err != nil {
 			return false
 		}
-		return json.Valid(raw)
+		if delim, ok := tok.(json.Delim); !ok || delim != '{' {
+			return false
+		}
+	case "array":
+		tok, err := dec.Token()
+		if err != nil {
+			return false
+		}
+		if delim, ok := tok.(json.Delim); !ok || delim != '[' {
+			return false
+		}
 	}
-	return true
+
+	// 末尾 64 字节 sanity check：确保归档以 '}' 闭合
+	tailLen := int64(64)
+	if info.Size() < tailLen {
+		tailLen = info.Size()
+	}
+	tailBuf := make([]byte, tailLen)
+	tn, err := f.ReadAt(tailBuf, info.Size()-tailLen)
+	if tn == 0 || (err != nil && err != io.EOF) {
+		return false
+	}
+	return strings.HasSuffix(strings.TrimSpace(string(tailBuf[:tn])), "}")
 }
 
 func (s *Server) registerMirrorTools(deps OpsDeps) {

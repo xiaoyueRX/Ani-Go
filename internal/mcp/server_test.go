@@ -344,11 +344,14 @@ func TestGovernanceAndAnimeTools(t *testing.T) {
 
 	// 3. update_system_config
 	resConfig, err := s.CallTool(ctx, "update_system_config", map[string]interface{}{
-		"key":   "TEST_CONFIG_KEY",
+		"key":   "UI_THEME_PACK",
 		"value": "12345",
 	})
 	if err != nil || resConfig.IsError {
-		t.Fatalf("update_system_config 失败: %v", err)
+		t.Fatalf("update_system_config 失败: %v, %+v", err, resConfig)
+	}
+	if strings.Contains(resConfig.Content[0].Text, "12345") {
+		t.Fatalf("update_system_config 回执不应回显明文 value: %s", resConfig.Content[0].Text)
 	}
 
 	// 测试 AnimeOps Tools
@@ -885,7 +888,13 @@ func TestAllTools_ValidationNilGuardsAndSecurity(t *testing.T) {
 	if resMiss, _ := s.CallTool(ctx, "remove_subscription", map[string]interface{}{"subscription_id": float64(9999)}); !resMiss.IsError {
 		t.Errorf("删除不存在订阅应报错")
 	}
-	if resDel, _ := s.CallTool(ctx, "remove_subscription", map[string]interface{}{"subscription_id": float64(1)}); resDel.IsError {
+	if resPreview, _ := s.CallTool(ctx, "remove_subscription", map[string]interface{}{"subscription_id": float64(1)}); resPreview.IsError || !strings.Contains(resPreview.Content[0].Text, `"dry_run": true`) {
+		t.Fatalf("默认 remove_subscription 应为 dry_run=true 预览: %+v", resPreview)
+	}
+	if resNoConfirm, _ := s.CallTool(ctx, "remove_subscription", map[string]interface{}{"subscription_id": float64(1), "dry_run": false}); !resNoConfirm.IsError {
+		t.Fatalf("remove_subscription dry_run=false 缺少 confirm=true 应被拦截: %+v", resNoConfirm)
+	}
+	if resDel, _ := s.CallTool(ctx, "remove_subscription", map[string]interface{}{"subscription_id": float64(1), "dry_run": false, "confirm": true}); resDel.IsError {
 		t.Fatalf("删除订阅 1 失败: %+v", resDel)
 	}
 	var epCount int64
@@ -941,6 +950,15 @@ func TestAllTools_ValidationNilGuardsAndSecurity(t *testing.T) {
 		"BARK_DEVICE_KEY",
 		"plugin_status",
 		"custom_plugins",
+		"AUTHORIZATION",
+		"AUTH",
+		"SESSION",
+		"CERT",
+		"RELAY_HOST",
+		"MIKAN_DOMAIN",
+		"BGMTV_DOMAIN",
+		"TV_BASE_PATH",
+		"MOVIE_BASE_PATH",
 		"BAD KEY WITH SPACE",
 		"BAD\nKEY",
 	}
@@ -959,11 +977,13 @@ func TestAllTools_ValidationNilGuardsAndSecurity(t *testing.T) {
 		}
 	}
 
-	if resBadVal, _ := s.CallTool(ctx, "update_system_config", map[string]interface{}{"key": "TV_BASE_PATH", "value": 123}); !resBadVal.IsError {
+	if resBadVal, _ := s.CallTool(ctx, "update_system_config", map[string]interface{}{"key": "TMDB_LANGUAGE", "value": 123}); !resBadVal.IsError {
 		t.Errorf("非字符串 value 应被拒绝")
 	}
-	if resOKCfg, _ := s.CallTool(ctx, "update_system_config", map[string]interface{}{"key": "TV_BASE_PATH", "value": "/media/Anime"}); resOKCfg.IsError {
-		t.Errorf("合法配置项 TV_BASE_PATH 更新失败: %+v", resOKCfg)
+	if resOKCfg, _ := s.CallTool(ctx, "update_system_config", map[string]interface{}{"key": "TMDB_LANGUAGE", "value": "zh-CN"}); resOKCfg.IsError {
+		t.Errorf("合法白名单配置项 TMDB_LANGUAGE 更新失败: %+v", resOKCfg)
+	} else if strings.Contains(resOKCfg.Content[0].Text, "zh-CN") {
+		t.Errorf("update_system_config 回执不应回显明文 value: %s", resOKCfg.Content[0].Text)
 	}
 
 	// 同一作品的明确季号与用户手动选择应当能分别保存。

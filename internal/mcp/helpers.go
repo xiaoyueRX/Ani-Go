@@ -322,6 +322,16 @@ func sanitizePathComponent(name string) (string, error) {
 	return trimmed, nil
 }
 
+// lookupRSSIPs 允许单测替换 DNS 解析器，避免外网依赖。
+var lookupRSSIPs = net.LookupIP
+
+func isBlockedRSSIP(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()
+}
+
 func validateOptionalHTTPURL(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -331,13 +341,16 @@ func validateOptionalHTTPURL(raw string) (string, error) {
 		return "", errors.New("URL 长度不能超过 2048 个字符")
 	}
 	u, err := url.ParseRequestURI(trimmed)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Hostname() == "" {
 		return "", errors.New("URL 格式无效，仅支持 http/https 协议的完整链接")
+	}
+	if u.User != nil {
+		return "", errors.New("安全拦截：URL 禁止内嵌用户名或密码凭证")
 	}
 	return trimmed, nil
 }
 
-// validatePublicRSSURL 校验 RSS 链接为公网 HTTP(S) 地址，防止 SSRF。
+// validatePublicRSSURL 校验 RSS 链接为公网 HTTP(S) 地址，防止 SSRF 与 DNS 解析绕过。
 func validatePublicRSSURL(raw string) error {
 	trimmed, err := validateOptionalHTTPURL(raw)
 	if err != nil {
@@ -350,13 +363,23 @@ func validatePublicRSSURL(raw string) error {
 	if err != nil {
 		return errors.New("url 格式无效")
 	}
-	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
-	if host == "" || host == "localhost" || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") {
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(u.Hostname()), "."))
+	if host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") || host == "metadata.google.internal" {
 		return errors.New("安全拦截：禁止访问本地或内网地址")
 	}
 	if ip := net.ParseIP(host); ip != nil {
-		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
-			return errors.New("安全拦截：禁止访问私有、回环或保留 IP 地址")
+		if isBlockedRSSIP(ip) {
+			return errors.New("安全拦截：禁止访问私有、回环、链路本地或保留 IP 地址")
+		}
+		return nil
+	}
+	ips, err := lookupRSSIPs(host)
+	if err != nil || len(ips) == 0 {
+		return errors.New("安全拦截：无法解析目标主机地址")
+	}
+	for _, ip := range ips {
+		if isBlockedRSSIP(ip) {
+			return errors.New("安全拦截：目标域名解析到私有、回环、链路本地或保留 IP 地址")
 		}
 	}
 	return nil

@@ -82,6 +82,24 @@ type Server struct {
 	maxSessions        int
 	maxBodyBytes       int64
 	version            string
+	deleteMu           *sync.Mutex
+}
+
+// SetDeleteMu 注入共享删除互斥锁，用于串行化核心删订操作（如 remove_subscription）与 API 删文件流程。
+func (s *Server) SetDeleteMu(mu *sync.Mutex) {
+	s.mu.Lock()
+	s.deleteMu = mu
+	s.mu.Unlock()
+}
+
+func (s *Server) resolveDeleteMu(override *sync.Mutex) *sync.Mutex {
+	if override != nil {
+		return override
+	}
+	s.mu.RLock()
+	mu := s.deleteMu
+	s.mu.RUnlock()
+	return mu
 }
 
 // NewServer 创建新的 MCP 服务端

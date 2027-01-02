@@ -19,6 +19,7 @@ type EpisodeDeps struct {
 	DeleteMu           *sync.Mutex
 	Organizer          *organizer.TVOrganizer
 	RetryOrganize      func(ctx context.Context, ep database.Episode, season *int, number *float32, confirmMovie bool) (any, error)
+	// DeleteEpisodeFiles 在 delete_files=true 时负责按 hash 删种子并同步软删对应剧集记录（返回已删剧集数）。
 	DeleteEpisodeFiles func(ctx context.Context, subID uint, episodes []database.Episode) (int, error)
 	RestoreEpisodeFile func(ctx context.Context, sub database.Subscription, ep database.Episode, confirmUnmarkedVolume bool) (any, error)
 }
@@ -343,18 +344,25 @@ func (s *Server) registerBatchDeleteEpisodes(deps EpisodeDeps) {
 			}
 		}
 		if err := database.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			if err := tx.Where("subscription_id = ? AND id IN ?", subID, ids).Delete(&database.Episode{}).Error; err != nil {
-				return err
+			// delete_files=true 时回调已在 deleteOwnedFiles 内按 hash 软删 episodes，避免重复 DELETE SQL
+			if !deleteFiles {
+				if err := tx.Where("subscription_id = ? AND id IN ?", subID, ids).Delete(&database.Episode{}).Error; err != nil {
+					return err
+				}
 			}
 			_, err := database.SyncEpisodeProgress(tx, subID, false)
 			return err
 		}); err != nil {
 			return ErrorResult(fmt.Sprintf("批量删除剧集失败: %v", err)), nil
 		}
+		deletedEpisodes := len(episodes)
+		if deleteFiles {
+			deletedEpisodes = filesDeleted
+		}
 		return jsonResult(map[string]any{
 			"dry_run":          false,
 			"subscription_id":  subID,
-			"deleted_episodes": len(episodes),
+			"deleted_episodes": deletedEpisodes,
 			"deleted_files":    filesDeleted,
 		})
 	})

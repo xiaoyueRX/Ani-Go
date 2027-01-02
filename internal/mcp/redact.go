@@ -9,11 +9,13 @@ var logRedactionRules = []struct {
 	re   *regexp.Regexp
 	repl string
 }{
+	// Bearer / Basic authorization tokens (must run before generic authorization KV rule)
+	{regexp.MustCompile(`(?i)\b((?:Bearer|Basic)\s+)([A-Za-z0-9._~+/=-]{4,})`), `${1}[REDACTED]`},
+	// URL embedded userinfo (scheme://user:pass@host or scheme://user@host)
+	{regexp.MustCompile(`(?i)([a-z][a-z0-9+.-]*://)([^/\s"'?#]+@)`), `${1}[REDACTED]@`},
 	// Query / key-value credentials
-	{regexp.MustCompile(`(?i)\b(access_token|api_key|apikey|token|secret|password|passwd|cookie|set-cookie|smtp_pass|smtp_password)(\s*[=:]\s*)([^\s&'",;\]}]+)`), `${1}${2}[REDACTED]`},
+	{regexp.MustCompile(`(?i)\b(authorization|x-api-key|x_api_key|access_token|refresh_token|bot_token|client_secret|webhook_secret|api_key|apikey|token|secret|password|passwd|cookie|set-cookie|session|session_id|smtp_pass|smtp_password)(\s*[=:]\s*)(?:(?:Bearer|Basic)\s+)?([^\s&'",;\]}]+)`), `${1}${2}[REDACTED]`},
 	{regexp.MustCompile(`(?i)([?&]key=)([^&\s"'\]}]+)`), `${1}[REDACTED]`},
-	// Bearer authorization tokens
-	{regexp.MustCompile(`(?i)\b(Bearer\s+)([A-Za-z0-9._~+/=-]{6,})`), `${1}[REDACTED]`},
 	// Common webhook / bot credential path segments
 	{regexp.MustCompile(`(https?://api\.telegram\.org/bot)([^/\s"'?]+)`), `${1}[REDACTED]`},
 	{regexp.MustCompile(`(https?://(?:discord\.com|discordapp\.com)/api/webhooks/\d+/)([^\s"'?]+)`), `${1}[REDACTED]`},
@@ -24,20 +26,47 @@ var logRedactionRules = []struct {
 }
 
 var protectedExactKeys = map[string]bool{
-	"JWT_SECRET":       true,
-	"TOKEN_SECRET":     true,
-	"MCP_TOKEN":        true,
-	"SESSION_SECRET":   true,
-	"AUTH_SECRET":      true,
-	"PLUGIN_STATUS":    true,
-	"CUSTOM_PLUGINS":   true,
-	"PASSWORD_HASH":    true,
-	"SERVERCHAN_KEY":   true,
-	"BARK_KEY":         true,
-	"BARK_DEVICE_KEY":  true,
-	"PUSHDEER_KEY":     true,
-	"BGMTV_USER_TOKEN": true,
-	"TMDB_API_KEY":     true,
+	"JWT_SECRET":           true,
+	"TOKEN_SECRET":         true,
+	"MCP_TOKEN":            true,
+	"SESSION_SECRET":       true,
+	"AUTH_SECRET":          true,
+	"AUTHORIZATION":        true,
+	"AUTH":                 true,
+	"SESSION":              true,
+	"CERT":                 true,
+	"RELAY":                true,
+	"PLUGIN_STATUS":        true,
+	"CUSTOM_PLUGINS":       true,
+	"PASSWORD_HASH":        true,
+	"SERVERCHAN_KEY":       true,
+	"BARK_KEY":             true,
+	"BARK_DEVICE_KEY":      true,
+	"PUSHDEER_KEY":         true,
+	"BGMTV_USER_TOKEN":     true,
+	"TMDB_API_KEY":         true,
+	"MIKAN_DOMAIN":         true,
+	"BGMTV_DOMAIN":         true,
+	"MIKAN_MIRROR_DOMAINS": true,
+	"BGMTV_MIRROR_DOMAINS": true,
+	"TMDB_DOMAIN":          true,
+	"TMDB_MIRROR_DOMAINS":  true,
+	"ANIMETOSHO_DOMAIN":    true,
+	"NYAA_DOMAIN":          true,
+	"ACGRIP_DOMAIN":        true,
+	"TV_BASE_PATH":         true,
+	"MOVIE_BASE_PATH":      true,
+	"OVA_BASE_PATH":        true,
+	"DOWNLOAD_PATH":        true,
+	"BACKUP_PATH":          true,
+	"LOG_PATH":             true,
+	"DB_PATH":              true,
+	"DATA_DIR":             true,
+	"ALLOWED_ORIGINS":      true,
+	"HTTP_PROXY":           true,
+	"HTTPS_PROXY":          true,
+	"ALL_PROXY":            true,
+	"NO_PROXY":             true,
 }
 
 var sensitiveKeyFragments = []string{
@@ -58,6 +87,41 @@ var sensitiveKeyFragments = []string{
 	"ENCRYPTION_KEY",
 	"AUTH_KEY",
 	"CREDENTIAL",
+	"AUTHORIZATION",
+	"AUTH",
+	"SESSION",
+	"CERT",
+	"RELAY_",
+	"BASE_PATH",
+}
+
+// allowedSafeConfigKeys 定义允许通过 update_system_config 修改的非敏感白名单配置键。
+// 镜像域名请使用 select_mirror；认证、密钥、路径、中转与域名覆盖键一律禁止。
+var allowedSafeConfigKeys = map[string]bool{
+	"RSS_INTERVAL":         true,
+	"STALL_TIMEOUT_HOURS":  true,
+	"DISK_MIN_FREE_GB":     true,
+	"USE_HARDLINK":         true,
+	"TV_TEMPLATE":          true,
+	"MOVIE_TEMPLATE":       true,
+	"OTHER_TEMPLATE":       true,
+	"TMDB_LANGUAGE":        true,
+	"UI_THEME_PACK":        true,
+	"BGMTV_USERNAME":       true,
+	"USER_AVATAR_URL":      true,
+	"AUTO_CLEANUP_ENABLED": true,
+	"CLEANUP_INTERVAL":     true,
+	"SCAN_INTERVAL":        true,
+}
+
+// isAllowedConfigKey 判断配置键是否在 update_system_config 安全白名单内且非受保护键。
+func isAllowedConfigKey(key string) bool {
+	canon := strings.ToUpper(strings.TrimSpace(key))
+	canon = strings.ReplaceAll(canon, "-", "_")
+	if canon == "" || isProtectedConfigKey(canon) {
+		return false
+	}
+	return allowedSafeConfigKeys[canon]
 }
 
 // isProtectedConfigKey 判断配置键是否属于敏感凭证或受保护的内部系统状态

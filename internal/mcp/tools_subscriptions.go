@@ -24,6 +24,7 @@ import (
 type SubscriptionDeps struct {
 	TriggerSupplement       func(ctx context.Context, subID uint) error
 	DeleteMu                *sync.Mutex
+	// DeleteSubscriptionFiles 在 delete_files=true 时负责按 hash 删种子并同步软删关联剧集记录（返回已删剧集数）。
 	DeleteSubscriptionFiles func(ctx context.Context, subIDs []uint) (int, error)
 	FetchMikanSubgroups     func(ctx context.Context, id string) ([]source.SubgroupInfo, error)
 	FetchSchedule           func(ctx context.Context, src string, year, season int, refresh bool) (any, error)
@@ -494,6 +495,7 @@ func (s *Server) registerBatchDeleteSubscriptions(deps SubscriptionDeps) {
 			defer deps.DeleteMu.Unlock()
 		}
 		filesDeleted := 0
+		episodesDeletedByCallback := false
 		if deleteFiles && len(subs) > 0 {
 			subIDs := make([]uint, 0, len(subs))
 			for _, sub := range subs {
@@ -503,18 +505,26 @@ func (s *Server) registerBatchDeleteSubscriptions(deps SubscriptionDeps) {
 			if err != nil {
 				return ErrorResult(fmt.Sprintf("删除关联文件失败: %v", err)), nil
 			}
+			episodesDeletedByCallback = true
 		}
 		if err := database.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			if err := tx.Where("subscription_id IN ?", ids).Delete(&database.Episode{}).Error; err != nil {
-				return err
+			// 回调已在 deleteOwnedFiles 内按 hash 逐批软删关联 episodes，避免重复 DELETE SQL
+			if !episodesDeletedByCallback {
+				if err := tx.Where("subscription_id IN ?", ids).Delete(&database.Episode{}).Error; err != nil {
+					return err
+				}
 			}
 			return tx.Where("id IN ?", ids).Delete(&database.Subscription{}).Error
 		}); err != nil {
 			return ErrorResult(fmt.Sprintf("批量删除订阅失败: %v", err)), nil
 		}
+		deletedEpisodes := epCount
+		if episodesDeletedByCallback {
+			deletedEpisodes = int64(filesDeleted)
+		}
 		return jsonResult(map[string]any{
 			"dry_run": false, "deleted_subscriptions": len(subs),
-			"deleted_episodes": epCount, "deleted_files": filesDeleted,
+			"deleted_episodes": deletedEpisodes, "deleted_files": filesDeleted,
 		})
 	})
 }

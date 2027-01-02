@@ -42,7 +42,7 @@ func formatPluginStatus(p plugin.PluginInfo) string {
 		}
 		return status
 	case plugin.StateError:
-		return strings.TrimSpace("🔴 异常 (error) " + p.Error)
+		return strings.TrimSpace("🔴 异常 (error) " + sanitizeLogLine(p.Error))
 	default:
 		return "状态未知"
 	}
@@ -86,10 +86,10 @@ func (s *Server) RegisterGovernanceTools(deps GovernanceDeps) {
 				sb.WriteString(fmt.Sprintf("  监听事件: %s\n", strings.Join(p.Events, ", ")))
 			}
 			if p.URL != "" {
-				sb.WriteString(fmt.Sprintf("  目标 Webhook: %s\n", p.URL))
+				sb.WriteString(fmt.Sprintf("  目标 Webhook: %s\n", sanitizeLogLine(p.URL)))
 			}
 			if p.Error != "" && p.Status != plugin.StateError {
-				sb.WriteString(fmt.Sprintf("  最近错误: %s\n", p.Error))
+				sb.WriteString(fmt.Sprintf("  最近错误: %s\n", sanitizeLogLine(p.Error)))
 			}
 		}
 
@@ -131,7 +131,7 @@ func (s *Server) RegisterGovernanceTools(deps GovernanceDeps) {
 		}
 
 		if err := deps.PluginManager.TogglePlugin(pluginID, enabled); err != nil {
-			return ErrorResult(fmt.Sprintf("切换插件状态失败: %v", err)), nil
+			return ErrorResult(fmt.Sprintf("切换插件状态失败: %s", sanitizeLogLine(err.Error()))), nil
 		}
 
 		for _, p := range deps.PluginManager.List() {
@@ -164,7 +164,7 @@ func (s *Server) RegisterGovernanceTools(deps GovernanceDeps) {
 			if _, err := deps.Downloader.List(dlCtx); err == nil {
 				dlStatus = "🟢 连接正常"
 			} else {
-				dlStatus = fmt.Sprintf("🔴 异常 (%v)", err)
+				dlStatus = fmt.Sprintf("🔴 异常 (%s)", sanitizeLogLine(err.Error()))
 			}
 			cancel()
 		}
@@ -178,7 +178,7 @@ func (s *Server) RegisterGovernanceTools(deps GovernanceDeps) {
 		if database.DB != nil {
 			var subCount int64
 			if err := database.DB.WithContext(ctx).Model(&database.Subscription{}).Count(&subCount).Error; err != nil {
-				subSummary = fmt.Sprintf("查询失败 (%v)", err)
+				subSummary = fmt.Sprintf("查询失败 (%s)", sanitizeLogLine(err.Error()))
 			} else {
 				subSummary = fmt.Sprintf("%d 部", subCount)
 			}
@@ -196,20 +196,20 @@ func (s *Server) RegisterGovernanceTools(deps GovernanceDeps) {
 		return TextResult(sb.String()), nil
 	})
 
-	// 4. update_system_config
+	// 4. update_system_config（仅放行安全白名单键，返回值脱敏不回显明文）
 	s.RegisterTool(Tool{
 		Name:        "update_system_config",
-		Description: "更新非敏感系统配置参数（保存至 settings 键值表）",
+		Description: "更新非敏感系统配置参数（仅允许安全白名单键，如 RSS_INTERVAL, STALL_TIMEOUT_HOURS, TMDB_LANGUAGE, UI_THEME_PACK 等；镜像域名请使用 select_mirror，禁止修改密钥、认证、路径、中转与域名覆盖键）",
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
 				"key": {
 					Type:        "string",
-					Description: "配置项名称，如 TV_BASE_PATH, DOWNLOADER_TYPE 等（禁止修改密钥与密码）",
+					Description: "安全白名单内的配置项名称，如 RSS_INTERVAL, STALL_TIMEOUT_HOURS, TMDB_LANGUAGE, UI_THEME_PACK 等（禁止修改密钥、认证、路径、中转与域名覆盖键）",
 				},
 				"value": {
 					Type:        "string",
-					Description: "配置项的最新取值",
+					Description: "配置项的最新取值（回执将脱敏处理，不回显明文）",
 				},
 			},
 			Required: []string{"key", "value"},
@@ -234,9 +234,12 @@ func (s *Server) RegisterGovernanceTools(deps GovernanceDeps) {
 			return ErrorResult("配置项 key 包含非法空白或控制字符"), nil
 		}
 
-		// 安全隔离：禁止通过 MCP 读取或篡改内部鉴权密钥、凭证、密码与插件运行态
+		// 安全隔离：禁止通过 MCP 篡改内部鉴权密钥、凭证、认证、会话、证书、中转、受管路径与域名覆盖键
 		if isProtectedConfigKey(key) {
 			return ErrorResult(fmt.Sprintf("安全限制：禁止通过 MCP 修改受保护或敏感配置项 %q", key)), nil
+		}
+		if !isAllowedConfigKey(key) {
+			return ErrorResult(fmt.Sprintf("安全限制：配置项 %q 不在 MCP 安全白名单内（镜像域名请使用 select_mirror）", key)), nil
 		}
 
 		val, hasVal, err := parseStringArg(args, "value")
@@ -249,10 +252,10 @@ func (s *Server) RegisterGovernanceTools(deps GovernanceDeps) {
 
 		setting := database.Setting{Key: key, Value: val}
 		if err := database.DB.WithContext(ctx).Save(&setting).Error; err != nil {
-			return ErrorResult(fmt.Sprintf("保存配置失败: %v", err)), nil
+			return ErrorResult(fmt.Sprintf("保存配置失败: %s", sanitizeLogLine(err.Error()))), nil
 		}
 
-		return TextResult(fmt.Sprintf("✅ 已更新配置项: %s = %q", key, val)), nil
+		return TextResult(fmt.Sprintf("✅ 已更新配置项: %s = [REDACTED] (len=%d)", key, utf8.RuneCountInString(val))), nil
 	})
 
 	// 5. qBittorrent 只读健康诊断 & 孤儿种子 dry-run 预览

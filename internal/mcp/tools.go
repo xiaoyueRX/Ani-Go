@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -22,6 +23,7 @@ type AnimeOpsDeps struct {
 	MultiSource       core.Source
 	TriggerSupplement func(ctx context.Context, subID uint) error
 	TriggerRefresh    func()
+	DeleteMu          *sync.Mutex
 }
 
 // RegisterAnimeOpsTools 注册标准追番与下载业务工具
@@ -173,14 +175,16 @@ func (s *Server) RegisterAnimeOpsTools(deps AnimeOpsDeps) {
 	// 3. add_subscription（扩展支持多字幕组与完整元数据字段）
 	s.registerAddSubscriptionTool(deps)
 
-	// 4. remove_subscription
+	// 4. remove_subscription（强制 dry_run=true 默认预览 + confirm=true 实执行 + DeleteMu 锁保护）
 	s.RegisterTool(Tool{
 		Name:        "remove_subscription",
-		Description: "取消订阅指定番剧",
+		Description: "取消订阅指定番剧（软删除，默认 dry_run=true 仅预览将软删的订阅及关联剧集数量；实删需 dry_run=false 且 confirm=true）",
 		InputSchema: InputSchema{
 			Type: "object",
 			Properties: map[string]Property{
-				"subscription_id": {Type: "integer", Description: "要取消订阅的番剧 ID"},
+				"subscription_id": {Type: "integer", Description: "要取消订阅的番剧 ID", Minimum: floatPtr(1)},
+				"dry_run":         {Type: "boolean", Description: "仅预览不修改（默认 true）", Default: true},
+				"confirm":         {Type: "boolean", Description: "实执行二次确认（dry_run=false 时必须为 true，默认 false）", Default: false},
 			},
 			Required: []string{"subscription_id"},
 		},
@@ -192,27 +196,70 @@ func (s *Server) RegisterAnimeOpsTools(deps AnimeOpsDeps) {
 		if err != nil {
 			return ErrorResult("请提供有效的正整数 subscription_id"), nil
 		}
-		var sub database.Subscription
-		if err := database.DB.WithContext(ctx).First(&sub, id).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return ErrorResult(fmt.Sprintf("未找到 ID 为 %d 的订阅", id)), nil
-			}
-			return ErrorResult(fmt.Sprintf("查询订阅失败: %v", err)), nil
+		dryRun, err := parseBoolArg(args, "dry_run", true)
+		if err != nil {
+			return ErrorResult(err.Error()), nil
 		}
+		if err := requireConfirm(args, dryRun, "remove_subscription"); err != nil {
+			return ErrorResult(err.Error()), nil
+		}
+		if dryRun {
+			var sub database.Subscription
+			if err := database.DB.WithContext(ctx).First(&sub, id).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrorResult(fmt.Sprintf("未找到 ID 为 %d 的订阅", id)), nil
+				}
+				return ErrorResult(fmt.Sprintf("查询订阅失败: %v", err)), nil
+			}
+			var epCount int64
+			if database.DB.WithContext(ctx).Migrator().HasTable(&database.Episode{}) {
+				if err := database.DB.WithContext(ctx).Model(&database.Episode{}).Where("subscription_id = ?", id).Count(&epCount).Error; err != nil {
+					return ErrorResult(fmt.Sprintf("统计关联剧集失败: %v", err)), nil
+				}
+			}
+			return jsonResult(map[string]any{
+				"dry_run":         true,
+				"subscription_id": id,
+				"title_cn":        sub.TitleCN,
+				"season":          sub.Season,
+				"episode_count":   epCount,
+				"message":         "预演模式：未执行软删除。如需取消订阅，请传入 dry_run=false 且 confirm=true",
+			})
+		}
+
+		if mu := s.resolveDeleteMu(deps.DeleteMu); mu != nil {
+			mu.Lock()
+			defer mu.Unlock()
+		}
+
+		var sub database.Subscription
+		var epCount int64
 		if err := database.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-			if err := tx.Delete(&sub).Error; err != nil {
+			if err := tx.First(&sub, id).Error; err != nil {
 				return err
 			}
 			if tx.Migrator().HasTable(&database.Episode{}) {
-				if err := tx.Where("subscription_id = ?", id).Delete(&database.Episode{}).Error; err != nil {
-					return err
+				res := tx.Where("subscription_id = ?", id).Delete(&database.Episode{})
+				if res.Error != nil {
+					return res.Error
 				}
+				epCount = res.RowsAffected
 			}
-			return nil
+			return tx.Delete(&sub).Error
 		}); err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrorResult(fmt.Sprintf("未找到 ID 为 %d 的订阅", id)), nil
+			}
 			return ErrorResult(fmt.Sprintf("删除订阅失败: %v", err)), nil
 		}
-		return TextResult(fmt.Sprintf("🗑️ 已成功取消订阅: %s (ID: %d)", sub.TitleCN, id)), nil
+		return jsonResult(map[string]any{
+			"dry_run":          false,
+			"deleted":          true,
+			"subscription_id":  id,
+			"title_cn":         sub.TitleCN,
+			"season":           sub.Season,
+			"deleted_episodes": epCount,
+		})
 	})
 
 	// 5. get_downloads

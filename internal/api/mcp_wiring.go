@@ -28,6 +28,9 @@ func (s *Server) registerExtraMCPTools() {
 		return
 	}
 
+	// 共享删除互斥锁，确保核心 remove_subscription 与 API 删文件流程串行执行
+	s.mcpServer.SetDeleteMu(&s.deleteMu)
+
 	reloadNotifiers := func() {
 		if s.notifyMgr != nil {
 			s.notifyMgr.ReloadNotifiers(notifier.BuildAllNotifiersFromSettingsAndEnv())
@@ -48,9 +51,14 @@ func (s *Server) registerExtraMCPTools() {
 				return 0, err
 			}
 			deleted := 0
+			// deleteOwnedFiles 会按 hash 逐批调用 remove 软删对应 episodes（保证部分失败一致性）；
+			// 调用方 batch_delete_subscriptions 在回调成功后跳过重复 DELETE SQL。
 			remove := func(episodeIDs []uint) error {
+				if err := database.DB.WithContext(ctx).Where("subscription_id IN ? AND id IN ?", subIDs, episodeIDs).Delete(&database.Episode{}).Error; err != nil {
+					return err
+				}
 				deleted += len(episodeIDs)
-				return database.DB.WithContext(ctx).Where("subscription_id IN ? AND id IN ?", subIDs, episodeIDs).Delete(&database.Episode{}).Error
+				return nil
 			}
 			if failure := s.deleteOwnedFiles(ctx, episodes, remove); failure != nil {
 				return deleted, errors.New(failure.message)
@@ -119,9 +127,14 @@ func (s *Server) registerExtraMCPTools() {
 				return 0, nil
 			}
 			deleted := 0
+			// deleteOwnedFiles 会按 hash 逐批调用 remove 软删对应 episodes（保证部分失败一致性）；
+			// 调用方 batch_delete_episodes 在回调成功后跳过重复 DELETE SQL。
 			remove := func(episodeIDs []uint) error {
+				if err := database.DB.WithContext(ctx).Where("subscription_id = ? AND id IN ?", subID, episodeIDs).Delete(&database.Episode{}).Error; err != nil {
+					return err
+				}
 				deleted += len(episodeIDs)
-				return database.DB.WithContext(ctx).Where("subscription_id = ? AND id IN ?", subID, episodeIDs).Delete(&database.Episode{}).Error
+				return nil
 			}
 			if failure := s.deleteOwnedFiles(ctx, episodes, remove); failure != nil {
 				return deleted, errors.New(failure.message)
@@ -232,6 +245,7 @@ func (s *Server) registerExtraMCPTools() {
 	})
 }
 
+// TODO(merge-phase102): 合入 Phase 102 后需补加 s.reloadTMDBProvider()
 func (s *Server) afterRestoreReloadForMCP(ctx context.Context) error {
 	var errs []string
 	if err := loadCustomPatternsFromDB(); err != nil {
