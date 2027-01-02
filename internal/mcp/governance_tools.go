@@ -6,7 +6,6 @@ import (
 	"runtime"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/xiaoyueRX/Ani-Go/internal/core"
@@ -258,61 +257,4 @@ func (s *Server) RegisterGovernanceTools(deps GovernanceDeps) {
 
 	// 5. qBittorrent 只读健康诊断 & 孤儿种子 dry-run 预览
 	s.RegisterQBHealthTools(deps.Downloader)
-}
-
-func hasInvalidKeyChars(key string) bool {
-	for _, r := range key {
-		if unicode.IsSpace(r) || unicode.IsControl(r) {
-			return true
-		}
-	}
-	return false
-}
-
-// isProtectedConfigKey 判断配置键是否属于敏感凭证或受保护的内部系统状态
-func isProtectedConfigKey(key string) bool {
-	canon := strings.ToUpper(strings.TrimSpace(key))
-	canon = strings.ReplaceAll(canon, "-", "_")
-	if canon == "" {
-		return true
-	}
-
-	switch canon {
-	case "JWT_SECRET",
-		"TOKEN_SECRET",
-		"MCP_TOKEN",
-		"SESSION_SECRET",
-		"AUTH_SECRET",
-		"PLUGIN_STATUS",
-		"CUSTOM_PLUGINS",
-		"PASSWORD_HASH",
-		"SERVERCHAN_KEY",
-		"BARK_KEY",
-		"BARK_DEVICE_KEY",
-		"PUSHDEER_KEY":
-		return true
-	}
-
-	sensitiveFragments := []string{
-		"SECRET",
-		"PASS",
-		"PWD",
-		"TOKEN",
-		"API_KEY",
-		"APIKEY",
-		"PRIVATE_KEY",
-		"ACCESS_KEY",
-		"DEVICE_KEY",
-		"SIGNING_KEY",
-		"ENCRYPTION_KEY",
-		"AUTH_KEY",
-		"CREDENTIAL",
-	}
-	for _, frag := range sensitiveFragments {
-		if strings.Contains(canon, frag) {
-			return true
-		}
-	}
-
-	return false
 }

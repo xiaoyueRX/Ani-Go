@@ -39,11 +39,17 @@ type InputSchema struct {
 	Required   []string            `json:"required,omitempty"`
 }
 
-// Property 单个参数属性描述
+// Property 单个参数属性描述（向后兼容扩展嵌套 Schema 字段）
 type Property struct {
-	Type        string   `json:"type"`
-	Description string   `json:"description"`
-	Enum        []string `json:"enum,omitempty"`
+	Type        string              `json:"type"`
+	Description string              `json:"description"`
+	Enum        []string            `json:"enum,omitempty"`
+	Items       *Property           `json:"items,omitempty"`
+	Properties  map[string]Property `json:"properties,omitempty"`
+	Required    []string            `json:"required,omitempty"`
+	Default     any                 `json:"default,omitempty"`
+	Minimum     *float64            `json:"minimum,omitempty"`
+	Maximum     *float64            `json:"maximum,omitempty"`
 }
 
 // ToolCallParams tools/call 请求参数
